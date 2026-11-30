@@ -255,7 +255,7 @@ function messageMeasure(m: Message, kind: MeasuredKind, outs: Output[], ack: num
 function redVerdicts(events: FactoryEvent[]): TicketMeasures['red'] {
   const out: TicketMeasures['red'] = [];
   for (const e of events) {
-    // A check that could not run (`infra`) is no verdict on the tests.
+    // A check that could not run, or had nothing to run (`RED_NO_VERDICT`), is no verdict on the tests.
     if ((e.type === 'verify.passed' || e.type === 'verify.failed') && e.payload.red && !RED_NO_VERDICT.has(e.payload.red)) out.push({ id: e.id, verified: e.type === 'verify.passed', cause: e.payload.red });
   }
   return out;

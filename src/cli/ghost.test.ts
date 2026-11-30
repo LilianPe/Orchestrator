@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseRepoConfig } from '../config/repo-config.js';
 import { KEPT_PR } from '../store/types.js';
 import { newTicketState } from '../core/types.js';
 import { MemoryStore } from '../store/memory-store.js';
@@ -50,7 +51,8 @@ function withGhost(o: { sandboxes?: boolean; config?: string | null } = {}) {
     defaultConfig: async (github) => {
       configsRead.push(github);
       const text = o.config === undefined ? CONFIG : o.config;
-      return { branch: 'main', ...(text === null ? {} : { text }) };
+      // As the real read: the file parsed, a refused one thrown.
+      return { branch: 'main', commands: parseRepoConfig(text ?? undefined, { defaultBranch: 'main' }).commands, ...(text === null ? {} : { text }) };
     },
     environment: async ({ ticketId, mergeSha, prCommits, memory, config }) => {
       environments.push({ ticketId, prCommits, config });
@@ -110,7 +112,7 @@ describe('factory ghost start (ORC-231)', () => {
   it.each([
     ['without `commands.test`', 'commands:\n  lint: npm run lint\n', /\.factory\/config\.yml on main has no `commands\.test`/],
     ['without the file', null, /\.factory\/config\.yml on main is absent, so there is no `commands\.test`/],
-    ['refused', 'network:\n  level: full\n', /\.factory\/config\.yml on main is refused/],
+    ['refused', 'network:\n  level: full\n', /\.factory\/config\.yml on acme\/app's default branch is refused/],
   ])('ORC-495 criterion 2: a default branch whose config is %s, the replay is refused before it is written, the file named', async (_what, config, said) => {
     const { store, lines, ghost, environments } = withGhost({ config });
     expect(await ghost(['start', 'ghost', ...THRESHOLDS, '--tickets', 'REL-1=12'])).toBe(1);

@@ -11,7 +11,7 @@ import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
 import { RepoMirrors } from '../adapters/workspace/repo-mirrors.js';
 import { repoRoot } from '../app/root.js';
 import { homePaths, loadInstance } from '../config/instance.js';
-import { parseRepoConfig, REPO_CONFIG_PATH, RepoConfigError } from '../config/repo-config.js';
+import { REPO_CONFIG_PATH, RepoConfigError } from '../config/repo-config.js';
 import { GITHUB_APP_SECRETS, loadSealedFactoryYml } from '../config/server-secrets.js';
 import { NO_SANDBOXES_REFUSED, SANDBOXES_META } from '../ghost/delegate.js';
 import { asRepository, cloneAtStart, defaultBranchConfig, knowledgeAt, startTime } from '../ghost/history.js';
@@ -68,7 +68,7 @@ export interface GhostOptions {
    * without the file. Each ticket's clone gets it (`environment`'s `config`): a start commit older than the file has none. Throws
    * when the branch cannot be read, or with a `RepoConfigError` when the file is refused.
    */
-  defaultConfig(github: string): Promise<{ branch: string; text?: string }>;
+  defaultConfig(github: string): Promise<{ branch: string; text?: string; commands: Readonly<Record<string, string>> }>;
   /** A line typed by the judge. */
   ask(question: string): Promise<string>;
 }
@@ -203,22 +203,17 @@ async function start(o: GhostOptions, projectId: string, values: { threshold?: s
 
 /** The default branch's `.factory/config.yml`, its text, when it has a `commands.test`; else why the replay is refused, the file named. */
 async function defaultConfigOf(o: GhostOptions, github: string): Promise<{ text: string } | string> {
-  let read: { branch: string; text?: string };
+  let read: Awaited<ReturnType<GhostOptions['defaultConfig']>>;
   try {
     read = await o.defaultConfig(github);
   } catch (err) {
     const why = err instanceof RepoConfigError ? `is refused: ${err.violations.join('; ')}` : `could not be read: ${(err as Error).message}`;
     return `Replay refused: ${REPO_CONFIG_PATH} on ${github}'s default branch ${why}. Every ticket's run reads it there.`;
   }
-  const file = `${REPO_CONFIG_PATH} on ${read.branch}`;
-  let commands: Record<string, string>;
-  try {
-    commands = parseRepoConfig(read.text, { defaultBranch: read.branch }).commands;
-  } catch (err) {
-    return `Replay refused: ${file} is refused: ${err instanceof RepoConfigError ? err.violations.join('; ') : (err as Error).message}. Every ticket's run reads it there.`;
+  if (read.text === undefined || !read.commands['test']) {
+    const none = read.text === undefined ? 'is absent, so there is no' : 'has no';
+    return `Replay refused: ${REPO_CONFIG_PATH} on ${read.branch} ${none} \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Declare the command that runs the tests in it on ${read.branch}, then start the replay.`;
   }
-  if (read.text === undefined) return `Replay refused: ${file} is absent, so there is no \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Commit it on ${read.branch}, with the command that runs the tests, then start the replay.`;
-  if (!commands['test']) return `Replay refused: ${file} has no \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Declare the command that runs the tests on ${read.branch}, then start the replay.`;
   return { text: read.text };
 }
 

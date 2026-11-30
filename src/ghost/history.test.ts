@@ -218,13 +218,13 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
       git(temp(), ['clone', '-q', repo, mirror]);
       return mirror;
     };
-    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main' });
+    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main', commands: {} });
     const config = 'commands:\n  test: npm test\n';
     mkdirSync(join(repo, '.factory'));
     writeFileSync(join(repo, '.factory', 'config.yml'), config);
     git(repo, ['add', '.factory']);
     git(repo, ['commit', '-qm', 'config']);
-    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main', text: config });
+    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main', text: config, commands: { test: 'npm test' } });
     git(repo, ['rm', '-rq', '.factory']);
     symlinkSync('/etc', join(repo, '.factory'));
     git(repo, ['add', '.factory']);
