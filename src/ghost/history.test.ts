@@ -309,6 +309,22 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     expect(git(dir, ['rev-parse', 'origin/main'])).toBe(base);
   });
 
+  it("ORC-495: a start whose config is the same text, executable, gets no commit either: its content is compared, not its mode", async () => {
+    const repo = origin();
+    const config = 'commands:\n  test: npm test\n';
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), config, { mode: 0o755 });
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    expect(git(repo, ['ls-tree', 'HEAD', '--', '.factory/config.yml'])).toMatch(/^100755 /);
+    const base = git(repo, ['rev-parse', 'HEAD']);
+    const squash = commit(repo, 'squashed.txt');
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config });
+    expect(git(dir, ['rev-parse', 'origin/main'])).toBe(base);
+  });
+
   it('ORC-376: the ticket as of its start: its comments and its linked tickets of before, written for the agent', () => {
     const start = 1000;
     const h = historyAsOf(

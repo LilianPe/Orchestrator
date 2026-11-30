@@ -105,7 +105,7 @@ async function commitConfig(git: (args: string[], env?: Record<string, string>) 
     await rm(scratch, { recursive: true, force: true });
   }
   const own = await git(['ls-tree', 'HEAD', '--', REPO_CONFIG_PATH]);
-  if (own.startsWith(`100644 blob ${blob}\t`)) return;
+  if (new RegExp(`^100(?:644|755) blob ${blob}\t`).test(own)) return;
   await git(['update-index', '--add', '--replace', '--cacheinfo', `100644,${blob},${REPO_CONFIG_PATH}`]);
   const date = (await git(['log', '-1', '--no-show-signature', '--format=%cI'])).trim();
   const identity = Object.entries(FACTORY_GIT_IDENTITY).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
