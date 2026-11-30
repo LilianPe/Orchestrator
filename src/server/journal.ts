@@ -132,23 +132,22 @@ export function journalView(input: JournalInput): JournalTicket[] {
   const effects = new Map(input.effects.map((r) => [r.id, r]));
   const runs = new Map(input.runs.map((r) => [r.id, r]));
   const tickets = new Map(input.tickets.map((t) => [keyOf(t.projectId, t.ticketId), t]));
-  const events = input.events.map((e) => upcast(e as StoredEvent)).reverse();
-  const groups = new Map<string, { group: JournalTicket; last: number }>();
-  for (const e of events) {
+  const recentFirst = input.events.map((e) => upcast(e as StoredEvent));
+  // Read most recent first, the tickets fall in the order they were heard of last.
+  const groups = new Map<string, JournalTicket>();
+  for (const e of recentFirst) {
     const key = keyOf(e.projectId, e.ticketId);
-    let held = groups.get(key);
-    if (!held) {
-      const t = tickets.get(key);
-      held = { group: { projectId: e.projectId, ticketId: e.ticketId ?? null, title: t?.title ?? null, status: t ? statusOf(t, runs) : null, steps: [] }, last: e.at };
-      groups.set(key, held);
-    }
-    held.last = e.at;
-    const steps = held.group.steps;
+    if (groups.has(key)) continue;
+    const t = tickets.get(key);
+    groups.set(key, { projectId: e.projectId, ticketId: e.ticketId ?? null, title: t?.title ?? null, status: t ? statusOf(t, runs) : null, steps: [] });
+  }
+  for (const e of [...recentFirst].reverse()) {
+    const steps = groups.get(keyOf(e.projectId, e.ticketId))!.steps;
     const current = steps.at(-1);
     const step = stepOf(e, effects) ?? current?.step ?? null;
     const entry = entryOf(e, effects, input.noEffect);
     if (current && current.step === step) current.entries.push(entry);
     else steps.push({ step, entries: [entry] });
   }
-  return [...groups.values()].sort((a, b) => b.last - a.last).map((h) => h.group);
+  return [...groups.values()];
 }

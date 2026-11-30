@@ -1,4 +1,5 @@
 import { clockTime } from './Flow.js';
+import type { UiState } from './state.js';
 import type { JournalStatusView, JournalTicketView } from './types.js';
 
 /** Where a ticket is now, in words: the line that heads its part of the journal (ORC-496). */
@@ -25,7 +26,7 @@ export function statusLine(s: JournalStatusView): string {
  * The log of the Flow (ORC-496): the daemon's last messages, then the journal by ticket, the one heard of last first, each headed by
  * where it is now, its events in order and cut into steps, each said in words, its type after.
  */
-export function Journal({ tickets, logs, failed = false }: { tickets: JournalTicketView[]; logs: { level: string; message: string; at: number }[]; failed?: boolean }) {
+export function Journal({ tickets, logs, failed = false }: { tickets: JournalTicketView[]; logs: UiState['logs']; failed?: boolean }) {
   return (
     <section className="journal">
       <h2>Log</h2>

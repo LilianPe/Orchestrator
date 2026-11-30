@@ -579,12 +579,13 @@ export function createApp(d: ServerDeps): Hono {
   // The journal as the dashboard shows it (ORC-496): its recent events by ticket and step, each ticket headed by where it is now.
   app.get('/api/journal', async (c) => {
     const events = await d.store.recentEvents(JOURNAL_EVENTS);
-    const keys = [...new Map(events.flatMap((e) => (e.ticketId ? [[`${e.projectId}/${e.ticketId}`, { projectId: e.projectId, ticketId: e.ticketId }] as const] : []))).values()];
-    const [tickets, effects] = await Promise.all([
-      Promise.all(keys.map((k) => d.store.getTicket(k.projectId, k.ticketId))),
-      Promise.all(keys.map((k) => d.store.listEffects(k.projectId, k.ticketId))),
-    ]);
-    const known = tickets.filter((t) => t !== undefined);
+    const named = new Set(events.flatMap((e) => (e.ticketId ? [flowKey({ projectId: e.projectId, ticketId: e.ticketId })] : [])));
+    // Only the tickets with an effect in the window have outbox rows to read.
+    const withEffects = new Map(
+      events.flatMap((e) => (e.ticketId && (e.type === 'effect.done' || e.type === 'effect.failed') ? [[flowKey({ projectId: e.projectId, ticketId: e.ticketId }), { projectId: e.projectId, ticketId: e.ticketId }] as const] : [])),
+    );
+    const [all, effects] = await Promise.all([d.store.listTickets(), Promise.all([...withEffects.values()].map((k) => d.store.listEffects(k.projectId, k.ticketId)))]);
+    const known = all.filter((t) => named.has(flowKey(t)));
     const runIds = known.flatMap((t) => [t.activeRunId, t.verifyingRunId].filter((id) => id !== undefined));
     const runs = (await Promise.all(runIds.map((id) => d.store.getRun(id)))).filter((r) => r !== undefined);
     return c.json(journalView({ events, tickets: known, effects: effects.flat(), runs, noEffect: d.noEffect ?? (() => false) }));
