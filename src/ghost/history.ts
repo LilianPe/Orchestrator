@@ -121,14 +121,16 @@ async function commitConfig(git: (args: string[], env?: Record<string, string>) 
  */
 export async function defaultBranchConfig(o: { mirror: string; exec?: Exec }): Promise<{ branch: string; text?: string; commands: Record<string, string> }> {
   const exec = o.exec ?? execCmd;
+  // A branch git cannot read leaves its `sha` unset: `makeRepoConfig` then throws, with the daemon's hint (origin/HEAD not set…).
   const head = async () => {
     const { ref, name } = await originHeadOf(exec, o.mirror);
-    return { name, sha: (await mustExec(exec, 'git', ['-C', o.mirror, 'rev-parse', '--verify', '-q', `${ref}^{commit}`])).trim() };
+    const r = await exec('git', ['-C', o.mirror, 'rev-parse', '--verify', '-q', `${ref}^{commit}`]);
+    return { name, sha: r.code === 0 ? r.stdout.trim() : undefined };
   };
   const before = await head();
   const { commands } = await makeRepoConfig({ exec })({ mirror: o.mirror }, { fetch: false });
   const after = await head();
-  if (after.name !== before.name || after.sha !== before.sha) throw new Error(`${before.name} moved while its ${REPO_CONFIG_PATH} was read: start the replay again`);
+  if (!before.sha || after.name !== before.name || after.sha !== before.sha) throw new Error(`${before.name} moved while its ${REPO_CONFIG_PATH} was read: start the replay again`);
   const branch = before.name.replace(/^origin\//, '');
   const entry = await mustExec(exec, 'git', ['-C', o.mirror, 'ls-tree', before.sha, '--', REPO_CONFIG_PATH]);
   return entry.trim() ? { branch, commands, text: await mustExec(exec, 'git', ['-C', o.mirror, 'cat-file', 'blob', `${before.sha}:${REPO_CONFIG_PATH}`]) } : { branch, commands };

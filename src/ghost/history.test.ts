@@ -233,6 +233,16 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     await expect(defaultBranchConfig({ mirror: mirrorOf() })).rejects.toThrow();
   });
 
+  it("ORC-495: a mirror whose origin/HEAD is not set is refused with the daemon's hint, never a raw git error", async () => {
+    const repo = origin();
+    git(repo, ['checkout', '-qb', 'master']);
+    commit(repo, 'a.txt');
+    const mirror = join(temp(), 'mirror');
+    git(temp(), ['clone', '-q', repo, mirror]);
+    git(mirror, ['remote', 'set-head', 'origin', '-d']);
+    await expect(defaultBranchConfig({ mirror })).rejects.toThrow(/origin\/HEAD is not set/);
+  });
+
   it("ORC-495: a default branch that moves while its config is read is refused, never its commands from one commit and its text from another", async () => {
     const repo = origin();
     mkdirSync(join(repo, '.factory'));
