@@ -82,7 +82,7 @@ export interface EventView {
 /** The journal as the dashboard shows it (ORC-496): `JournalTicket` of src/server/journal.ts. */
 export type JournalStatusView =
   | { kind: 'blocked'; step: string | null; reason: string }
-  | { kind: 'working' | 'checking' | 'starting'; step: string }
+  | { kind: 'working' | 'checking' | 'starting' | 'queued'; step: string }
   | { kind: 'done' | 'cancelled' }
   | { kind: 'waiting'; state: string };
 

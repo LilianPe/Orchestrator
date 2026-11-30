@@ -67,7 +67,7 @@ a { color: var(--agent); }
 .journal-ticket { border-top: 1px solid var(--line); padding-top: 8px; }
 .journal-ticket h3 { margin: 0 0 4px; font-size: 14px; } .journal-ticket h3 .title { color: var(--muted); font-weight: 400; } .journal-ticket h3 .project { color: var(--muted); font-weight: 400; font-size: 11px; margin-left: 6px; }
 .journal-status { margin: 0 0 6px; font-weight: 600; font-size: 13px; }
-.journal-status.blocked { color: var(--danger); } .journal-status.working, .journal-status.checking, .journal-status.starting { color: var(--agent); } .journal-status.waiting { color: var(--human); } .journal-status.done, .journal-status.cancelled { color: var(--muted); }
+.journal-status.blocked { color: var(--danger); } .journal-status.working, .journal-status.checking, .journal-status.starting { color: var(--agent); } .journal-status.waiting, .journal-status.queued { color: var(--human); } .journal-status.done, .journal-status.cancelled { color: var(--muted); }
 .journal-step h4 { margin: 6px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .journal-step ol { max-height: none; overflow: visible; }
 .journal-step li { padding: 1px 0; } .journal-step time { color: var(--muted); font-variant-numeric: tabular-nums; }

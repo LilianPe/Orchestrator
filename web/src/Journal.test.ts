@@ -45,6 +45,7 @@ describe('the journal of the dashboard (ORC-496)', () => {
   it('says each status in words', () => {
     expect(statusLine({ kind: 'checking', step: 'dev' })).toBe('Checking: dev');
     expect(statusLine({ kind: 'starting', step: 'dev' })).toBe('Starting: dev');
+    expect(statusLine({ kind: 'queued', step: 'spec' })).toBe('Queued: spec');
     expect(statusLine({ kind: 'done' })).toBe('Done');
     expect(statusLine({ kind: 'cancelled' })).toBe('Cancelled');
     expect(statusLine({ kind: 'waiting', state: 'human_review' })).toBe('Waiting in human_review');

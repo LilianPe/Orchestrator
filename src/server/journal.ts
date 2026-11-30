@@ -28,6 +28,7 @@ export type JournalStatus =
   | { kind: 'working'; step: string }
   | { kind: 'checking'; step: string }
   | { kind: 'starting'; step: string }
+  | { kind: 'queued'; step: string }
   | { kind: 'done' }
   | { kind: 'cancelled' }
   | { kind: 'waiting'; state: LogicalState };
@@ -124,6 +125,8 @@ function statusOf(t: TicketState, runs: ReadonlyMap<string, RunRecord>, now: num
   // A hold that is over starts nothing, as the engine reads it (`heldByOther`): a launch lost before its run started.
   const launching = heldByOther(t, now);
   if (launching) return { kind: 'starting', step: launching.start.job };
+  // Its next step asked for, waiting for a slot in its queue.
+  if (t.pendingJob) return { kind: 'queued', step: t.pendingJob.job };
   return { kind: 'waiting', state: t.logical };
 }
 

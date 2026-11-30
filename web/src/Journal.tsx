@@ -13,6 +13,8 @@ export function statusLine(s: JournalStatusView): string {
       return `Checking: ${s.step}`;
     case 'starting':
       return `Starting: ${s.step}`;
+    case 'queued':
+      return `Queued: ${s.step}`;
     case 'done':
       return 'Done';
     case 'cancelled':
