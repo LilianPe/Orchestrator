@@ -200,9 +200,9 @@ export function newTestsOnly(read: FrozenTests): FrozenTests {
   return { ...read, files: Object.fromEntries(Object.entries(read.files).filter(([path]) => !isFrozenHarness(path))) };
 }
 
-/** `factory/tests-gelés` on `view.head`: every frozen file the commits since the freeze changed, and every harness file they added. */
-export async function checkFrozen(frozen: FrozenTests, view: FreezeView): Promise<CheckResult> {
-  const findings: string[] = [];
+/** What `view.changed` did to the freeze: every frozen file it changed or deleted, every harness file it added, by its fingerprint. */
+export async function frozenChanges(frozen: FrozenTests, view: Pick<FreezeView, 'changed' | 'showAtHead'>): Promise<{ path: string; what: string }[]> {
+  const changes: { path: string; what: string }[] = [];
   const before342 = frozen.rules === undefined;
   const isHarness = before342 ? isHarnessBefore342 : isFrozenHarness;
   for (const { path: raw, deleted } of view.changed) {
@@ -212,8 +212,14 @@ export async function checkFrozen(frozen: FrozenTests, view: FreezeView): Promis
     const content = deleted ? undefined : await view.showAtHead(path);
     const now = content === undefined ? undefined : fingerprint(path, content, before342);
     if (now === was) continue;
-    findings.push(`${mdCode(path)}: ${was === undefined ? 'harness added after the freeze' : now === undefined ? 'deleted' : 'changed'}`);
+    changes.push({ path, what: was === undefined ? 'harness added after the freeze' : now === undefined ? 'deleted' : 'changed' });
   }
+  return changes;
+}
+
+/** `factory/tests-gelés` on `view.head`: every frozen file the commits since the freeze changed, and every harness file they added. */
+export async function checkFrozen(frozen: FrozenTests, view: FreezeView): Promise<CheckResult> {
+  const findings = (await frozenChanges(frozen, view)).map(({ path, what }) => `${mdCode(path)}: ${what}`);
   const count = Object.keys(frozen.files).length;
   const ok = findings.length === 0;
   const summary = ok

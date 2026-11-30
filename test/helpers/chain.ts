@@ -41,7 +41,7 @@ export function chainHarness(o: NonNullable<Parameters<typeof createHarness>[0]>
 /** `REQUESTER` delegates REL-1. */
 export const delegate = (h: Harness, linearSessionId = 'ls-1') => h.send('ticket.delegated', { linearSessionId }, 'REL-1', { actor: REQUESTER });
 
-const result = (summary: string): AgentOutput => ({ status: 'done', summary, tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] });
+export const result = (summary: string): AgentOutput => ({ status: 'done', summary, tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] });
 
 /** What intake submits: a complete ticket of size `s`, low risk, no screen, unless `patch` says otherwise. */
 export const assessment = (patch: Partial<NonNullable<AgentOutput['intake']>> = {}): FakeScript => ({

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fingerprint, REFREEZE } from '../../src/checks/freeze.js';
 import type { AgentOutput } from '../../src/core/agent-output.js';
 import { FANTOME_APPROVER } from '../../src/presets/fantome.js';
-import { assessment, chainHarness, delegate, drafted, toBuild, VALIDATOR, WORKTREE } from '../helpers/chain.js';
+import { assessment, chainHarness, delegate, drafted, result, toBuild, VALIDATOR, WORKTREE } from '../helpers/chain.js';
 import { createHarness, withTestCommand } from '../helpers/harness.js';
 
 /**
@@ -11,10 +11,9 @@ import { createHarness, withTestCommand } from '../helpers/harness.js';
  */
 type Harness = ReturnType<typeof createHarness>;
 
-const base = { summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] };
-const conflict = (report: NonNullable<AgentOutput['frozen_conflict']>): AgentOutput => ({ ...base, status: 'blocked', reason: 'frozen_conflict', frozen_conflict: report, question: 'Can a maintainer refreeze the tests?' });
-const verdict = (v: 'corrected' | 'refused', why: string): AgentOutput => ({ ...base, status: 'done', frozen_verdict: { verdict: v, why } });
-const done: AgentOutput = { ...base, status: 'done', summary: 'Built.' };
+const conflict = (report: NonNullable<AgentOutput['frozen_conflict']>): AgentOutput => ({ ...result('s'), status: 'blocked', reason: 'frozen_conflict', frozen_conflict: report, question: 'Can a maintainer refreeze the tests?' });
+const verdict = (v: 'corrected' | 'refused', why: string): AgentOutput => ({ ...result('s'), frozen_verdict: { verdict: v, why } });
+const done: AgentOutput = result('Built.');
 
 /**
  * ORC-302: the frozen tests count `getIssue` calls through `tracker.calls`, but `FakeTracker.getIssue` never records them: the count

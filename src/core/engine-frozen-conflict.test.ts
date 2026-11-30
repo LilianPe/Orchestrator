@@ -110,7 +110,7 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     const judged = () => returned({ activeRunId: undefined, verifyingRunId: 'r1', frozenConflict: { returns: 1, refusals: 0, report: 'the report', judgement: 'The fake never records getIssue.' } });
 
     it('the frozen print stays, the new test is added, and the ticket blocks on /refreeze with the judgement and the files', () => {
-      const out = decide(judged(), ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: CORRECTED }), workflow);
+      const out = decide(judged(), ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: CORRECTED, frozenTouched: ['src/core/orchestrator.test.ts'] }), workflow);
       expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/new.test.ts': 'f3', 'src/core/orchestrator.test.ts': 'f1', 'vitest.config.ts': 'f2' } }]);
       expect(starts(out)).toEqual([]);
       expect(blocks(out)).toEqual([expect.objectContaining({ kind: 'question', job: 'dev' })]);
@@ -123,7 +123,7 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     });
 
     it('a red measured as not verified decides the same: the correction runs on code already written', () => {
-      const failed = ev('verify.failed', { runId: 'r1', job: 'tests', failures: [], red: 'passing', frozen: CORRECTED });
+      const failed = ev('verify.failed', { runId: 'r1', job: 'tests', failures: [], red: 'passing', frozen: CORRECTED, frozenTouched: ['src/core/orchestrator.test.ts'] });
       const out = decide(judged(), failed, workflow);
       expect(blocks(out)).toEqual([expect.objectContaining({ kind: 'question', job: 'dev' })]);
       expect(starts(out)).toEqual([]);
@@ -176,6 +176,6 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     const blocked = ticket({ blocked: true, blockKind: 'question', blockedJob: 'dev', frozenConflict: { returns: 1, refusals: 1, report: 'a return under way' } });
     const reply = { ...ev('session.prompted', { linearSessionId: 's-dev', body: 'go on', author: 'Lilian' }), actor: 'u-lead', roles: ['team_member', 'repo_writer'] } as FactoryEvent;
     const out = decide(blocked, reply, workflow as Workflow);
-    expect(patched(out, 'frozenConflict')).toEqual([{ returns: 0, refusals: 0 }]);
+    expect(patched(out, 'frozenConflict')).toEqual([null]);
   });
 });

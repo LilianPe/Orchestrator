@@ -19,8 +19,7 @@ import { logExcerpt } from '../checks/log-excerpt.js';
 import { cappedCommand, cappedExit, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
 import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
-import { checkFrozen, FREEZE_CHECK, freezeTests, isFrozenHarness, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
-import { normalizePath } from '../checks/test-files.js';
+import { checkFrozen, FREEZE_CHECK, freezeTests, frozenChanges, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
 import { isTestFile } from '../checks/test-files.js';
 import { propertySupport, propertyTests } from '../checks/properties.js';
 import { approvedProperties } from '../core/spec.js';
@@ -119,7 +118,7 @@ export abstract class DaemonChecks extends DaemonBase {
       // A correction of a frozen test conflict (ORC-499): the frozen files and harness it changed or deleted, which only a refreeze takes in.
       const old = t.frozenTests;
       if (old && t.frozenConflict?.report !== undefined) {
-        const frozenTouched = diff.changed.map((f) => normalizePath(f.path)).filter((p) => p in old.files || isFrozenHarness(p));
+        const frozenTouched = (await frozenChanges(old, view)).map((c) => c.path);
         return { ...red, frozen: read, frozenTouched };
       }
       return { ...red, frozen: old ? newTestsOnly(read) : read };
