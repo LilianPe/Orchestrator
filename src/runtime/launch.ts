@@ -977,7 +977,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         input = { kind, text: formatVerifyFailures(JSON.parse(opts.inputText ?? '[]') as VerifyFailure[]) };
       } else if (kind === 'ci_failures') {
         input = { kind, text: opts.inputText ?? (ciRead ? formatCiFailures(ciRead, this.d.secretValues?.()) : "The PR's CI is failing, but the factory could not read its checks on the forge.") };
-      } else if (kind === 'thread' || kind === 'spec_check') {
+      } else if (kind === 'thread' || kind === 'spec_check' || kind === 'frozen_conflict' || kind === 'frozen_verdict') {
         input = { kind, text: opts.inputText ?? '' };
       }
       if (carried.length) input = withHumanInbox(input, carried);

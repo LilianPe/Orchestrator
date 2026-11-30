@@ -95,7 +95,7 @@ export type Stagnation =
  * `diff`: the published commit's diff an AI review reads (ORC-183). `findings`: the blocking findings of the last AI review,
  * which the fix of the review loop reads, with the PR's unresolved threads (ORC-184).
  */
-export type InputKind = 'feedback' | 'ci_failures' | 'thread' | 'verify_failures' | 'spec_check' | 'diff' | 'findings';
+export type InputKind = 'feedback' | 'ci_failures' | 'thread' | 'verify_failures' | 'spec_check' | 'diff' | 'findings' | 'frozen_conflict' | 'frozen_verdict';
 export type QueueName = 'dev' | 'questions';
 
 /** A finding of the AI review the fix contests (ORC-184): its id in the fix's input (`correctness-1`), and why it does not apply. */
@@ -475,7 +475,7 @@ export type DecidedEvent =
   | { type: 'ticket.unblocked' }
   | {
       type: 'ticket.patched';
-      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
+      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
     }
   | { type: 'feedback.appended'; item: FeedbackItem }
   /** A question the answer agent relays to the agent that implements, into the run inbox (ORC-182). */
@@ -760,6 +760,12 @@ export interface TicketState {
   specCheckReturns?: number;
   /** The `/changes` rounds since the last approval (ORC-212): one past the preset's bound blocks. */
   specChanges?: number;
+  /**
+   * The frozen test conflicts `build` reported (ORC-499): the returns to `tests` and its refusals, bounded by the preset. `report`,
+   * the conflict as `tests` was given it, while that return is under way; `judgement`, what `tests` said of its correction, until
+   * the red check reads it.
+   */
+  frozenConflict?: { returns: number; refusals: number; report?: string; judgement?: string } | null;
   /** Hash of the workflow version the ticket was decided on first, read for all its later decisions (ORC-149). */
   workflowHash?: string;
 }

@@ -40,6 +40,11 @@ export interface Preset {
    */
   conflict: FailureEdge;
   /**
+   * Where a frozen test a step that writes code cannot pass goes (ORC-499): back to the step that writes the tests, which corrects it
+   * or refuses, on its counter. Past it, or at the second refusal, a human answers. Absent: the conflict is a question for a human.
+   */
+  frozenConflict?: FailureEdge;
+  /**
    * Who approves a diff of each class (ORC-198): the authz actions (ORC-186) its approval takes, whose roles are the matrix's.
    * Every class takes a human's `done_merge`: the factory never merges on its own.
    */
@@ -151,6 +156,7 @@ export function compilePreset(preset: Preset, options: CompileOptions = {}): Com
   if (!isPositiveInt(preset.regroup.minutes)) violations.push('regroup: minutes must be a positive integer');
   checkEdge('redCi', preset.redCi);
   checkEdge('conflict', preset.conflict);
+  if (preset.frozenConflict) checkEdge('frozenConflict', preset.frozenConflict);
   for (const [id, status] of Object.entries(preset.statuses)) {
     if (!byId.has(id)) violations.push(`statuses: ${id} is not a step`);
     if (!(STEP_STATUSES as readonly string[]).includes(status)) violations.push(`statuses of ${id}: ${status} is not a status a step shows (${STEP_STATUSES.join(', ')})`);
@@ -232,7 +238,18 @@ export function failureEdges(s: Step, preset: Preset): FailureEdge[] {
   const out = s.onFailure ? [s.onFailure] : [];
   // A red CI fails a push, and reaches the merge gate while the PR waits there, as a conflict does; a merged PR has no way back.
   if ((s.type === 'publish' && s.mode === 'push') || (s.type === 'human_gate' && s.gate === 'merge')) out.push(preset.redCi, preset.conflict);
+  const frozen = frozenConflictEdge(s, preset);
+  if (frozen) out.push(frozen);
   return out;
+}
+
+/**
+ * The way back of a frozen test the code cannot pass (ORC-499): from the step that writes code right after the freeze (`build`),
+ * the first to run on the frozen tests. A later one (`rebase`) never goes back to the tests.
+ */
+export function frozenConflictEdge(s: Step, preset: Preset): FailureEdge | undefined {
+  const afterFreeze = preset.steps.some((f) => f.type === 'verify' && f.mode === 'freeze' && f.next === s.id);
+  return s.type === 'agent_step' && s.writes === 'code' && afterFreeze ? preset.frozenConflict : undefined;
 }
 
 function edges(s: Step, preset: Preset): string[] {

@@ -15,6 +15,9 @@ import {
   type PrPayload,
 } from '../../src/core/types.js';
 
+/** A frozen test `build` reports it cannot pass (ORC-499): the engine sends it back to `tests` while its counter allows. */
+const FROZEN_CONFLICT = { reason: 'frozen_conflict' as const, frozen_conflict: { tests: ['a.test.ts'], why: 'faux', criterion: 'critère 1', fix: 'corriger' } };
+
 /**
  * Generator of event sequences for the property tests of `decide` (ORC-173).
  *
@@ -177,8 +180,10 @@ const PAYLOADS: { [K in EventType]: fc.Arbitrary<EventPayloads[K]> } = {
               ...p,
               attempt,
               ...(attempt === 'needs_input' || attempt === 'spec_impossible'
-                ? { output: { status: 'blocked' as const, summary: 's', question: 'pourquoi ?', ...(attempt === 'spec_impossible' ? { reason: attempt } : {}), tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] } }
+                ? { output: { status: 'blocked' as const, summary: 's', question: 'pourquoi ?', ...(attempt === 'spec_impossible' ? { reason: attempt } : p.costUsd ? FROZEN_CONFLICT : {}), tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] } }
                 : {}),
+              // The verdict of `tests` on a frozen test conflict sent back to it (ORC-499), a refusal or a correction.
+              ...(attempt === 'succeeded' && p.job === 'tests' ? { output: { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [], frozen_verdict: { verdict: p.costUsd ? ('refused' as const) : ('corrected' as const), why: 'parce que' } } } : {}),
               ...(attempt === 'succeeded' && intake ? { output: { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [], intake } } : {}),
               // A spec run's spec, passing `spec_check` or not (ORC-212).
               ...(attempt === 'succeeded' && p.job === 'spec' ? { output: { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [], spec: SPECS[p.costUsd ? 0 : 1]! } } : {}),

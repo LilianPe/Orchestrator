@@ -34,6 +34,8 @@ export interface Limits {
   specCheckReturns: number;
   /** `/changes` rounds of the spec review, one more blocks (ORC-212). 0 for a preset with no spec review. */
   specChanges: number;
+  /** Returns to `tests` after a frozen test conflict reported by `build` (ORC-499), the next one blocks. 0 for a preset without that way back. */
+  frozenConflicts: number;
 }
 
 export interface JobSpec {

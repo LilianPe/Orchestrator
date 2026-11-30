@@ -233,6 +233,8 @@ export function presetWorkflow(given: Preset, settings: StepSettings = {}, entry
     silentAfterMs: p.silentRun.minutes * 60_000,
     specCheckReturns: presetBound(p, 'spec_check'),
     specChanges: boundOf(p, 'spec_review') ?? 0,
+    // None for a preset with no way back from a frozen test conflict: a human answers it at once.
+    frozenConflicts: (p.frozenConflict && boundOf(p, p.frozenConflict.counter)) ?? 0,
   };
   const relay = jobs.find((j) => j.cause === 'relay');
   const wf: Workflow = {

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { factoryDefault } from './factory-default.js';
-import { compilePreset, PresetError, type CompileOptions, type Preset, type Step } from './preset.js';
+import { compilePreset, failureEdges, PresetError, type CompileOptions, type Preset, type Step } from './preset.js';
 
 const pack = join(import.meta.dirname, '../../packs/standard');
 
@@ -55,6 +55,7 @@ describe('factory/default', () => {
       verify: { limit: 3 },
       review_ci: { limit: 2 },
       human_review: { limit: 3 },
+      frozen_conflict: { limit: 1 },
     });
     expect(factoryDefault.sameFailure).toEqual({ limit: 3, cause: 'boucle' });
     expect(factoryDefault.silentRun).toEqual({ minutes: 30 });
@@ -81,6 +82,15 @@ describe('factory/default', () => {
     expect(step(factoryDefault, 'rebase')).toMatchObject({ type: 'agent_step', writes: 'code', skill: 'factory:rebase', model: 'claude-sonnet-5-5', effort: 'medium', maxTurns: 60, network: 'limited', next: 'verify_rebase' });
     expect(step(factoryDefault, 'verify_rebase')).toMatchObject({ type: 'verify', mode: 'full', network: 'none', next: 'publish_rebase', onFailure: { goto: 'rebase', counter: 'verify' } });
     expect(step(factoryDefault, 'publish_rebase')).toEqual({ id: 'publish_rebase', type: 'publish', mode: 'push', next: null });
+  });
+
+  it('sends a frozen test build cannot pass back to tests, once (ORC-499); a way back of the code steps, its edge checked', () => {
+    expect(factoryDefault.frozenConflict).toEqual({ goto: 'tests', counter: 'frozen_conflict' });
+    expect(factoryDefault.counters['frozen_conflict']).toEqual({ limit: 1 });
+    expect(failureEdges(step(factoryDefault, 'build'), factoryDefault)).toContainEqual({ goto: 'tests', counter: 'frozen_conflict' });
+    for (const other of ['tests', 'rebase', 'fix']) expect(failureEdges(step(factoryDefault, other), factoryDefault)).not.toContainEqual({ goto: 'tests', counter: 'frozen_conflict' });
+    expect(violations({ ...factoryDefault, frozenConflict: { goto: 'nowhere', counter: 'frozen_conflict' } })).toContain('frozenConflict: goto nowhere is not a step');
+    expect(violations({ ...factoryDefault, frozenConflict: { goto: 'tests', counter: 'returns' } })).toContain('frozenConflict: counter returns is not declared');
   });
 
   it('carries what the chain needs (ORC-391): skills, lenses, the red mode, the attempt duration, the guard, the fix causes, after_merge with no agent', () => {
