@@ -41,7 +41,7 @@ export interface JournalTicket {
 }
 
 export interface JournalInput {
-  /** The journal's recent events, in any order. */
+  /** The journal's recent events, most recent first, as `recentEvents` reads them: their order is the journal's, `at` can tie. */
   events: readonly FactoryEvent[];
   tickets: readonly TicketState[];
   /** The outbox rows of those tickets: what each `effect.done` carried out. */
@@ -93,7 +93,10 @@ function stepOf(e: FactoryEvent, effects: ReadonlyMap<string, OutboxRow>): strin
 
 function entryOf(e: FactoryEvent, effects: ReadonlyMap<string, OutboxRow>, noEffect: (projectId: string) => boolean): JournalEntry {
   const base = { id: e.id, type: e.type, at: e.at, kept: false };
-  if (e.type === 'effect.failed') return { ...base, label: `failed: ${wordsOf(e.payload.kind)} (${e.payload.error})` };
+  if (e.type === 'effect.failed') {
+    const { kind, error, queued } = e.payload;
+    return { ...base, label: queued ? `${wordsOf(kind)} held in the queue, nothing lost (${error})` : `failed: ${wordsOf(kind)} (${error})` };
+  }
   if (e.type !== 'effect.done') return { ...base, label: describe(e) || e.type };
   const { kind } = e.payload;
   const effect = effects.get(e.payload.effectId)?.effect;
@@ -129,7 +132,7 @@ export function journalView(input: JournalInput): JournalTicket[] {
   const effects = new Map(input.effects.map((r) => [r.id, r]));
   const runs = new Map(input.runs.map((r) => [r.id, r]));
   const tickets = new Map(input.tickets.map((t) => [keyOf(t.projectId, t.ticketId), t]));
-  const events = input.events.map((e) => upcast(e as StoredEvent)).sort((a, b) => a.at - b.at);
+  const events = input.events.map((e) => upcast(e as StoredEvent)).reverse();
   const groups = new Map<string, { group: JournalTicket; last: number }>();
   for (const e of events) {
     const key = keyOf(e.projectId, e.ticketId);

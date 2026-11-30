@@ -127,6 +127,29 @@ describe('journalView (ORC-496)', () => {
     expect(groups[0]!.steps[0]!.entries[0]!.label).toBe('Paused the factory');
   });
 
+  it('keeps the journal order of events of the same instant, as the store gives them most recent first', () => {
+    const [t] = view({
+      tickets: [ticket()],
+      effects: [row('ORC-1:1:1', { kind: 'start_run', job: 'dev' }), row('ORC-1:1:2', { kind: 'comment', body: 'b' }), row('ORC-1:1:3', { kind: 'move', to: 'human_review' })],
+      events: [done('ORC-1:1:3', 'move', 10), done('ORC-1:1:2', 'comment', 10), done('ORC-1:1:1', 'start_run', 10)],
+    });
+    expect(t!.steps).toHaveLength(1);
+    expect(t!.steps[0]!.entries.map((e) => e.label)).toEqual(['dev started', 'sent: comment', 'moved to human_review']);
+  });
+
+  it('a ticket whose run is being launched says which step starts', () => {
+    const [t] = view({ tickets: [ticket({ launching: { runId: 'r4', start: { job: 'review' } as never, until: 0 } })], events: [ev('d', 'ticket.delegated', 0, {})] });
+    expect(t!.status).toEqual({ kind: 'starting', step: 'review' });
+  });
+
+  it('a dead settle the queue holds is not said failed', () => {
+    const [t] = view({
+      tickets: [ticket()],
+      events: [ev('effect:ORC-1:1:1', 'effect.failed', 10, { effectId: 'ORC-1:1:1', kind: 'settle', eventId: 'x', attempts: 5, error: 'timeout', queued: true })],
+    });
+    expect(t!.steps[0]!.entries[0]!.label).toBe('settle held in the queue, nothing lost (timeout)');
+  });
+
   it('an event the factory has no words for shows its type', () => {
     const [t] = view({ tickets: [ticket()], events: [ev('m', 'session.linked' as never, 0, {} as never)] });
     expect(t!.steps[0]!.entries[0]!.label).toBe('session.linked');

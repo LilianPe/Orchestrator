@@ -41,7 +41,7 @@ export function Journal({ tickets, logs, failed = false }: { tickets: JournalTic
         <div className="journal-tickets">
           {tickets.map((t) => (
             <article key={`${t.projectId}/${t.ticketId ?? ''}`} className="journal-ticket">
-              <h3>{t.ticketId ? <>{t.ticketId} {t.title && <span className="title">{t.title}</span>}</> : 'Factory'}</h3>
+              <h3>{t.ticketId ? <>{t.ticketId} {t.title && <span className="title">{t.title}</span>}</> : 'Factory'} <span className="project">{t.projectId}</span></h3>
               {t.status && <p className={`journal-status ${t.status.kind}`}>{statusLine(t.status)}</p>}
               {t.steps.map((s, i) => (
                 <div key={i} className="journal-step">

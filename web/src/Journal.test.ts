@@ -26,8 +26,8 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 describe('the journal of the dashboard (ORC-496)', () => {
   it('heads each ticket with where it is now, before its events (criteria 1 and 3)', () => {
     const t = text(page([working, blocked]));
-    expect(t).toContain('ORC-1 Export At work: spec');
-    expect(t).toContain('ORC-2 Import Blocked at dev: The CI failed three times on the same test.');
+    expect(t).toContain('ORC-1 Export p At work: spec');
+    expect(t).toContain('ORC-2 Import replay Blocked at dev: The CI failed three times on the same test.');
     expect(t.indexOf('At work: spec')).toBeLessThan(t.indexOf('Delegated to the factory'));
   });
 
@@ -55,6 +55,12 @@ describe('the journal of the dashboard (ORC-496)', () => {
     const t = text(page([{ projectId: 'p', ticketId: null, title: null, status: null, steps: [{ step: null, entries: [entry('x', 'control.pause', 'Paused the factory', 5)] }] }]));
     expect(t).toContain('Factory');
     expect(t).toContain('Paused the factory control.pause');
+  });
+
+  it('names each ticket’s project, so the same ticket or the factory of two projects stay apart', () => {
+    const t = text(page([blocked, { projectId: 'p', ticketId: null, title: null, status: null, steps: [] }]));
+    expect(t).toContain('ORC-2 Import replay Blocked');
+    expect(t).toContain('Factory p');
   });
 
   it('says when the journal has nothing yet', () => {
