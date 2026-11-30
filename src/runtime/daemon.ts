@@ -5,7 +5,7 @@ import type { Publisher } from '../adapters/publisher/types.js';
 import type { RoleResolver } from '../adapters/roles/types.js';
 import type { RunHandle, Runner } from '../adapters/runner/types.js';
 import type { Sandbox, SandboxProvider, SpawnCommand } from '../adapters/sandbox/types.js';
-import { IssueNotFoundError, type LabelsWritten, type Tracker, type TrackerIssue } from '../adapters/tracker/types.js';
+import { IssueNotFoundError, teamOf, type LabelsWritten, type Tracker, type TrackerIssue } from '../adapters/tracker/types.js';
 import type { ReplayedTicket, ReplaySource } from '../ghost/delegate.js';
 import type { WorkspaceManager } from '../adapters/workspace/types.js';
 import type { RepoVariables } from '../config/repo-variables.js';
@@ -758,11 +758,13 @@ export class Daemon extends DaemonLaunch {
     const project = event.projectId === '*' ? this.d.projects[0] : this.project(event.projectId);
     const now = this.d.clock.now();
     if (!project) return { event, workflow: { hash: '', definition: null }, decide: () => NO_PLAN };
+    const team = event.ticketId && teamOf(event.ticketId);
     return {
       event,
       workflow: this.currentVersion(project),
       // By the ticket's team, not the event's project: a delegation may come here from a team believed to have no repo (ORC-171).
-      peers: project.replay ? [] : this.d.projects.filter((p) => p.id !== event.projectId && !p.replay && p.teamKey === event.ticketId?.split('-')[0]).map((p) => p.id),
+      // A replay project holds nothing against its team, nor its team against it (ORC-497).
+      peers: project.replay ? [] : this.d.projects.filter((p) => p.id !== event.projectId && !p.replay && p.teamKey === team).map((p) => p.id),
       decide: (known, version) => planDecision({ event, known, workflow: this.workflowOf(version, project.id, event.ticketId), hash: version.hash, now }),
     };
   }
