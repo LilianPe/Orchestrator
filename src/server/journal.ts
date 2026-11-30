@@ -16,7 +16,7 @@ export interface JournalEntry {
   kept: boolean;
 }
 
-/** A run of events of one step (a job), in journal order; `step` null before the ticket's first step. */
+/** A run of events of one step (a job), in journal order; `step` null when no event before them in the window names one. */
 export interface JournalStep {
   step: string | null;
   entries: JournalEntry[];
