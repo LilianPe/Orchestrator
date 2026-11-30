@@ -376,28 +376,30 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   return verdict('error', `${slowDetail(slow)}\n${tail}`, ran, exitCode);
 }
 
-const slowDetail = (ids: readonly string[]): string =>
-  `A property test did not finish within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s at the factory's ${PROPERTY_RUNS} runs: a timeout. verify reruns the property tests so once they are frozen; make the property faster now: ${ids.join(', ')}.`;
+const slowDetail = (tests: readonly string[]): string =>
+  `A property test ran out of time at the factory's ${PROPERTY_RUNS} runs: a timeout. verify reruns the property tests so once they are frozen, each within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s unless the test or its harness sets its own; make the property faster now: ${tests.join(', ')}.`;
 
 /**
  * The step's property tests run as `verify` reruns them (ORC-500): the factory's runs and timeout, over the repository's. Failing is
- * what a red test does; only the tests that ran out of time are returned. Each rewritten file is put back as the step left it.
+ * what a red test does; only the tests that ran out of time are returned. Each rewritten file is put back as the step left it, each
+ * on its own: a failed write leaves the others put back, and is thrown once they all were tried. A file the run did not write (the
+ * pytest plugin's list of the files it settled, which a red that does not load never writes) reads empty: only timeouts matter here.
  */
 async function timedOutProperties(files: readonly string[], test: { line: string; runner: Runner }, deps: RedDeps, io: NonNullable<RedDeps['files']>): Promise<string[]> {
   const sources = new Map(await Promise.all(files.map(async (f) => [f, isPython(f) ? undefined : await io.read(f)] as const)));
   const lines = test.runner === 'pytest' ? { py: test.line } : { js: test };
   const env = (vars: Record<string, string>) => Object.entries(vars).map(([k, v]) => `export ${k}=${quote(v)}; `).join('');
-  try {
-    const { timedOut } = await rerunProperties(sources, lines, {
-      write: io.write,
-      read: io.read,
-      run: (l, runner, vars) => runWithReport(`${env(vars)}${l}`, runner, deps),
-      counts: () => true,
-    });
-    return timedOut;
-  } finally {
-    for (const [f, source] of sources) if (source !== undefined) await io.write(f, source);
-  }
+  const rerun = await rerunProperties(sources, lines, {
+    write: io.write,
+    read: (p) => io.read(p).catch(() => ''),
+    run: (l, runner, vars) => runWithReport(`${env(vars)}${l}`, runner, deps),
+    counts: () => true,
+  }).catch((err: unknown) => ({ err }));
+  const failed: string[] = [];
+  for (const [f, source] of sources) if (source !== undefined) await io.write(f, source).catch((err: Error) => failed.push(`${f}: ${err.message}`));
+  if (failed.length) throw new Error(`property tests not put back after their rerun: ${failed.join('; ')}`);
+  if ('err' in rerun) throw rerun.err;
+  return rerun.timedOut;
 }
 
 /**

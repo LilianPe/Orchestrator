@@ -20,8 +20,18 @@ export const PROPERTY_TEST_TIMEOUT_MS = 120_000;
 /** Each runner's flag for it: vitest and jest take the same, and win over the configuration's. pytest's goes through the plugin. */
 const TIMEOUT_FLAG = `--testTimeout=${PROPERTY_TEST_TIMEOUT_MS}`;
 
-/** A test's failure message that is a runner's timeout: vitest's, jest's, pytest-timeout's. Not Hypothesis' `deadline`, a bound per example. */
-export const isTimeout = (message: string): boolean => /Test timed out in \d+ ?ms|Exceeded timeout of \d+ ?ms|Timeout \(?>[\d.]+s/.test(message);
+/** A runner's timeout in a test's failure message, with its value: vitest's (a test's or a hook's), jest's, pytest-timeout's. */
+const TIMEOUT = /(?:Test|Hook) timed out in (\d+) ?ms|Exceeded timeout of (\d+) ?ms|Timeout \(?>([\d.]+)s/;
+
+/** A test's failure message that is a runner's timeout. Not Hypothesis' `deadline`, a bound per example. */
+export const isTimeout = (message: string): boolean => TIMEOUT.test(message);
+
+/** A test that ran out of time, with the time it had: the factory's, or one its test or its harness set, which wins over it. */
+export function timedOutTest(t: ReadTest): string {
+  const m = TIMEOUT.exec(t.message);
+  const s = m?.[3] !== undefined ? Number(m[3]) : Number(m?.[1] ?? m?.[2] ?? PROPERTY_TEST_TIMEOUT_MS) / 1000;
+  return `${t.id} (${s} s)`;
+}
 
 /** A seed both take: a positive 32-bit integer. */
 export const drawSeed = (): number => randomInt(1, 2 ** 31);
@@ -190,8 +200,8 @@ const said = (at: PropertySettings): string =>
   `Property tests rerun by the factory: ${at.runs} runs, seed ${at.seed}, each test within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s, whatever the repository sets but its fast-check plugins. Reproduce with fast-check's \`{ numRuns: ${at.runs}, seed: ${at.seed} }\` or Hypothesis' \`@settings(max_examples=${at.runs})\` and \`@seed(${at.seed})\`.`;
 
 /** The line that says which tests of a failure ran out of time. */
-const slow = (ids: readonly string[]): string =>
-  `A property test did not finish within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s: a timeout, not a counterexample. The property is too slow at ${PROPERTY_RUNS} runs: ${ids.join(', ')}.\n`;
+const slow = (tests: readonly string[]): string =>
+  `A property test ran out of time: a timeout, not a counterexample. The factory gives each test ${PROPERTY_TEST_TIMEOUT_MS / 1000} s at ${PROPERTY_RUNS} runs, unless the test or its harness sets its own: ${tests.join(', ')}.\n`;
 
 /** Whether a report names `file`: from the repository's root, or from a sub-root (pytest's rootdir). */
 const names = (tests: readonly ReadTest[], file: string): boolean => tests.some((t) => t.file === file || file.endsWith(`/${t.file}`));
@@ -203,7 +213,7 @@ const names = (tests: readonly ReadTest[], file: string): boolean => tests.some(
  * run without a readable report (it did not load, a hook failed) fails it on any exit but 0, and an exit
  * no test carries (a coverage threshold missed on these few files) does not; a file its report does not name is not run again.
  * No rerun when no file ran again and none failed. Each test has `PROPERTY_TEST_TIMEOUT_MS`, the repository's other tests keep theirs;
- * `timedOut`: the tests that failed on it.
+ * `timedOut`: the tests that ran out of time, each with the time it had (`timedOutTest`).
  */
 export async function rerunProperties(
   sources: ReadonlyMap<string, string | undefined>,
@@ -221,7 +231,7 @@ export async function rerunProperties(
     const tests = readTests(r.report);
     const failed = tests?.filter((t) => t.status === 'failed' && deps.counts(t));
     if (tests) notRun.push(...of.filter((f) => !names(tests, f)));
-    const late = (failed ?? []).filter((t) => isTimeout(t.message)).map((t) => t.id);
+    const late = (failed ?? []).filter((t) => isTimeout(t.message)).map(timedOutTest);
     timedOut.push(...late);
     if (failed ? failed.length : r.exitCode !== 0) failures.push({ command: line, exitCode: r.exitCode, output: `${said(at)}\n${late.length ? slow(late) : ''}${r.output}` });
   };
@@ -234,7 +244,10 @@ export async function rerunProperties(
     }
     // jest reads its files as patterns. A file the command's configuration leaves out is no failure: its report says it did not run.
     const runner = lines.js.runner;
-    await run(`${lines.js.line} --passWithNoTests ${TIMEOUT_FLAG} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
+    // Set once: vitest refuses the flag twice, so one the line sets already gets the factory's value.
+    const set = /--testTimeout(?:=|\s+)\S+/;
+    const line = set.test(lines.js.line) ? `${lines.js.line.replace(set, TIMEOUT_FLAG)} --passWithNoTests` : `${lines.js.line} --passWithNoTests ${TIMEOUT_FLAG}`;
+    await run(`${line} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
   }
   if (py.length && lines.py) {
     const dir = `/tmp/factory-properties-${randomUUID()}`;

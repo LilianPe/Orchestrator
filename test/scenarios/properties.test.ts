@@ -104,7 +104,7 @@ describe('the property tests of the approved spec (ORC-261)', () => {
     const script = (h: Harness) => {
       h.sandboxes.execResult = (argv) => {
         const line = argv.join(' ');
-        if (argv[0] === 'cat') return { stdout: PROPERTY_TEST, stderr: '', code: 0 };
+        if (line.includes("cat -- 'test/rel-1.property-1.test.ts'")) return { stdout: PROPERTY_TEST, stderr: '', code: 0 };
         if (line.includes('--testTimeout=120000')) return reported(argv, failing('Error: Test timed out in 120000ms.'), 1);
         if (line.includes('@@factory-report-')) return reported(argv, failing('AssertionError: expected 1 to be 2'), 1);
         return { stdout: '', stderr: '', code: 0 };
@@ -113,9 +113,9 @@ describe('the property tests of the approved spec (ORC-261)', () => {
     const h = await approved([PROPERTY], ['src/export.test.ts', 'test/rel-1.property-1.test.ts'], AT_FREEZE, { sandboxed: true, repoConfig: withTestCommand('npx vitest run') }, script);
     const red = (await verdicts(h)).find((v) => v.red !== undefined)!;
     expect(red.red).toBe('error');
-    expect(red.failures[0]!.output).toContain('did not finish within 120 s');
+    expect(red.failures[0]!.output).toContain('ran out of time');
     // The last write to the property file puts back what the step left there.
-    const writes = h.sandboxes.execs.map((e) => e.argv.at(-1)!).filter((c) => c.includes("> 'test/rel-1.property-1.test.ts'"));
+    const writes = h.sandboxes.execs.map((e) => e.argv.at(-1)!).filter((c) => c.includes("mv -f -- 'test/rel-1.property-1.test.ts.factory-writing' 'test/rel-1.property-1.test.ts'"));
     expect(writes).toHaveLength(2);
     expect(Buffer.from(/printf %s (\S+)/.exec(writes[1]!)![1]!, 'base64').toString()).toBe(PROPERTY_TEST);
   });

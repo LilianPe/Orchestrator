@@ -1685,7 +1685,7 @@ describe('the property tests run again with the factory settings (ORC-261)', () 
   const written = (ran: { command: string }[]) => {
     const files = new Map<string, string>();
     for (const r of ran) {
-      const chunk = /printf %s (\S*) \| base64 -d >>? '([^']+)'/.exec(r.command);
+      const chunk = /printf %s (\S*) \| base64 -d >>? '([^']+)\.factory-writing'/.exec(r.command);
       if (chunk) files.set(chunk[2]!, (files.get(chunk[2]!) ?? '') + chunk[1]);
     }
     return [...files].map(([path, b64]) => ({ path, content: Buffer.from(b64, 'base64').toString() }));

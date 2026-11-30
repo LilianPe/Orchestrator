@@ -542,7 +542,7 @@ describe('checkRed reruns the property tests of the step under the factory setti
     const { d, files, writes } = stepWithProperty(jsonReport([{ name: PROPERTY, tests: [{ fullName: 'p', status: 'failed', failureMessages: ['Error: Test timed out in 120000ms.'] }] }]));
     const red = await checkRed('npx vitest run', d);
     expect(red).toMatchObject({ verified: false, cause: 'error' });
-    expect(red.detail).toMatch(/did not finish within 120 s[^\n]*timeout/);
+    expect(red.detail).toMatch(/ran out of time[^\n]*timeout[^\n]*p \(120 s\)/);
     expect(red.detail).toContain('1000 runs');
     expect(d.commands[1]).toContain("--passWithNoTests --testTimeout=120000 'src/orc-12.property-1.test.ts'");
     // Rewritten for the rerun, then put back as the step left it: the freeze reads the step's own file.
@@ -555,6 +555,36 @@ describe('checkRed reruns the property tests of the step under the factory setti
     expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: true, cause: 'assertion' });
     expect(d.commands).toHaveLength(2);
     expect(files[PROPERTY]).toBe(ORIGINAL);
+  });
+
+  it('puts back every file it rewrote even when one write fails, and says which (ORC-500)', async () => {
+    const OTHER = 'src/orc-12.property-2.test.ts';
+    const { d, files } = stepWithProperty(jsonReport([{ name: PROPERTY, tests: [{ fullName: 'p', status: 'failed', failureMessages: [ASSERTION_FAILURE] }] }]));
+    files[OTHER] = ORIGINAL;
+    const two = { ...d, changed: [PROPERTY, OTHER].map((path) => ({ path, deleted: false })), properties: { ...properties, count: 2 } };
+    let refused = false;
+    two.files = {
+      read: d.files.read,
+      write: async (p, content) => {
+        // The first restore of PROPERTY fails: OTHER is put back all the same.
+        if (p === PROPERTY && content === ORIGINAL && !refused) {
+          refused = true;
+          throw new Error('disk full');
+        }
+        files[p] = content;
+      },
+    };
+    await expect(checkRed('npx vitest run', two)).rejects.toThrow(/src\/orc-12\.property-1\.test\.ts.*disk full/);
+    expect(files[OTHER]).toBe(ORIGINAL);
+  });
+
+  it('keeps a Python red whose run never wrote the list of settled files: only the timeouts count (ORC-500)', async () => {
+    const PY = 'tests/test_orc_12_property_1.py';
+    const junit = `<testsuite><testcase classname="tests.test_orc_12_property_1" name="test_p" file="${PY}"><failure message="ModuleNotFoundError: No module named 'app.export'"/></testcase></testsuite>`;
+    const d = reporting([PY], 1, 'E   ModuleNotFoundError', junit, { base: { app: '' } });
+    const red = await checkRed('pytest', { ...d, properties, files: { read: async () => { throw new Error('no such file'); }, write: async () => {} } });
+    expect(red).toMatchObject({ verified: true });
+    expect(d.commands).toHaveLength(2);
   });
 
   it('reruns nothing when the red is refused already, or when the step committed no property test', async () => {

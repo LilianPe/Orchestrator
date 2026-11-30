@@ -18,7 +18,7 @@ import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
 import { cappedCommand, cappedExit, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
-import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
+import { checkRed, quote, type RedDeps, type RedResult } from '../checks/red.js';
 import { checkFrozen, FREEZE_CHECK, freezeTests, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
 import { isTestFile } from '../checks/test-files.js';
 import { propertySupport, propertyTests } from '../checks/properties.js';
@@ -36,6 +36,8 @@ type Verified = VerifyResult & { sha?: string | undefined; commands?: readonly s
 const NO_TEST_COMMAND = `\`${REPO_CONFIG_PATH}\` on the default branch has no \`commands.test\`: the red check has no command to run the tests the step wrote. Declare it there, e.g. \`commands: { test: npm test }\`.`;
 
 /** A human's push is checked in a fresh clone of the forge (ORC-159): without sandboxes there is none, whatever stands in for `verify`. */
+/** How long the red check waits to read a file of its sandbox (ORC-500). */
+const FILE_READ_S = 60;
 const PUSH_NEEDS_SANDBOXES = 'no sandbox (FACTORY_CONTAINER_CLI): a commit a human pushed is only checked in a fresh clone of the forge, which needs the sandboxes.';
 
 /** The daemon's checks (ORC-394): `verify`, the clean check, the red check, the freeze and the verdict a check submits. */
@@ -113,7 +115,8 @@ export abstract class DaemonChecks extends DaemonBase {
         };
         worktreeFiles = {
           read: async (p) => {
-            const r = await sandboxes.exec(box.id, ['cat', '--', p]);
+            // A regular file only, read within a bound: the step's code could have put a pipe in its place.
+            const r = await sandboxes.exec(box.id, ['bash', '--norc', '-c', `[ -f ${quote(p)} ] && timeout ${FILE_READ_S} cat -- ${quote(p)}`]);
             if (r.code !== 0) throw new Error(`${p} not read (sandbox): ${r.stderr.trim()}`);
             return r.stdout;
           },

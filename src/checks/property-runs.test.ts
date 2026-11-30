@@ -73,6 +73,7 @@ describe('the factory settings written into a property test (ORC-261)', () => {
     expect(isTimeout('thrown: "Exceeded timeout of 120000 ms for a test.\nAdd a timeout value to this test')).toBe(true);
     expect(isTimeout('Failed: Timeout (>120.0s) from pytest-timeout.')).toBe(true);
     expect(isTimeout('Failed: Timeout >120.0s')).toBe(true);
+    expect(isTimeout('Error: Hook timed out in 10000ms.')).toBe(true);
     expect(isTimeout('AssertionError: expected the timeout to be 3')).toBe(false);
     expect(isTimeout('hypothesis.errors.DeadlineExceeded: Test took 412.00ms, which exceeds the deadline of 200.00ms')).toBe(false);
   });
@@ -243,6 +244,14 @@ describe('the rerun of the property tests (ORC-261)', () => {
     expect(out.rerun).toMatchObject({ found: true, notRun: [...js.keys()] });
   });
 
+  it('replaces a timeout the command sets already, which vitest refuses twice (ORC-500)', async () => {
+    const { deps, lines } = fake();
+    await rerunProperties(js, { js: { line: 'npx vitest run --testTimeout=30000', runner: 'vitest' } }, deps, at);
+    expect(lines[0]!.line).toBe("npx vitest run --testTimeout=120000 --passWithNoTests 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'");
+    await rerunProperties(js, { js: { line: 'npx jest --testTimeout 30000', runner: 'jest' } }, deps, at);
+    expect(lines[1]!.line).toMatch(/^npx jest --testTimeout=120000 --passWithNoTests '/);
+  });
+
   it('gives jest its files as patterns, escaped', async () => {
     const { deps, lines } = fake();
     await rerunProperties(new Map([['app/[id]/orc-1.property-1.test.ts', "import fc from 'fast-check';\nfc.assert(p);"]]), { js: { line: 'npx jest', runner: 'jest' } }, deps, at);
@@ -258,11 +267,17 @@ describe('the rerun of the property tests (ORC-261)', () => {
     });
     const { deps } = fake(() => ({ exitCode: 1, report }));
     const out = await rerunProperties(js, { js: vitest }, deps, at);
-    expect(out.timedOut).toEqual(['src/orc-1.property-1.test.ts > p']);
-    expect(out.failures[0]!.output).toMatch(/^Property tests rerun by the factory: [^\n]*\nA property test did not finish within 120 s: a timeout, not a counterexample[^\n]*src\/orc-1\.property-1\.test\.ts > p/);
+    expect(out.timedOut).toEqual(['src/orc-1.property-1.test.ts > p (120 s)']);
+    expect(out.failures[0]!.output).toMatch(/^Property tests rerun by the factory: [^\n]*\nA property test ran out of time: a timeout, not a counterexample[^\n]*src\/orc-1\.property-1\.test\.ts > p \(120 s\)/);
     const passing = await rerunProperties(js, { js: vitest }, fake().deps, at);
     expect(passing.timedOut).toEqual([]);
     expect(passing.failures).toEqual([]);
+  });
+
+  it('names the time a test had: one its test or its harness sets wins over the factory one (ORC-500)', async () => {
+    const report = JSON.stringify({ testResults: [{ name: 'src/orc-1.property-1.test.ts', assertionResults: [{ fullName: 'p', status: 'failed', failureMessages: ['Error: Test timed out in 15000ms.'] }] }] });
+    const out = await rerunProperties(js, { js: vitest }, fake(() => ({ exitCode: 1, report })).deps, at);
+    expect(out.failures[0]!.output).toContain('src/orc-1.property-1.test.ts > p (15 s)');
   });
 
   it('runs nothing of a language no test command runs, and says so; with nothing run again, no rerun', async () => {
