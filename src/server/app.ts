@@ -31,6 +31,7 @@ import { isLoopbackHost } from '../config/instance.js';
 import type { KbHit } from '../knowledge/kb.js';
 import { runSecurityView, shownHosts } from '../network/security-log.js';
 import { buildFlow, flowKey, flowTicket } from './flow.js';
+import { journalView } from './journal.js';
 import { readSession, signSession } from './session.js';
 import { readStatic } from './static.js';
 import { PRODUCT_NAME } from '../product.js';
@@ -88,6 +89,8 @@ export interface ServerDeps {
   dryRun?: (projectId: string) => Promise<DryRun>;
   /** The projects of the configuration as it is now (ORC-454): the maturity cards of another, removed since init, are neither listed nor approved. Absent: every project's. */
   projects?: () => readonly string[];
+  /** The projects without effects (ORC-231, a replay): the journal says their effects kept, not sent (ORC-496). Absent: none. */
+  noEffect?: (projectId: string) => boolean;
   /** `audit.serious_defect` of factory.yml (ORC-153): absent, the defects of the audit sheets are kept, never counted (ORC-229). */
   seriousDefect?: string;
 }
@@ -122,6 +125,9 @@ const defectEntry = z
     line: z.number().int().positive().optional(),
   })
   .strict();
+
+/** Events `GET /api/journal` reads, the most recent: as many as the dashboard's log kept before (ORC-496). */
+const JOURNAL_EVENTS = 100;
 
 /** Runs `GET /api/security` serves, the most refused: the others are counted. */
 const SECURITY_RUNS = 50;
@@ -569,6 +575,21 @@ export function createApp(d: ServerDeps): Hono {
   app.get('/api/changelog', overPeriod(async (c, period) => c.json({ ...period, entries: await d.store.changelog(period.since, period.until, c.req.query('project') || undefined) })));
 
   app.get('/api/events/recent', async (c) => c.json(await d.store.recentEvents(100, c.req.query('ticket') || undefined)));
+
+  // The journal as the dashboard shows it (ORC-496): its recent events by ticket and step, each ticket headed by where it is now.
+  app.get('/api/journal', async (c) => {
+    const events = await d.store.recentEvents(JOURNAL_EVENTS);
+    const named = new Set(events.flatMap((e) => (e.ticketId ? [flowKey({ projectId: e.projectId, ticketId: e.ticketId })] : [])));
+    // Only the tickets with an effect in the window have outbox rows to read.
+    const withEffects = new Map(
+      events.flatMap((e) => (e.ticketId && (e.type === 'effect.done' || e.type === 'effect.failed') ? [[flowKey({ projectId: e.projectId, ticketId: e.ticketId }), { projectId: e.projectId, ticketId: e.ticketId }] as const] : [])),
+    );
+    const [all, effects] = await Promise.all([d.store.listTickets(), Promise.all([...withEffects.values()].map((k) => d.store.listEffects(k.projectId, k.ticketId)))]);
+    const known = all.filter((t) => named.has(flowKey(t)));
+    const runIds = known.flatMap((t) => [t.activeRunId, t.verifyingRunId].filter((id) => id !== undefined));
+    const runs = (await Promise.all(runIds.map((id) => d.store.getRun(id)))).filter((r) => r !== undefined);
+    return c.json(journalView({ events, tickets: known, effects: effects.flat(), runs, noEffect: d.noEffect ?? (() => false), now: d.clock.now() }));
+  });
 
   app.get('/api/events', (c) =>
     streamSSE(c, async (stream) => {

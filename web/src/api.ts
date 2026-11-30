@@ -1,4 +1,4 @@
-import type { AuditListView, AuditSheetView, BlockParetoView, BusMessage, DefectEntry, FlowView, MaturityCardView, MeasuredTicketView, OverviewView, RunDetailView, RunSecurityView, SecurityPeriodView, Snapshot } from './types.js';
+import type { AuditListView, AuditSheetView, BlockParetoView, BusMessage, DefectEntry, FlowView, JournalTicketView, MaturityCardView, MeasuredTicketView, OverviewView, RunDetailView, RunSecurityView, SecurityPeriodView, Snapshot } from './types.js';
 
 let reloading = false;
 
@@ -27,6 +27,9 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 export const fetchFlow = () => getJson<FlowView>('/api/flow');
+
+/** The journal's recent events by ticket and step, each ticket headed by where it is now (ORC-496). */
+export const fetchJournal = () => getJson<JournalTicketView[]>('/api/journal');
 
 export const fetchMeasures = async () => (await getJson<{ tickets: MeasuredTicketView[] }>('/api/measures')).tickets;
 

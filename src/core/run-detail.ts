@@ -137,7 +137,7 @@ const runIdOf = (e: FactoryEvent): string | undefined => {
 const unique = (xs: string[]): string[] => [...new Set(xs)];
 
 /** An event in the factory's words, from its structured fields only; '' for one without more to say than its type. */
-function describe(e: FactoryEvent): string {
+export function describe(e: FactoryEvent): string {
   switch (e.type) {
     case 'ticket.delegated':
       return 'Delegated to the factory';

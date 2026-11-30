@@ -79,6 +79,29 @@ export interface EventView {
   payload: unknown;
 }
 
+/** The journal as the dashboard shows it (ORC-496): `JournalTicket` of src/server/journal.ts. */
+export type JournalStatusView =
+  | { kind: 'blocked'; step: string | null; reason: string }
+  | { kind: 'working' | 'checking' | 'starting' | 'queued'; step: string }
+  | { kind: 'done' | 'cancelled' }
+  | { kind: 'waiting'; state: string };
+
+export interface JournalEntryView {
+  id: string;
+  type: string;
+  at: number;
+  label: string;
+  kept: boolean;
+}
+
+export interface JournalTicketView {
+  projectId: string;
+  ticketId: string | null;
+  title: string | null;
+  status: JournalStatusView | null;
+  steps: { step: string | null; entries: JournalEntryView[] }[];
+}
+
 export type BusMessage =
   | { kind: 'event'; event: EventView }
   | { kind: 'command'; projectId: string; ticketId?: string; command: { kind: string } }
