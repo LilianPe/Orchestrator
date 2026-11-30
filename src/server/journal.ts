@@ -1,5 +1,6 @@
 import type { OutboxEffect } from '../core/decision.js';
 import { describe } from '../core/run-detail.js';
+import { heldByOther } from '../core/reduce.js';
 import type { FactoryEvent, LogicalState, TicketState } from '../core/types.js';
 import { upcast, type StoredEvent } from '../core/upcast.js';
 import { EFFECT_REACH } from '../runtime/outbox.js';
@@ -49,6 +50,8 @@ export interface JournalInput {
   /** The runs the tickets name as active or being checked. */
   runs: readonly RunRecord[];
   noEffect: (projectId: string) => boolean;
+  /** The time of the read: a launch whose hold is over no longer starts anything (ORC-359). */
+  now: number;
 }
 
 /** What each effect is, in a few words. Every kind is listed, so a new one does not compile until it has its words. */
@@ -110,7 +113,7 @@ function entryOf(e: FactoryEvent, effects: ReadonlyMap<string, OutboxRow>, noEff
   return { ...base, label: outside ? `sent: ${words}` : `done: ${words}` };
 }
 
-function statusOf(t: TicketState, runs: ReadonlyMap<string, RunRecord>): JournalStatus {
+function statusOf(t: TicketState, runs: ReadonlyMap<string, RunRecord>, now: number): JournalStatus {
   if (t.blocked) return { kind: 'blocked', step: t.blockedJob ?? null, reason: t.blockReason ?? 'no reason recorded' };
   if (t.logical === 'done') return { kind: 'done' };
   if (t.logical === 'cancelled') return { kind: 'cancelled' };
@@ -118,7 +121,9 @@ function statusOf(t: TicketState, runs: ReadonlyMap<string, RunRecord>): Journal
   if (active) return { kind: 'working', step: active };
   const checked = t.verifyingRunId ? runs.get(t.verifyingRunId)?.job : undefined;
   if (checked) return { kind: 'checking', step: checked };
-  if (t.launching) return { kind: 'starting', step: t.launching.start.job };
+  // A hold that is over starts nothing, as the engine reads it (`heldByOther`): a launch lost before its run started.
+  const launching = heldByOther(t, now);
+  if (launching) return { kind: 'starting', step: launching.start.job };
   return { kind: 'waiting', state: t.logical };
 }
 
@@ -139,7 +144,7 @@ export function journalView(input: JournalInput): JournalTicket[] {
     const key = keyOf(e.projectId, e.ticketId);
     if (groups.has(key)) continue;
     const t = tickets.get(key);
-    groups.set(key, { projectId: e.projectId, ticketId: e.ticketId ?? null, title: t?.title ?? null, status: t ? statusOf(t, runs) : null, steps: [] });
+    groups.set(key, { projectId: e.projectId, ticketId: e.ticketId ?? null, title: t?.title ?? null, status: t ? statusOf(t, runs, input.now) : null, steps: [] });
   }
   for (const e of [...recentFirst].reverse()) {
     const steps = groups.get(keyOf(e.projectId, e.ticketId))!.steps;

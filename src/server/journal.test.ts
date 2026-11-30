@@ -23,7 +23,7 @@ const run = (patch: Partial<RunRecord>): RunRecord => ({
   costUsd: 0, turns: 1, lastText: '', token: 't', cwd: '/w', ...patch,
 });
 
-const view = (input: Partial<Parameters<typeof journalView>[0]>) => journalView({ events: [], tickets: [], effects: [], runs: [], noEffect: () => false, ...input });
+const view = (input: Partial<Parameters<typeof journalView>[0]>) => journalView({ events: [], tickets: [], effects: [], runs: [], noEffect: () => false, now: 50, ...input });
 
 describe('journalView (ORC-496)', () => {
   it('groups a ticket’s events by step, in journal order, each with a readable label and its type', () => {
@@ -138,8 +138,13 @@ describe('journalView (ORC-496)', () => {
   });
 
   it('a ticket whose run is being launched says which step starts', () => {
-    const [t] = view({ tickets: [ticket({ launching: { runId: 'r4', start: { job: 'review' } as never, until: 0 } })], events: [ev('d', 'ticket.delegated', 0, {})] });
+    const [t] = view({ tickets: [ticket({ launching: { runId: 'r4', start: { job: 'review' } as never, until: 100 } })], events: [ev('d', 'ticket.delegated', 0, {})] });
     expect(t!.status).toEqual({ kind: 'starting', step: 'review' });
+  });
+
+  it('a launch whose hold is over, lost before its run started, starts nothing', () => {
+    const [t] = view({ tickets: [ticket({ logical: 'in_progress', launching: { runId: 'r4', start: { job: 'review' } as never, until: 40 } })], events: [ev('d', 'ticket.delegated', 0, {})] });
+    expect(t!.status).toEqual({ kind: 'waiting', state: 'in_progress' });
   });
 
   it('a dead settle the queue holds is not said failed', () => {

@@ -588,7 +588,7 @@ export function createApp(d: ServerDeps): Hono {
     const known = all.filter((t) => named.has(flowKey(t)));
     const runIds = known.flatMap((t) => [t.activeRunId, t.verifyingRunId].filter((id) => id !== undefined));
     const runs = (await Promise.all(runIds.map((id) => d.store.getRun(id)))).filter((r) => r !== undefined);
-    return c.json(journalView({ events, tickets: known, effects: effects.flat(), runs, noEffect: d.noEffect ?? (() => false) }));
+    return c.json(journalView({ events, tickets: known, effects: effects.flat(), runs, noEffect: d.noEffect ?? (() => false), now: d.clock.now() }));
   });
 
   app.get('/api/events', (c) =>
