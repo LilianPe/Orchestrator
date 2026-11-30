@@ -249,6 +249,25 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     expect(git(dir, ['cat-file', 'blob', 'HEAD:.factory/config.yml'])).toBe(config.trimEnd());
   });
 
+  it("ORC-495: a signed start read by a git that shows signatures: its date stays the start's, gpg's lines never in it", async () => {
+    const repo = origin();
+    const t0 = 1_700_000_000;
+    commit(repo, 'a.txt', t0);
+    // A start signed as a forge's web merge is: gpg verifies it, and writes its lines, whenever `log.showSignature` is on.
+    const raw = git(repo, ['cat-file', 'commit', 'HEAD']);
+    const sig = 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n =abcd\n -----END PGP SIGNATURE-----';
+    const signedRaw = raw.replace(/\n\n/, `\n${sig}\n\n`) + '\n';
+    const base = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], { cwd: repo, input: signedRaw, encoding: 'utf8' }).trim();
+    git(repo, ['reset', '-q', '--hard', base]);
+    const squash = commit(repo, 'squashed.txt', t0 + 60);
+    const dir = join(temp(), 'repo');
+    expect(await cloneAtStart({ remote: repo, mergeSha: squash, dir })).toBe(base);
+    git(dir, ['config', 'log.showSignature', 'true']);
+    await asRepository({ dir, branch: 'main', config: 'commands:\n  test: npm test\n' });
+    expect(git(dir, ['log', '-1', '--no-show-signature', '--format=%ct %at'])).toBe(`${t0} ${t0}`);
+    expect(await startTime({ dir, sha: base })).toBe(t0 * 1000);
+  });
+
   it("ORC-495: a start that holds the default branch's config already gets no commit of the factory", async () => {
     const repo = origin();
     const config = 'commands:\n  test: npm test\n';

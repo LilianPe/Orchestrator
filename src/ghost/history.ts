@@ -107,7 +107,7 @@ async function commitConfig(git: (args: string[], env?: Record<string, string>) 
   const own = await git(['ls-tree', 'HEAD', '--', REPO_CONFIG_PATH]);
   if (own.startsWith(`100644 blob ${blob}\t`)) return;
   await git(['update-index', '--add', '--replace', '--cacheinfo', `100644,${blob},${REPO_CONFIG_PATH}`]);
-  const date = (await git(['log', '-1', '--format=%cI'])).trim();
+  const date = (await git(['log', '-1', '--no-show-signature', '--format=%cI'])).trim();
   const identity = Object.entries(FACTORY_GIT_IDENTITY).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
   // A neutral message: the agent reads the log of its worktree, and is told nothing of a replay.
   await git([...identity, '-c', 'commit.gpgsign=false', ...HARDENING.flatMap((c) => ['-c', c]), 'commit', '-q', '--no-verify', '-m', 'chore: repository configuration'], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
@@ -129,7 +129,7 @@ export async function defaultBranchConfig(o: { mirror: string; exec?: Exec }): P
 
 /** When the start commit was made (ms): the transaction time of the replay, for the knowledge base and the tickets. */
 export async function startTime(o: { dir: string; sha: string; exec?: Exec }): Promise<number> {
-  return Number((await mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, 'log', '-1', '--format=%ct', o.sha])).trim()) * 1000;
+  return Number((await mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, 'log', '-1', '--no-show-signature', '--format=%ct', o.sha])).trim()) * 1000;
 }
 
 /**
