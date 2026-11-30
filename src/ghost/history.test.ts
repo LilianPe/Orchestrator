@@ -29,6 +29,14 @@ function commit(repo: string, file: string, at?: number): string {
   git(repo, ['commit', '-qm', file], at);
   return git(repo, ['rev-parse', 'HEAD']);
 }
+/** HEAD of `repo` replaced by the same commit carrying a signature, as a forge signs its web merges: returns it. */
+function signHead(repo: string): string {
+  const raw = git(repo, ['cat-file', 'commit', 'HEAD']);
+  const sig = 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n =abcd\n -----END PGP SIGNATURE-----';
+  const signed = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], { cwd: repo, input: raw.replace(/\n\n/, `\n${sig}\n\n`) + '\n', encoding: 'utf8' }).trim();
+  git(repo, ['reset', '-q', '--hard', signed]);
+  return signed;
+}
 /** A repository a forge would serve: any commit fetchable by its sha, as GitHub allows. */
 function origin(): string {
   const repo = temp();
@@ -290,11 +298,7 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     const t0 = 1_700_000_000;
     commit(repo, 'a.txt', t0);
     // A start signed as a forge's web merge is: gpg verifies it, and writes its lines, whenever `log.showSignature` is on.
-    const raw = git(repo, ['cat-file', 'commit', 'HEAD']);
-    const sig = 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n =abcd\n -----END PGP SIGNATURE-----';
-    const signedRaw = raw.replace(/\n\n/, `\n${sig}\n\n`) + '\n';
-    const base = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], { cwd: repo, input: signedRaw, encoding: 'utf8' }).trim();
-    git(repo, ['reset', '-q', '--hard', base]);
+    const base = signHead(repo);
     const squash = commit(repo, 'squashed.txt', t0 + 60);
     const dir = join(temp(), 'repo');
     expect(await cloneAtStart({ remote: repo, mergeSha: squash, dir })).toBe(base);
@@ -302,6 +306,19 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     await asRepository({ dir, branch: 'main', config: 'commands:\n  test: npm test\n' });
     expect(git(dir, ['log', '-1', '--no-show-signature', '--format=%ct %at'])).toBe(`${t0} ${t0}`);
     expect(await startTime({ dir, sha: base })).toBe(t0 * 1000);
+  });
+
+  it("ORC-495: a rebase merge of signed commits read by a git that shows signatures: the start is still the commit before the PR", async () => {
+    const repo = origin();
+    const base = commit(repo, 'a.txt');
+    commit(repo, 'one.txt');
+    signHead(repo);
+    commit(repo, 'two.txt');
+    const merge = signHead(repo);
+    const dir = join(temp(), 'repo');
+    // The host's git config, as `log.showSignature=true` in its ~/.gitconfig.
+    const env = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'log.showSignature', GIT_CONFIG_VALUE_0: 'true' };
+    expect(await cloneAtStart({ remote: repo, mergeSha: merge, prCommits: ['one.txt', 'two.txt'], dir, env })).toBe(base);
   });
 
   it("ORC-495: a start that holds the default branch's config already gets no commit of the factory", async () => {

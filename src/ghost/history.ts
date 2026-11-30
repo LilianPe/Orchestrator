@@ -59,7 +59,7 @@ export async function cloneAtStart(o: { remote: string; mergeSha: string; dir: s
     await git(['init', '-q']);
     await git(fetchArgs(o.remote, Math.max(2, n + 1), o.mergeSha));
     const parents = (await git(['rev-list', '--parents', '-n', '1', o.mergeSha])).split(' ').length - 1;
-    const headlines = n > 1 && parents === 1 ? (await git(['log', '--format=%s', '-n', String(n), o.mergeSha])).split('\n').reverse() : [];
+    const headlines = n > 1 && parents === 1 ? (await git(['log', '--no-show-signature', '--format=%s', '-n', String(n), o.mergeSha])).split('\n').reverse() : [];
     const rebased = n > 1 && headlines.length === n && headlines.every((h, i) => h === o.prCommits![i]);
     start = await git(['rev-parse', rebased ? `${o.mergeSha}~${n}` : `${o.mergeSha}^1`]);
     // With its whole history, not shallow (ORC-376): the run's worktree and the verify clone are fetched from it, and a fetch
