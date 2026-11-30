@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ComponentProps } from 'react';
-import { fetchAuditList, fetchAuditSheet, fetchBlocks, fetchFlow, fetchMaturity, fetchMeasures, fetchOverview, fetchRunDetail, fetchRunSecurity, fetchSecurity, fetchSnapshot, fetchTakeOverShell, post, postApproval, postBundle, postDefect, refusal, subscribe } from './api.js';
+import { fetchAuditList, fetchAuditSheet, fetchBlocks, fetchFlow, fetchJournal, fetchMaturity, fetchMeasures, fetchOverview, fetchRunDetail, fetchRunSecurity, fetchSecurity, fetchSnapshot, fetchTakeOverShell, post, postApproval, postBundle, postDefect, refusal, subscribe } from './api.js';
 import { AuditList, AuditSheet, auditTicketOf } from './Audit.js';
-import { clockTime, Flow } from './Flow.js';
+import { Flow } from './Flow.js';
 import { Inspection } from './Inspection.js';
+import { Journal } from './Journal.js';
 import { approvalNotice, Maturity } from './Maturity.js';
 import { Measures, runIdOf } from './Measures.js';
 import { Overview } from './Overview.js';
 import { TakenOver, type ShellCommand } from './TakeOver.js';
 import { Line, RunDetail } from './RunDetail.js';
 import { Security } from './Security.js';
-import { feedKey, initialState, reducer } from './state.js';
+import { feedKey, initialState, reducer, type UiState } from './state.js';
 import type { AuditSheetView, DefectEntry, FlowView, MaturityCardView, ReviewDefectView, RunDetailView, RunSecurityView, WorkingRunView } from './types.js';
 import { PRODUCT_NAME } from '../../src/product.js';
 
@@ -60,6 +61,22 @@ function usePolled<T>(read: () => Promise<T>, deps: readonly unknown[], everyMs 
     // `read` is rebuilt each render: `deps` say when it changes.
   }, [...deps, version]);
   return { ...state, reload };
+}
+
+const JOURNAL_POLL_MS = 10_000;
+
+/**
+ * The journal by ticket and step (ORC-496), read while the Flow is shown, every 10 s and again once a burst of journal events is over:
+ * `lastEvent`, the last one the live stream brought.
+ */
+function JournalPanel({ lastEvent, logs }: { lastEvent?: string; logs: UiState['logs'] }) {
+  const [settled, setSettled] = useState(lastEvent);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(lastEvent), FLOW_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [lastEvent]);
+  const { data, failed } = usePolled(fetchJournal, [settled], JOURNAL_POLL_MS);
+  return <Journal tickets={data ?? []} logs={logs} failed={failed} />;
 }
 
 /** The reduced overview (ORC-299), read when shown and every 5 min while it is: the factory computes it over the last 90 days. */
@@ -355,17 +372,7 @@ export function App() {
             {lines.length ? lines.map((l, i) => <Line key={i} line={l} />) : <p className="empty">{s.selectedRun ? 'Nothing received from this run since the page was opened.' : 'Pick a run in Working.'}</p>}
           </div>
         </section>
-        <section className="journal">
-          <h2>Log</h2>
-          <ul>
-            {s.logs.slice(0, 5).map((l, i) => (
-              <li key={`log-${i}`} className={`log ${l.level}`}>{clockTime(l.at)} {l.message}</li>
-            ))}
-            {s.events.map((e) => (
-              <li key={e.id}>{clockTime(e.at)} <strong>{e.type}</strong> {e.ticketId ?? ''}</li>
-            ))}
-          </ul>
-        </section>
+        <JournalPanel lastEvent={s.events[0]?.id} logs={s.logs} />
       </main>}
     </div>
   );

@@ -41,7 +41,7 @@ const mcpRequest = (body: unknown = { jsonrpc: '2.0', id: 1, method: 'ping' }, t
 /** factory-agent's routes, gone with it (ORC-192), the bare prefix and a path past the MCP's. */
 const FACTORY_AGENT_PATHS = ['/agent', '/agent/issue/REL-1', '/agent/search?q=export', '/agent/kb/search?q=export', '/agent/ask', '/agent/mcp/extra'];
 
-async function setup(extra: Partial<Pick<ServerDeps, 'githubLogin' | 'usageLimitedUntil' | 'perTicketTokens' | 'takeOver' | 'configProblems' | 'heldRows' | 'secrets' | 'seriousDefect' | 'replays' | 'knowledgeSearch' | 'disabledControls' | 'projects'>> & { clock?: FakeClock } = {}) {
+async function setup(extra: Partial<Pick<ServerDeps, 'githubLogin' | 'usageLimitedUntil' | 'perTicketTokens' | 'takeOver' | 'configProblems' | 'heldRows' | 'secrets' | 'seriousDefect' | 'replays' | 'knowledgeSearch' | 'disabledControls' | 'projects' | 'noEffect'>> & { clock?: FakeClock } = {}) {
   const store = new MemoryStore();
   const bus = new EventBus();
   const submitted: FactoryEvent[] = [];
@@ -151,7 +151,7 @@ describe('server', () => {
       await store.putTicket({ ...newTicketState('p', 'REL-3', 'Bloqué', 'dev', 1), blocked: true, blockReason: 'The run dev failed.' });
       await store.recordEvent({ ...TRUSTED, id: 'e1', type: 'run.finished', at: 2, projectId: 'p', ticketId: 'REL-2', payload: { runId: 'r2', job: 'dev', outcome: 'success', costUsd: 0, turns: 1, lastText: '' } });
 
-      for (const path of ['/api/state', '/api/flow', '/api/events/recent', '/api/measures', '/api/overview', '/api/runs/r1', '/api/runs/r2']) {
+      for (const path of ['/api/state', '/api/flow', '/api/events/recent', '/api/journal', '/api/measures', '/api/overview', '/api/runs/r1', '/api/runs/r2']) {
         const res = await app.request(path);
         expect(res.status, path).toBe(200);
         expect(await res.text(), path).not.toContain(TOKEN);
@@ -169,6 +169,35 @@ describe('server', () => {
       expect(chunk).toContain('REL-1');
       expect(chunk).not.toContain(TOKEN);
       await reader.cancel();
+    });
+  });
+
+  describe('the journal (ORC-496)', () => {
+    it('serves the journal by ticket and step, headed by where each ticket is, its effects said, a replay\'s kept and not sent', async () => {
+      const { app, store } = await setup({ noEffect: (projectId) => projectId === 'p' });
+      const event = { ...TRUSTED, id: 'd', type: 'ticket.delegated', at: 2, projectId: 'p', ticketId: 'REL-1', payload: { linearSessionId: 'ls' } } as FactoryEvent;
+      await store.appendInbox(event);
+      await store.decide({
+        event, workflow: { hash: 'h', definition: {} },
+        decide: (t) => ({
+          ticket: { ...(t ?? newTicketState('p', 'REL-1', 'Export', 'dev', 1)), blocked: true, blockKind: 'asked', blockReason: 'Which format, CSV or XLSX?', blockedJob: 'intake' },
+          effects: [{ kind: 'start_run', job: 'intake' }, { kind: 'comment', body: 'Which format?' }],
+          timers: [], clearTimers: false, at: 2,
+        }),
+      });
+      const [start, comment] = await store.listEffects('p', 'REL-1');
+      for (const [i, r] of [start!, comment!].entries()) {
+        await store.recordEvent({ ...TRUSTED, id: `effect:${r.id}`, type: 'effect.done', at: 3 + i, projectId: 'p', ticketId: 'REL-1', payload: { effectId: r.id, kind: r.effect.kind, eventId: 'd', attempts: 1 } });
+      }
+
+      const res = await app.request('/api/journal');
+      expect(res.status).toBe(200);
+      const [ticket] = await res.json();
+      expect(ticket).toMatchObject({ projectId: 'p', ticketId: 'REL-1', title: 'Export', status: { kind: 'blocked', step: 'intake', reason: 'Which format, CSV or XLSX?' } });
+      expect(ticket.steps.map((s: { step: string | null; entries: { label: string }[] }) => [s.step, s.entries.map((e) => e.label)])).toEqual([
+        [null, ['Delegated to the factory']],
+        ['intake', ['intake started', 'kept (replay), not sent: comment']],
+      ]);
     });
   });
 
