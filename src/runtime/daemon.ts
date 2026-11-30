@@ -58,6 +58,11 @@ export interface ProjectRuntime {
    */
   effects?: 'none';
   /**
+   * A project that replays closed tickets (ORC-376, `factory/fantome`): only the daemon's delegations reach it, never Linear's, and it
+   * works on its own clones without effects. It holds no ticket against the other projects of its team, nor they against it (ORC-497).
+   */
+  replay?: true;
+  /**
    * Set by `runtimeFor` on a ticket of a replay of closed tickets (ORC-376): its run reads the ticket as it was at its start, its
    * thread and linked tickets with it, and works on the clone at that start, which `mirror` then names.
    */
@@ -757,8 +762,7 @@ export class Daemon extends DaemonLaunch {
       event,
       workflow: this.currentVersion(project),
       // By the ticket's team, not the event's project: a delegation may come here from a team believed to have no repo (ORC-171).
-      // A project without effects (a replay) works on its own clone and writes nothing outside: it neither holds nor is refused (ORC-497).
-      peers: this.noEffect(event.projectId) ? [] : this.d.projects.filter((p) => p.id !== event.projectId && p.effects !== 'none' && p.teamKey === event.ticketId?.split('-')[0]).map((p) => p.id),
+      peers: project.replay ? [] : this.d.projects.filter((p) => p.id !== event.projectId && !p.replay && p.teamKey === event.ticketId?.split('-')[0]).map((p) => p.id),
       decide: (known, version) => planDecision({ event, known, workflow: this.workflowOf(version, project.id, event.ticketId), hash: version.hash, now }),
     };
   }

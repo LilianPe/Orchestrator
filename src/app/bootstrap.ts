@@ -175,6 +175,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
     // The replay of closed tickets (ORC-231): nothing of the project leaves the factory.
     workflow: isFantome(p) ? ghost : workflow,
     ...(projectEffects(p) ? { effects: 'none' as const } : {}),
+    ...(isFantome(p) ? { replay: true as const } : {}),
   }));
   for (const line of validatorWarnings(instance.projects)) log(line);
   // The projects that replay closed tickets (ORC-376): only the daemon's own delegations reach them, nothing of Linear, whose tickets
