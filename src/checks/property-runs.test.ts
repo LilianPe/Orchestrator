@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { stripAnsi } from './red.js';
 import { HYPOTHESIS_PLUGIN, PROPERTY_RUNS, PROPERTY_TEST_TIMEOUT_MS, UNCUT, drawSeed, isTimeout, rerunProperties, underFactorySettings, type RerunDeps } from './property-runs.js';
 
 const at = { runs: 50, seed: 42 };
@@ -155,7 +156,7 @@ describe('a property slower than the repository timeout passes its rerun (ORC-50
       counts: () => true,
     };
     const out = await rerunProperties(new Map([[property, source]]), { js: { line: `node ${join(modules, 'vitest', 'vitest.mjs')} run`, runner: 'vitest' } }, deps, { runs: PROPERTY_RUNS, seed: 7 });
-    expect(outputs.join('\n')).toMatch(/Tests\s+1 passed \(1\)/);
+    expect(stripAnsi(outputs.join('\n'))).toMatch(/Tests\s+1 passed \(1\)/);
     expect(out.failures).toEqual([]);
   });
 });
