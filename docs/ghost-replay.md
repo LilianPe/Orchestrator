@@ -20,6 +20,10 @@ intake → spec_draft → spec_check → tests → red → freeze_tests → buil
   the questions are assumed instead, each recorded as `Unasked: <question>` (`TicketState.assumed`), and the spec is drafted.
 - **Assumptions written in the spec and counted.** A spec that passes `spec_check` is approved by the preset itself (approval
   `factory/fantome`), the assumptions written in its `assumed` section. The report counts them per ticket.
+- **A frozen test `build` cannot pass goes back to `tests`** (ORC-499), as on `factory/default`, once: `tests` corrects it or
+  refuses. A correction is refrozen by the preset itself (`refrozenBy: factory/fantome`), where `factory/default` waits for a
+  maintainer's `/refreeze`; a refusal resumes `build`. Past the counter, or at a second refusal, the ticket blocks as before
+  ([the preset](preset.md#a-frozen-test-build-cannot-pass-orc-499)).
 - **No human gate, no AI review, no merge.** The compiler refuses a human gate at the Rapide level. The run ends at its
   publication, which the no-effect mode keeps (below).
 - The spec comes from `spec_draft` (ORC-212): the replay does not use the ticket's text plus the build's assumptions.
