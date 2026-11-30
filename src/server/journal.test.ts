@@ -143,13 +143,13 @@ describe('journalView (ORC-496)', () => {
   });
 
   it('a ticket whose next step waits for a slot says which step is queued', () => {
-    const [t] = view({ tickets: [ticket({ logical: 'in_progress', pendingJob: { job: 'spec' } })], events: [ev('d', 'ticket.delegated', 0, {})] });
+    const [t] = view({ tickets: [ticket({ logical: 'dev', pendingJob: { job: 'spec' } })], events: [ev('d', 'ticket.delegated', 0, {})] });
     expect(t!.status).toEqual({ kind: 'queued', step: 'spec' });
   });
 
   it('a launch whose hold is over, lost before its run started, starts nothing', () => {
-    const [t] = view({ tickets: [ticket({ logical: 'in_progress', launching: { runId: 'r4', start: { job: 'review' } as never, until: 40 } })], events: [ev('d', 'ticket.delegated', 0, {})] });
-    expect(t!.status).toEqual({ kind: 'waiting', state: 'in_progress' });
+    const [t] = view({ tickets: [ticket({ logical: 'dev', launching: { runId: 'r4', start: { job: 'review' } as never, until: 40 } })], events: [ev('d', 'ticket.delegated', 0, {})] });
+    expect(t!.status).toEqual({ kind: 'waiting', state: 'dev' });
   });
 
   it('a dead settle the queue holds is not said failed', () => {
