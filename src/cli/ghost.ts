@@ -9,8 +9,10 @@ import type { GitHubAppForge } from '../adapters/forge/github-app.js';
 import type { PullRequestView } from '../adapters/forge/types.js';
 import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
 import { RepoMirrors } from '../adapters/workspace/repo-mirrors.js';
+import { makeRepoConfig } from '../app/repo-variables.js';
 import { repoRoot } from '../app/root.js';
 import { homePaths, loadInstance } from '../config/instance.js';
+import { parseRepoConfig, REPO_CONFIG_PATH, RepoConfigError } from '../config/repo-config.js';
 import { GITHUB_APP_SECRETS, loadSealedFactoryYml } from '../config/server-secrets.js';
 import { NO_SANDBOXES_REFUSED, SANDBOXES_META } from '../ghost/delegate.js';
 import { asRepository, cloneAtStart, knowledgeAt, startTime } from '../ghost/history.js';
@@ -61,7 +63,13 @@ export interface GhostOptions {
    * first of `prCommits` for a rebase merge), then the knowledge base at its last commit before that start, unless `memory` is off.
    * Throws when it cannot be rebuilt.
    */
-  environment(o: { ticketId: string; github: string; mergeSha: string; prCommits: readonly string[]; dir: string; memory: boolean }): Promise<{ start: string; knowledge?: string }>;
+  environment(o: { ticketId: string; github: string; mergeSha: string; prCommits: readonly string[]; dir: string; memory: boolean; config: string }): Promise<{ start: string; knowledge?: string }>;
+  /**
+   * `.factory/config.yml` on the project's default branch now (ORC-495), as `factory doctor` and a real run read it: `text` absent
+   * without the file. Each ticket's clone gets it (`environment`'s `config`): a start commit older than the file has none. Throws
+   * when the branch cannot be read, or with a `RepoConfigError` when the file is refused.
+   */
+  defaultConfig(github: string): Promise<{ branch: string; text?: string }>;
   /** A line typed by the judge. */
   ask(question: string): Promise<string>;
 }
@@ -149,6 +157,10 @@ async function start(o: GhostOptions, projectId: string, values: { threshold?: s
   const earlier = (await o.store.ghostReplays()).filter((r) => r.projectId === projectId && r.id !== values.id);
   const again = tickets.map((t) => ({ t, r: earlier.find((r) => r.tickets.includes(t.ticketId)) })).find((x) => x.r);
   if (again) return refuse(o, `${again.t.ticketId}: ${projectId} replayed it already (${again.r!.id}): a ticket replays once per project, its run would start on the state of the first. Replay it on another project on factory/fantome.`);
+  // The repository's config of now, which every ticket's run reads (ORC-495): none to run the tests with, every ticket would block at
+  // its red check, after the quota spent on its intake, its spec and its tests.
+  const config = await defaultConfigOf(o, project.github);
+  if (typeof config !== 'object') return refuse(o, config);
   // Every PR read before anything is written: a replay is never left half-made by a ticket that cannot be replayed.
   const prs = await Promise.all(tickets.map(async (t) => ({ ...t, read: await o.humanPr(project.github, t.pr) })));
   const unmerged = prs.find((t) => !t.read.mergeSha);
@@ -177,7 +189,7 @@ async function start(o: GhostOptions, projectId: string, values: { threshold?: s
       env: 'unchecked', outcome: 'pending', costUsd: 0, assumptions: 0, at: o.now(),
     };
     try {
-      const env = await o.environment({ ticketId, github: project.github, mergeSha, prCommits: pr.commits, dir: join(o.dir, replay.id, ticketId), memory: replay.memory });
+      const env = await o.environment({ ticketId, github: project.github, mergeSha, prCommits: pr.commits, dir: join(o.dir, replay.id, ticketId), memory: replay.memory, config: config.text });
       await o.store.putGhostTicket({ ...base, start: env.start, ...(env.knowledge ? { knowledge: env.knowledge } : {}) });
       o.print(`  ${ticketId}: at ${env.start.slice(0, 12)}, the parent of PR #${pr.number}'s merge commit${env.knowledge ? `; knowledge base at ${env.knowledge.slice(0, 12)}` : ''}.`);
     } catch (err) {
@@ -188,6 +200,26 @@ async function start(o: GhostOptions, projectId: string, values: { threshold?: s
   o.print('Environments not checked by a dry run yet (ORC-208): the report counts them as unchecked.');
   o.print(`The daemon delegates each ticket rebuilt to ${projectId} at its next pass, on its clone, with its text and linked tickets as of its start; \`factory ghost collect ${replay.id}\` reads what they ran to.`);
   return 0;
+}
+
+/** The default branch's `.factory/config.yml`, its text, when it has a `commands.test`; else why the replay is refused, the file named. */
+async function defaultConfigOf(o: GhostOptions, github: string): Promise<{ text: string } | string> {
+  let read: { branch: string; text?: string };
+  try {
+    read = await o.defaultConfig(github);
+  } catch (err) {
+    const why = err instanceof RepoConfigError ? `is refused: ${err.violations.join('; ')}` : `could not be read: ${(err as Error).message}`;
+    return `Replay refused: ${REPO_CONFIG_PATH} on ${github}'s default branch ${why}. Every ticket's run reads it there.`;
+  }
+  const file = `${REPO_CONFIG_PATH} on ${read.branch}`;
+  let commands: Record<string, string>;
+  try {
+    commands = parseRepoConfig(read.text).commands;
+  } catch (err) {
+    return `Replay refused: ${file} is refused: ${err instanceof RepoConfigError ? err.violations.join('; ') : (err as Error).message}. Every ticket's run reads it there.`;
+  }
+  if (read.text === undefined || !commands['test']) return `Replay refused: ${file} has no \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Declare the command that runs the tests on ${read.branch}, then start the replay.`;
+  return { text: read.text };
 }
 
 async function replayOf(o: GhostOptions, id: string): Promise<GhostReplay | undefined> {
@@ -373,14 +405,23 @@ export async function runGhostCommand(home: string, args: readonly string[]): Pr
         // The format of the factory's side whatever the user's git config, which would tell the sides apart on a blind screen.
         return mustExec(execCmd, 'git', ['-C', mirror, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', start, mergeSha]);
       },
-      environment: async ({ github, mergeSha, prCommits, dir, memory }) => {
+      defaultConfig: async (github) => {
+        const mirror = await mirrorOf(github);
+        // As the daemon reads it (`makeRepoConfig`): a `.factory` that is a link, a file refused, are refused here too.
+        await makeRepoConfig()({ mirror }, { fetch: false });
+        const { ref, name } = await originHeadOf(execCmd, mirror);
+        const entry = await mustExec(execCmd, 'git', ['-C', mirror, 'ls-tree', ref, '--', REPO_CONFIG_PATH]);
+        const branch = name.replace(/^origin\//, '');
+        return entry.trim() ? { branch, text: await mustExec(execCmd, 'git', ['-C', mirror, 'cat-file', 'blob', `${ref}:${REPO_CONFIG_PATH}`]) } : { branch };
+      },
+      environment: async ({ github, mergeSha, prCommits, dir, memory, config }) => {
         const mirror = await mirrorOf(github);
         const repo = join(dir, 'repo');
         // From the forge, as the mirror names it: never a URL read from a clone.
         const start = await cloneAtStart({ remote: mirrors.url(github), mergeSha, prCommits, dir: repo, env: await mirrors.auth(mirror) });
         // The run's repository (ORC-376): the start on the project's default branch, its own origin.
         branches[github] ??= originHeadOf(execCmd, mirror).then((h) => h.name.replace(/^origin\//, ''));
-        await asRepository({ dir: repo, branch: await branches[github] });
+        await asRepository({ dir: repo, branch: await branches[github], config });
         if (!memory || !instance.knowledge) return { start };
         // Transaction time: the knowledge base as it stood when the start commit was made.
         const at = await startTime({ dir: repo, sha: start });

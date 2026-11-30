@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GitWorkspaces } from '../adapters/workspace/git-workspaces.js';
+import { makeRepoConfig } from '../app/repo-variables.js';
 import { asRepository, cloneAtStart, formatHistory, historyAsOf, knowledgeAt, linkedAsOf, startTime } from './history.js';
 
 const dirs: string[] = [];
@@ -143,6 +144,48 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     expect(existsSync(join(made.path, 'b.txt'))).toBe(true);
     for (const f of ['squashed.txt', 'later.txt']) expect(existsSync(join(made.path, f))).toBe(false);
     for (const sha of [squash]) expect(() => git(made.path, ['cat-file', '-e', sha])).toThrow();
+  });
+
+  it("ORC-495 criterion 1: the default branch's config of now, one commit on the start: what reads the default branch reads it, the ticket's diff never holds it", async () => {
+    const repo = origin();
+    const t0 = 1_700_000_000;
+    const base = commit(repo, 'a.txt', t0);
+    const squash = commit(repo, 'squashed.txt', t0 + 60);
+    const dir = join(temp(), 'repo');
+    expect(await cloneAtStart({ remote: repo, mergeSha: squash, dir })).toBe(base);
+    const now = 'commands:\n  test: npx vitest run\n';
+    await asRepository({ dir, branch: 'main', config: now });
+
+    const trunk = git(dir, ['rev-parse', 'origin/main']);
+    expect(git(dir, ['rev-parse', `${trunk}^`])).toBe(base);
+    expect(git(dir, ['diff', '--name-only', base, trunk])).toBe('.factory/config.yml');
+    // The launch's read, which the red check and the setup take, and the clean verify's base: all on the default branch.
+    expect((await makeRepoConfig()({ mirror: dir }, { fetch: false })).commands).toEqual({ test: 'npx vitest run' });
+    // The start stays the human's: its date is the replay's transaction time.
+    expect(await startTime({ dir, sha: base })).toBe(t0 * 1000);
+
+    const ws = new GitWorkspaces({ root: temp() });
+    const made = await ws.prepare({ projectId: 'ghost', mirror: dir, ticketId: 'REL-1', title: 'Export CSV', kind: 'worktree', runId: 'r1' });
+    expect(git(made.path, ['rev-parse', 'HEAD'])).toBe(trunk);
+    commit(made.path, 'export.ts');
+    const diff = (await ws.ticketDiff(dir, made.path))!;
+    expect(diff).toContain('export.ts');
+    expect(diff).not.toContain('config.yml');
+  });
+
+  it("ORC-495: a start that holds the default branch's config already gets no commit of the factory", async () => {
+    const repo = origin();
+    const config = 'commands:\n  test: npm test\n';
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), config);
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    const base = git(repo, ['rev-parse', 'HEAD']);
+    const squash = commit(repo, 'squashed.txt');
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config });
+    expect(git(dir, ['rev-parse', 'origin/main'])).toBe(base);
   });
 
   it('ORC-376: the ticket as of its start: its comments and its linked tickets of before, written for the agent', () => {

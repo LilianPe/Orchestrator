@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execCmd, mustExec, type Exec } from '../adapters/exec.js';
 import type { DatedIssue, IssueHistory } from '../adapters/tracker/types.js';
+import { REPO_CONFIG_PATH } from '../config/repo-config.js';
+import { FACTORY_GIT_IDENTITY } from '../product.js';
 
 /**
  * The environment of a replayed ticket (ORC-231), as it was when the human started: the repository at the parent of the human PR's
@@ -71,13 +73,30 @@ export async function cloneAtStart(o: { remote: string; mergeSha: string; dir: s
  * The clone as the replay's project reads its repository (ORC-376): its start on `branch`, the project's default branch, and an
  * `origin` that is the clone itself, its `HEAD` on that branch. The worktree of the ticket's run is made from it, its trunk the
  * start: a fetch of `origin` brings nothing that was not there, and no forge is named in it.
+ *
+ * `config` (ORC-495): `.factory/config.yml` as the project's default branch holds it now, committed on the start when the start's
+ * own differs. The run reads the repository's config on the default branch, as a real run does: its launch, its red check, its
+ * setup and the base of its `verify` take this one; the code stays the start's, and the ticket's diff, from that commit, never holds it.
  */
-export async function asRepository(o: { dir: string; branch: string; exec?: Exec }): Promise<void> {
-  const git = (args: string[]) => mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, ...args]);
+export async function asRepository(o: { dir: string; branch: string; config?: string; exec?: Exec }): Promise<void> {
+  const git = (args: string[], env?: Record<string, string>) => mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, ...args], env ? { env } : {});
   await git(['checkout', '-q', '-B', o.branch]);
+  if (o.config !== undefined) await commitConfig(git, o.dir, o.config);
   await git(['remote', 'add', 'origin', remoteOf(o.dir)]);
   await git(['update-ref', `refs/remotes/origin/${o.branch}`, 'HEAD']);
   await git(['symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${o.branch}`]);
+}
+
+/** `config` as `.factory/config.yml` of the checkout `dir`, committed when it differs: dated as the start, so it moves no transaction time. */
+async function commitConfig(git: (args: string[], env?: Record<string, string>) => Promise<string>, dir: string, config: string): Promise<void> {
+  const file = join(dir, REPO_CONFIG_PATH);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, config);
+  await git(['add', '--', REPO_CONFIG_PATH]);
+  if (!(await git(['status', '--porcelain', '--', REPO_CONFIG_PATH])).trim()) return;
+  const date = (await git(['log', '-1', '--format=%cI'])).trim();
+  const identity = Object.entries(FACTORY_GIT_IDENTITY).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
+  await git([...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `chore: ${REPO_CONFIG_PATH} of the default branch now (replay)`], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
 }
 
 /** When the start commit was made (ms): the transaction time of the replay, for the knowledge base and the tickets. */

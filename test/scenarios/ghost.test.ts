@@ -131,6 +131,7 @@ describe('the replay of a closed ticket, from its start to its collection (ORC-3
       sandboxes: async () => true,
       humanPr: async (_repo, n) => ({ number: n, url: `https://github.test/pr/${n}`, author: 'lilian', mergeSha: 'merge12', commits: ['Export CSV'] }),
       humanDiff: async () => 'diff --git a/src/export.ts b/src/export.ts',
+      defaultConfig: async () => ({ branch: 'main', text: 'commands:\n  test: npm test --\n' }),
       environment: async ({ dir: at }) => {
         mkdirSync(join(at, 'repo'), { recursive: true });
         return { start: 'start-sha' };

@@ -55,6 +55,14 @@ is blocked: nothing goes out either way.
 - **The run's repository** (ORC-376): the clone stands for the project's repository. The start is on a branch named as the
   project's default branch, and its `origin` is the clone itself, its `HEAD` on that branch: the ticket's worktree is made from it as
   from any repository, its trunk the start, and a `git fetch` of `origin` brings nothing that was not there. No forge is named in it.
+- **The repository's config of now** (ORC-495): `.factory/config.yml` as the project's default branch holds it when
+  `factory ghost start` runs, the one `factory doctor` and a real run read, not the start commit's: a repository configured after
+  its tickets' starts (the file came later) would give their runs no `commands.test`, and every ticket would block at its red
+  check. `start` writes it in each clone as one commit of the factory on top of the start, on the clone's default branch, when the
+  start's own differs: the launch, the red check, the setup and `verify` read it there, as on any project. The code stays the
+  start's, and the factory's diff, from that commit, never holds the file; the start recorded, the human's diff and the
+  transaction time stay the human's start commit's. The config of now may not suit an old commit (a command renamed since): the
+  dry run on the start commit is what will say so (below, not yet).
 - **Knowledge base at transaction time** (ORC-257): its last commit before the start commit was made, by commit date, not a date a
   note claims, so a note learned from the replayed PR does not leak into its own replay. `--memory off` gives none (ORC-260).
 - **The ticket and its linked tickets** (ORC-376): read from the tracker once, when the daemon delegates the ticket (`history`:
@@ -119,8 +127,8 @@ factory ghost report <replay>
 factory ghost list
 ```
 
-`start` refuses a project not on `factory/fantome`, a daemon without sandboxes, and a PR that is not merged, before writing
-anything. It reads each human PR with the daemon's GitHub App (refused without it, ORC-181), and rebuilds each ticket under
+`start` refuses a project not on `factory/fantome`, a daemon without sandboxes, a PR that is not merged, and a default branch whose
+`.factory/config.yml` is refused or has no `commands.test` (ORC-495, naming the file and the branch), before writing anything. It reads each human PR with the daemon's GitHub App (refused without it, ORC-181), and rebuilds each ticket under
 `<FACTORY_HOME>/ghost/<replay>/<ticket>/` (`repo/`, `knowledge/`; `ticket.json` once delegated). An environment that cannot be
 rebuilt is counted apart, with why. `collect` reads what each ticket ran to on the project, within
 the replay's time (from its start to the next replay of the same ticket): its last kept PR, its runs' cost, the assumptions of its
