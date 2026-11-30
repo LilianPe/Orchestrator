@@ -67,7 +67,8 @@ is blocked: nothing goes out either way.
   config of now may not suit an old commit (a command renamed since): the dry run on the start commit is what will say so
   (below, not yet). It is also written after the start, and may carry what came later (a command the replayed PR itself added):
   a limit of the measure, as the ticket text Linear keeps no history of. Only `config.yml` is replaced: the other files of
-  `.factory/` (its Semgrep rules) stay the start's.
+  `.factory/` (its Semgrep rules) stay the start's, unless the start holds `.factory` itself as a link: the folder then holds
+  `config.yml` alone, the link's other files out of the run's `.factory/`.
   A replay started before ORC-495 keeps clones without it: its tickets block at their red check as `repo_config`; start a new
   replay (another id, on another project) to measure them.
 - **Knowledge base at transaction time** (ORC-257): its last commit before the start commit was made, by commit date, not a date a
@@ -135,7 +136,7 @@ factory ghost list
 ```
 
 `start` refuses a project not on `factory/fantome`, a daemon without sandboxes, a PR that is not merged, and a default branch whose
-`.factory/config.yml` is refused or has no `commands.test` (ORC-495, naming the file and the branch), before writing anything. It reads each human PR with the daemon's GitHub App (refused without it, ORC-181), and rebuilds each ticket under
+`.factory/config.yml` is refused or has no `commands.test` (ORC-495, naming the file; the branch too when `commands.test` is missing), before writing anything. It reads each human PR with the daemon's GitHub App (refused without it, ORC-181), and rebuilds each ticket under
 `<FACTORY_HOME>/ghost/<replay>/<ticket>/` (`repo/`, `knowledge/`; `ticket.json` once delegated). An environment that cannot be
 rebuilt is counted apart, with why. `collect` reads what each ticket ran to on the project, within
 the replay's time (from its start to the next replay of the same ticket): its last kept PR, its runs' cost, the assumptions of its
