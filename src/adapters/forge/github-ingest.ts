@@ -11,12 +11,13 @@ import type { Forge } from './types.js';
 export function githubMapContext(d: {
   store: Pick<Store, 'listTickets' | 'getTicket' | 'mergedPrOf'>;
   forge: Pick<Forge, 'findPr'>;
-  projects: readonly { id: string; github: string }[];
+  /** A project that replays closed tickets (`replay`, ORC-376) has nothing on the forge: none of its tickets is ever named (ORC-497). */
+  projects: readonly { id: string; github: string; replay?: true }[];
   now: () => number;
   /** The factory's GitHub App id (ORC-353), when it has one. */
   factoryAppId?: string;
 }): GithubMapContext {
-  const projectOf = (id: string) => d.projects.find((p) => p.id === id);
+  const projectOf = (id: string) => d.projects.find((p) => p.id === id && !p.replay);
   const sameRepo = (projectId: string, repo: string) => projectOf(projectId)?.github.toLowerCase() === repo.toLowerCase();
   return {
     ticketForBranch: async (repo, branch) => {

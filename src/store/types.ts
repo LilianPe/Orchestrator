@@ -233,7 +233,10 @@ export interface DecisionRequest {
   event: FactoryEvent;
   /** The project's workflow now: a ticket without a frozen version is frozen on it. */
   workflow: WorkflowVersion;
-  /** The other projects of the ticket's Linear team: one holding the ticket refuses a claim on it (`TicketHeldError`, ORC-316). */
+  /**
+   * The other projects of the ticket's Linear team: one holding the ticket refuses a claim on it (`TicketHeldError`, ORC-316).
+   * None with or for a project that replays closed tickets, which holds nothing against the others (ORC-497).
+   */
   peers?: readonly string[];
   decide(ticket: TicketState | undefined, workflow: WorkflowVersion): DecisionPlan;
 }

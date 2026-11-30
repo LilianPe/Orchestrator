@@ -103,7 +103,7 @@ const INTERNAL_EVENT = /^(attempt|check|effect|timer):/;
 const RESULT_EVENT = /^(attempt|check):/;
 
 /** A proxy over `target` answering `overrides` first, every other member bound to `target`. */
-function override<T extends object>(target: T, overrides: Partial<Record<keyof T, unknown>>): T {
+export function override<T extends object>(target: T, overrides: Partial<Record<keyof T, unknown>>): T {
   return new Proxy(target, {
     get(t, prop) {
       if (Object.prototype.hasOwnProperty.call(overrides, prop)) return overrides[prop as keyof T];

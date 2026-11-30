@@ -4,6 +4,9 @@ import { reconcileOnce } from '../../src/adapters/tracker/linear/reconcile.js';
 import { causeOf } from '../../src/core/block-cause.js';
 import { unroutedReason } from '../../src/core/routing.js';
 import { newTicketState, type EventPayloads, type EventType, type FactoryEvent } from '../../src/core/types.js';
+import { runRepair } from '../../src/cli/repair.js';
+import type { DecisionRequest, Store } from '../../src/store/types.js';
+import { override } from '../helpers/faults.js';
 import { createHarness } from '../helpers/harness.js';
 import { linearIngest, signedDelegation } from '../helpers/linear-webhook.js';
 
@@ -85,6 +88,75 @@ describe('an event routed on a stale read, on either store (ORC-291, ORC-316)', 
     expect(await h.store.getDeadLetter('renamed')).toBeUndefined();
     expect(await h.store.getTicket('p', 'REL-1')).toMatchObject({ delegated: true, linearSessionId: 's1' });
     expect(await h.store.getTicket('old-name', 'REL-1')).toEqual(old);
+  });
+});
+
+/**
+ * A project that replays closed tickets (`factory/fantome`) works on its own clone, without effects, and Linear never routes to it:
+ * it neither holds a ticket against another project of its team nor is refused by one (ORC-497).
+ */
+describe('a replay project, on either store (ORC-316, ORC-497)', () => {
+  const delegate = async (h: ReturnType<typeof createHarness>, id: string, projectId: string, linearSessionId: string) => {
+    await h.orch.accept({ id, type: 'ticket.delegated', at: h.clock.now(), projectId, ticketId: 'REL-1', actor: 'user-1', taint: 'trusted', payload: { linearSessionId } } as FactoryEvent);
+    await h.orch.drained();
+  };
+
+  it.each([
+    ['a replay on another replay project', 'ghost-1', 'ghost-2'],
+    ['a real project after a replay', 'ghost-1', 'p'],
+    ['a replay after a real project', 'p', 'ghost-1'],
+  ])('%s takes the ticket the first project holds: nothing is set aside', async (_, first, second) => {
+    const h = createHarness({ replayProjects: ['ghost-1', 'ghost-2'] });
+    h.tracker.addIssue({ identifier: 'REL-1', delegateId: 'app', description: 'x'.repeat(40) });
+    await delegate(h, 'first', first, 's1');
+    await h.store.updateTicket(first, 'REL-1', (t) => ({ ...t, branch: 'factory/rel-1' }));
+    const held = await h.store.getTicket(first, 'REL-1');
+    expect(held).toMatchObject({ delegated: true });
+
+    await delegate(h, 'second', second, 's2');
+
+    expect(await h.store.getDeadLetter('second')).toBeUndefined();
+    expect(await h.store.getTicket(second, 'REL-1')).toMatchObject({ delegated: true, linearSessionId: 's2' });
+    expect(await h.store.getTicket(first, 'REL-1')).toEqual(held);
+  });
+
+  it('a project only without effects, which Linear still routes to, is refused as ORC-316 says', async () => {
+    const h = createHarness({ noEffect: true, extraProjects: ['api'] });
+    h.tracker.addIssue({ identifier: 'REL-1', delegateId: 'app', description: 'x'.repeat(40) });
+    await delegate(h, 'first', 'api', 's1');
+    const held = await h.store.getTicket('api', 'REL-1');
+    expect(held).toMatchObject({ delegated: true });
+
+    await delegate(h, 'second', 'p', 's2');
+
+    expect(await h.store.getDeadLetter('second')).toMatchObject({ status: 'open', error: expect.stringContaining('held by project api') });
+    expect(await h.store.getTicket('p', 'REL-1')).toBeUndefined();
+    expect(await h.store.getTicket('api', 'REL-1')).toEqual(held);
+  });
+
+  it('a delegation set aside by the refusal before the fix starts its run on the second replay once repaired', async () => {
+    // The daemon before ORC-497: a replay project's peers were the whole team, so the first replay's project refused it.
+    let before = true;
+    const refusing = (store: Store): Store => override(store, {
+      decide: (req: DecisionRequest) => store.decide(before ? { ...req, peers: ['p', 'ghost-1', 'ghost-2'].filter((id) => id !== req.event.projectId) } : req),
+    });
+    const h = createHarness({ replayProjects: ['ghost-1', 'ghost-2'], wrapStore: refusing });
+    h.tracker.addIssue({ identifier: 'REL-1', delegateId: 'app', description: 'x'.repeat(40) });
+    await delegate(h, 'ghost:golden-1:REL-1', 'ghost-1', 's1');
+    expect(h.runner.requests).toHaveLength(1);
+    await delegate(h, 'ghost:golden-2:REL-1', 'ghost-2', 's2');
+    expect(await h.store.getDeadLetter('ghost:golden-2:REL-1')).toMatchObject({ status: 'open', error: expect.stringContaining('held by project ghost-1') });
+    expect(await h.store.getTicket('ghost-2', 'REL-1')).toBeUndefined();
+
+    before = false;
+    expect(await runRepair({ store: h.store, target: 'REL-1', action: 'replay', by: 'user-1', now: h.clock.now(), print: () => {} })).toBe(0);
+    await h.orch.poll();
+    await h.orch.drained();
+
+    expect(await h.store.getDeadLetter('ghost:golden-2:REL-1')).toMatchObject({ status: 'replayed' });
+    expect(await h.store.getTicket('ghost-2', 'REL-1')).toMatchObject({ delegated: true, linearSessionId: 's2' });
+    expect(h.runner.requests).toHaveLength(2);
+    expect((await h.store.getRun(h.runner.requests[1]!.runId))?.projectId).toBe('ghost-2');
   });
 });
 

@@ -240,8 +240,10 @@ export function createHarness(
     faults?: Faults;
     /** The simulated clock, for a process that must go on from a time another one reached (the chaos daemon). */
     clock?: FakeClock;
-    /** More projects of the same Linear team as `p` (ORC-291). */
+    /** More projects of the same Linear team as `p` (ORC-291), like it. */
     extraProjects?: string[];
+    /** More projects of the same Linear team as `p` that replay closed tickets (ORC-497): without effects, never routed by Linear. */
+    replayProjects?: string[];
     /** One reconciliation of a project (ORC-185), run by the `reconcile` effect of its timer. */
     reconcile?: (project: ProjectRuntime) => Promise<void>;
     /** Runs in `sandboxes` (ORC-204), the ticket's session dirs in a temporary dir; on the host otherwise. */
@@ -319,7 +321,11 @@ export function createHarness(
   const logs: { level: string; message: string }[] = [];
   if (opts.fantome) opts.noEffect ??= true;
   const keptEffectsDir = opts.noEffect === true ? mkdtempSync(join(tmpdir(), 'factory-kept-')) : undefined;
-  const project = { id: 'p', mirror: opts.git?.mirror ?? '/repo', github: 'acme/app', teamKey: 'REL', workflow, ...(opts.noEffect ? { effects: 'none' as const } : {}) };
+  const project: ProjectRuntime = {
+    id: 'p', mirror: opts.git?.mirror ?? '/repo', github: 'acme/app', teamKey: 'REL', workflow,
+    ...(opts.noEffect ? { effects: 'none' as const } : {}),
+    ...(opts.fantome ? { replay: true as const } : {}),
+  };
   const authz = opts.authz && { teamKey: 'REL', github: 'acme/app', maintainers: [], validators: [], githubLogins: {}, ...opts.authz };
   /** One life of the process: its store and its adapters, all of them silent once it is killed. */
   const connect = () => {
@@ -378,7 +384,11 @@ export function createHarness(
     })(),
     scheduler: new Scheduler(store, queueCapacity(opts.concurrency)),
     ...outside,
-    projects: [project, ...(opts.extraProjects ?? []).map((id) => ({ ...project, id, mirror: `/${id}`, github: `acme/${id}` }))],
+    projects: [
+      project,
+      ...(opts.extraProjects ?? []).map((id) => ({ ...project, id, mirror: `/${id}`, github: `acme/${id}` })),
+      ...(opts.replayProjects ?? []).map((id) => ({ ...project, id, mirror: `/${id}`, github: `acme/${id}`, effects: 'none' as const, replay: true as const })),
+    ],
     packDir: pack,
     agentEnv: (r) => ({ FACTORY_RUN_TOKEN: r.token }),
     newId: () => `id-${++n}`,

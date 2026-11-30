@@ -47,7 +47,8 @@ export class GithubReconciler {
       const done = t.logical === "done";
       if (done && (!t.prNumber || t.prState === "MERGED" || (await this.d.store.getMeta(finalKey)) === String(t.prNumber))) return;
       const project = this.d.projects.find((p) => p.id === t.projectId);
-      if (!project) return;
+      // A replayed ticket's copy works on its clone and opens no PR: the PR on its branch's name is another project's (ORC-497).
+      if (!project || project.replay) return;
       let pr;
       try {
         pr = await this.d.forge.findPr(project.github, t.branch);
