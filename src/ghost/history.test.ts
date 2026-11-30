@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -171,6 +171,43 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     const diff = (await ws.ticketDiff(dir, made.path))!;
     expect(diff).toContain('export.ts');
     expect(diff).not.toContain('config.yml');
+  });
+
+  it("ORC-495: a start with a config of its own gets the default branch's in its place", async () => {
+    const repo = origin();
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), 'commands:\n  test: npm run old-test\n');
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'old config']);
+    const squash = commit(repo, 'squashed.txt');
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config: 'commands:\n  test: npx vitest run\n' });
+    expect((await makeRepoConfig()({ mirror: dir }, { fetch: false })).commands).toEqual({ test: 'npx vitest run' });
+    // A message that tells the agent nothing of a replay.
+    expect(git(dir, ['log', '-1', '--format=%s'])).toBe('chore: repository configuration');
+  });
+
+  it.each([
+    ['the file', (repo: string) => (mkdirSync(join(repo, '.factory')), symlinkSync('../../../outside/victim', join(repo, '.factory', 'config.yml')))],
+    ['its folder', (repo: string) => symlinkSync('../../outside', join(repo, '.factory'))],
+  ])('ORC-495: a start whose config is a link (%s) is never written through: nothing outside the clone changes', async (_what, link) => {
+    const repo = origin();
+    link(repo);
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'link']);
+    const squash = commit(repo, 'squashed.txt');
+    const root = temp();
+    const outside = join(root, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'victim'), 'untouched');
+    writeFileSync(join(outside, 'config.yml'), 'untouched');
+    const dir = join(root, 'clones', 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config: 'commands:\n  test: npm test\n' });
+    for (const f of ['victim', 'config.yml']) expect(readFileSync(join(outside, f), 'utf8')).toBe('untouched');
+    expect((await makeRepoConfig()({ mirror: dir }, { fetch: false })).commands).toEqual({ test: 'npm test' });
+    expect(git(dir, ['status', '--porcelain'])).toBe('');
   });
 
   it("ORC-495: a start that holds the default branch's config already gets no commit of the factory", async () => {

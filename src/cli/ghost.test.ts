@@ -109,7 +109,7 @@ describe('factory ghost start (ORC-231)', () => {
 
   it.each([
     ['without `commands.test`', 'commands:\n  lint: npm run lint\n', /\.factory\/config\.yml on main has no `commands\.test`/],
-    ['without the file', null, /\.factory\/config\.yml on main has no `commands\.test`/],
+    ['without the file', null, /\.factory\/config\.yml on main is absent, so there is no `commands\.test`/],
     ['refused', 'network:\n  level: full\n', /\.factory\/config\.yml on main is refused/],
   ])('ORC-495 criterion 2: a default branch whose config is %s, the replay is refused before it is written, the file named', async (_what, config, said) => {
     const { store, lines, ghost, environments } = withGhost({ config });

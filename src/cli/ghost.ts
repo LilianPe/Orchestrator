@@ -214,11 +214,12 @@ async function defaultConfigOf(o: GhostOptions, github: string): Promise<{ text:
   const file = `${REPO_CONFIG_PATH} on ${read.branch}`;
   let commands: Record<string, string>;
   try {
-    commands = parseRepoConfig(read.text).commands;
+    commands = parseRepoConfig(read.text, { defaultBranch: read.branch }).commands;
   } catch (err) {
     return `Replay refused: ${file} is refused: ${err instanceof RepoConfigError ? err.violations.join('; ') : (err as Error).message}. Every ticket's run reads it there.`;
   }
-  if (read.text === undefined || !commands['test']) return `Replay refused: ${file} has no \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Declare the command that runs the tests on ${read.branch}, then start the replay.`;
+  if (read.text === undefined) return `Replay refused: ${file} is absent, so there is no \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Commit it on ${read.branch}, with the command that runs the tests, then start the replay.`;
+  if (!commands['test']) return `Replay refused: ${file} has no \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Declare the command that runs the tests on ${read.branch}, then start the replay.`;
   return { text: read.text };
 }
 

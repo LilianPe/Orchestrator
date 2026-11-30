@@ -61,8 +61,12 @@ is blocked: nothing goes out either way.
   check. `start` writes it in each clone as one commit of the factory on top of the start, on the clone's default branch, when the
   start's own differs: the launch, the red check, the setup and `verify` read it there, as on any project. The code stays the
   start's, and the factory's diff, from that commit, never holds the file; the start recorded, the human's diff and the
-  transaction time stay the human's start commit's. The config of now may not suit an old commit (a command renamed since): the
-  dry run on the start commit is what will say so (below, not yet).
+  transaction time stay the human's start commit's. The commit, written by git's index, never follows a `.factory` or a
+  `config.yml` the start holds as a link, and its message (`chore: repository configuration`) says nothing of a replay. The
+  config of now may not suit an old commit (a command renamed since): the dry run on the start commit is what will say so
+  (below, not yet). It is also written after the start, and may carry what came later (a command the replayed PR itself added):
+  a limit of the measure, as the ticket text Linear keeps no history of. Only `config.yml` is replaced: the other files of
+  `.factory/` (its Semgrep rules) stay the start's.
 - **Knowledge base at transaction time** (ORC-257): its last commit before the start commit was made, by commit date, not a date a
   note claims, so a note learned from the replayed PR does not leak into its own replay. `--memory off` gives none (ORC-260).
 - **The ticket and its linked tickets** (ORC-376): read from the tracker once, when the daemon delegates the ticket (`history`:

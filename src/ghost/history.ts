@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execCmd, mustExec, type Exec } from '../adapters/exec.js';
 import type { DatedIssue, IssueHistory } from '../adapters/tracker/types.js';
@@ -81,22 +81,35 @@ export async function cloneAtStart(o: { remote: string; mergeSha: string; dir: s
 export async function asRepository(o: { dir: string; branch: string; config?: string; exec?: Exec }): Promise<void> {
   const git = (args: string[], env?: Record<string, string>) => mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, ...args], env ? { env } : {});
   await git(['checkout', '-q', '-B', o.branch]);
-  if (o.config !== undefined) await commitConfig(git, o.dir, o.config);
+  if (o.config !== undefined) await commitConfig(git, o.config);
   await git(['remote', 'add', 'origin', remoteOf(o.dir)]);
   await git(['update-ref', `refs/remotes/origin/${o.branch}`, 'HEAD']);
   await git(['symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${o.branch}`]);
 }
 
-/** `config` as `.factory/config.yml` of the checkout `dir`, committed when it differs: dated as the start, so it moves no transaction time. */
-async function commitConfig(git: (args: string[], env?: Record<string, string>) => Promise<string>, dir: string, config: string): Promise<void> {
-  const file = join(dir, REPO_CONFIG_PATH);
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, config);
-  await git(['add', '--', REPO_CONFIG_PATH]);
-  if (!(await git(['status', '--porcelain', '--', REPO_CONFIG_PATH])).trim()) return;
+/**
+ * `config` as `.factory/config.yml` of the checkout `dir`, committed when it differs: dated as the start, so it moves no transaction
+ * time. Written by git's index, never through the checkout: a `.factory` or a `config.yml` the start holds as a link would lead a
+ * write outside the clone, and the history is not the factory's. The checkout then follows the commit, the link replaced.
+ */
+async function commitConfig(git: (args: string[], env?: Record<string, string>) => Promise<string>, config: string): Promise<void> {
+  const scratch = await mkdtemp(join(tmpdir(), 'factory-ghost-config-'));
+  let blob: string;
+  try {
+    const file = join(scratch, 'config.yml');
+    await writeFile(file, config);
+    blob = (await git(['hash-object', '-w', '--', file])).trim();
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+  const own = await git(['ls-tree', 'HEAD', '--', REPO_CONFIG_PATH]);
+  if (own.startsWith(`100644 blob ${blob}\t`)) return;
+  await git(['update-index', '--add', '--replace', '--cacheinfo', `100644,${blob},${REPO_CONFIG_PATH}`]);
   const date = (await git(['log', '-1', '--format=%cI'])).trim();
   const identity = Object.entries(FACTORY_GIT_IDENTITY).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
-  await git([...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `chore: ${REPO_CONFIG_PATH} of the default branch now (replay)`], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+  // A neutral message: the agent reads the log of its worktree, and is told nothing of a replay.
+  await git([...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'chore: repository configuration'], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+  await git(['reset', '-q', '--hard', 'HEAD']);
 }
 
 /** When the start commit was made (ms): the transaction time of the replay, for the knowledge base and the tickets. */
