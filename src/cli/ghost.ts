@@ -7,7 +7,6 @@ import { parseArgs } from 'node:util';
 import { execCmd, mustExec } from '../adapters/exec.js';
 import type { GitHubAppForge } from '../adapters/forge/github-app.js';
 import type { PullRequestView } from '../adapters/forge/types.js';
-import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
 import { RepoMirrors } from '../adapters/workspace/repo-mirrors.js';
 import { repoRoot } from '../app/root.js';
 import { homePaths, loadInstance } from '../config/instance.js';
@@ -62,11 +61,11 @@ export interface GhostOptions {
    * first of `prCommits` for a rebase merge), then the knowledge base at its last commit before that start, unless `memory` is off.
    * Throws when it cannot be rebuilt.
    */
-  environment(o: { ticketId: string; github: string; mergeSha: string; prCommits: readonly string[]; dir: string; memory: boolean; config: string }): Promise<{ start: string; knowledge?: string }>;
+  environment(o: { ticketId: string; github: string; mergeSha: string; prCommits: readonly string[]; dir: string; memory: boolean; config: string; branch: string }): Promise<{ start: string; knowledge?: string }>;
   /**
    * `.factory/config.yml` on the project's default branch now (ORC-495), as `factory doctor` and a real run read it: `text` absent
-   * without the file. Each ticket's clone gets it (`environment`'s `config`): a start commit older than the file has none. Throws
-   * when the branch cannot be read, or with a `RepoConfigError` when the file is refused.
+   * without the file. Each ticket's clone gets it, on that branch (`environment`'s `config` and `branch`): a start commit older
+   * than the file has none. Throws when the branch cannot be read, or with a `RepoConfigError` when the file is refused.
    */
   defaultConfig(github: string): Promise<{ branch: string; text?: string; commands: Readonly<Record<string, string>> }>;
   /** A line typed by the judge. */
@@ -188,7 +187,7 @@ async function start(o: GhostOptions, projectId: string, values: { threshold?: s
       env: 'unchecked', outcome: 'pending', costUsd: 0, assumptions: 0, at: o.now(),
     };
     try {
-      const env = await o.environment({ ticketId, github: project.github, mergeSha, prCommits: pr.commits, dir: join(o.dir, replay.id, ticketId), memory: replay.memory, config: config.text });
+      const env = await o.environment({ ticketId, github: project.github, mergeSha, prCommits: pr.commits, dir: join(o.dir, replay.id, ticketId), memory: replay.memory, config: config.text, branch: config.branch });
       await o.store.putGhostTicket({ ...base, start: env.start, ...(env.knowledge ? { knowledge: env.knowledge } : {}) });
       o.print(`  ${ticketId}: at ${env.start.slice(0, 12)}, the parent of PR #${pr.number}'s merge commit${env.knowledge ? `; knowledge base at ${env.knowledge.slice(0, 12)}` : ''}.`);
     } catch (err) {
@@ -202,7 +201,7 @@ async function start(o: GhostOptions, projectId: string, values: { threshold?: s
 }
 
 /** The default branch's `.factory/config.yml`, its text, when it has a `commands.test`; else why the replay is refused, the file named. */
-async function defaultConfigOf(o: GhostOptions, github: string): Promise<{ text: string } | string> {
+async function defaultConfigOf(o: GhostOptions, github: string): Promise<{ text: string; branch: string } | string> {
   let read: Awaited<ReturnType<GhostOptions['defaultConfig']>>;
   try {
     read = await o.defaultConfig(github);
@@ -214,7 +213,7 @@ async function defaultConfigOf(o: GhostOptions, github: string): Promise<{ text:
     const none = read.text === undefined ? 'is absent, so there is no' : 'has no';
     return `Replay refused: ${REPO_CONFIG_PATH} on ${read.branch} ${none} \`commands.test\`: the red check of the tests step would have nothing to run, and every ticket would block there. Declare the command that runs the tests in it on ${read.branch}, then start the replay.`;
   }
-  return { text: read.text };
+  return { text: read.text, branch: read.branch };
 }
 
 async function replayOf(o: GhostOptions, id: string): Promise<GhostReplay | undefined> {
@@ -338,8 +337,6 @@ export async function runGhostCommand(home: string, args: readonly string[]): Pr
   const store = await openStore({ env: process.env, migrationsFolder: join(repoRoot(), 'drizzle'), migrate: false });
   // Opened for the judge's answers only: the long clones of `start` hold no terminal.
   let rl: ReturnType<typeof createInterface> | undefined;
-  // Each project's default branch, read once for all its tickets.
-  const branches: Record<string, Promise<string>> = {};
   // Resolved at the first PR read: `collect`, `judge`, `report` and `list` need no App.
   let forge: Promise<GitHubAppForge> | undefined;
   // A private repository read with the App's token (ORC-442), as the daemon reads it: in git's environment alone. Without the App,
@@ -401,14 +398,14 @@ export async function runGhostCommand(home: string, args: readonly string[]): Pr
         return mustExec(execCmd, 'git', ['-C', mirror, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', start, mergeSha]);
       },
       defaultConfig: async (github) => defaultBranchConfig({ mirror: await mirrorOf(github) }),
-      environment: async ({ github, mergeSha, prCommits, dir, memory, config }) => {
+      environment: async ({ github, mergeSha, prCommits, dir, memory, config, branch }) => {
         const mirror = await mirrorOf(github);
         const repo = join(dir, 'repo');
         // From the forge, as the mirror names it: never a URL read from a clone.
         const start = await cloneAtStart({ remote: mirrors.url(github), mergeSha, prCommits, dir: repo, env: await mirrors.auth(mirror) });
-        // The run's repository (ORC-376): the start on the project's default branch, its own origin.
-        branches[github] ??= originHeadOf(execCmd, mirror).then((h) => h.name.replace(/^origin\//, ''));
-        await asRepository({ dir: repo, branch: await branches[github], config });
+        // The run's repository (ORC-376): the start on the project's default branch, its own origin; the branch whose config was
+        // read (ORC-495), never a second read of origin/HEAD that a fetch may have moved.
+        await asRepository({ dir: repo, branch, config });
         if (!memory || !instance.knowledge) return { start };
         // Transaction time: the knowledge base as it stood when the start commit was made.
         const at = await startTime({ dir: repo, sha: start });

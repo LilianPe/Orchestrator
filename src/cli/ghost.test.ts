@@ -36,6 +36,7 @@ function withGhost(o: { sandboxes?: boolean; config?: string | null } = {}) {
   let ids = 0;
   const environments: { ticketId: string; prCommits: readonly string[]; config?: string }[] = [];
   const configsRead: string[] = [];
+  const branchesGiven: string[] = [];
   const base: Omit<GhostOptions, 'args'> = {
     store,
     print: (l) => void lines.push(l),
@@ -52,17 +53,18 @@ function withGhost(o: { sandboxes?: boolean; config?: string | null } = {}) {
       configsRead.push(github);
       const text = o.config === undefined ? CONFIG : o.config;
       // As the real read: the file parsed, a refused one thrown.
-      return { branch: 'main', commands: parseRepoConfig(text ?? undefined, { defaultBranch: 'main' }).commands, ...(text === null ? {} : { text }) };
+      return { branch: 'trunk', commands: parseRepoConfig(text ?? undefined, { defaultBranch: 'trunk' }).commands, ...(text === null ? {} : { text }) };
     },
-    environment: async ({ ticketId, mergeSha, prCommits, memory, config }) => {
+    environment: async ({ ticketId, mergeSha, prCommits, memory, config, branch }) => {
       environments.push({ ticketId, prCommits, config });
+      branchesGiven.push(branch);
       if (ticketId === 'REL-3') throw new Error('fetch refused');
       return { start: `parent-of-${mergeSha}`, ...(memory ? { knowledge: 'kb1' } : {}) };
     },
     ask: async () => answers.shift() ?? '',
   };
   const ghost = (args: string[]) => runGhost({ ...base, args });
-  return { store, lines, answers, ghost, dir, environments, configsRead };
+  return { store, lines, answers, ghost, dir, environments, configsRead, branchesGiven };
 }
 
 describe('factory ghost start (ORC-231)', () => {
@@ -103,15 +105,17 @@ describe('factory ghost start (ORC-231)', () => {
   });
 
   it("ORC-495 criterion 1: each ticket's clone gets the config of the project's default branch now, read once for the replay", async () => {
-    const { ghost, environments, configsRead } = withGhost();
+    const { ghost, environments, configsRead, branchesGiven } = withGhost();
     expect(await ghost(['start', 'ghost', ...THRESHOLDS, '--tickets', 'REL-1=12,REL-2=34'])).toBe(0);
     expect(configsRead).toEqual(['acme/app']);
     expect(environments.map((e) => e.config)).toEqual([CONFIG, CONFIG]);
+    // The clone's default branch is the one whose config was read: one read of origin/HEAD, never a second one that may differ.
+    expect(branchesGiven).toEqual(['trunk', 'trunk']);
   });
 
   it.each([
-    ['without `commands.test`', 'commands:\n  lint: npm run lint\n', /\.factory\/config\.yml on main has no `commands\.test`/],
-    ['without the file', null, /\.factory\/config\.yml on main is absent, so there is no `commands\.test`/],
+    ['without `commands.test`', 'commands:\n  lint: npm run lint\n', /\.factory\/config\.yml on trunk has no `commands\.test`/],
+    ['without the file', null, /\.factory\/config\.yml on trunk is absent, so there is no `commands\.test`/],
     ['refused', 'network:\n  level: full\n', /\.factory\/config\.yml on acme\/app's default branch is refused/],
   ])('ORC-495 criterion 2: a default branch whose config is %s, the replay is refused before it is written, the file named', async (_what, config, said) => {
     const { store, lines, ghost, environments } = withGhost({ config });
