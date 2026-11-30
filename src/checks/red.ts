@@ -18,7 +18,7 @@ import { exportedNames, importedFrom, isPython, parse, pyModule, tsCandidates } 
  */
 export type RedCause =
   | 'assertion' | 'missing_module' | 'missing_export'
-  | 'module_at_base' | 'missing_package' | 'compile' | 'error' | 'no_tests' | 'passing' | 'scope' | 'missing_property' | 'infra';
+  | 'module_at_base' | 'missing_package' | 'compile' | 'error' | 'no_tests' | 'passing' | 'scope' | 'missing_property' | 'infra' | 'repo_config';
 
 export const RED_VERIFIED: ReadonlySet<RedCause> = new Set<RedCause>(['assertion', 'missing_module', 'missing_export']);
 
@@ -425,7 +425,7 @@ async function judge(m: Missing, tests: readonly string[], deps: RedDeps): Promi
   return hasSymbol(existing, (await deps.showAtBase(existing)) ?? '', m.symbol) ? 'compile' : 'missing_export';
 }
 
-const DETAIL: Record<Exclude<RedCause, 'scope' | 'missing_property' | 'infra'>, string> = {
+const DETAIL: Record<Exclude<RedCause, 'scope' | 'missing_property' | 'infra' | 'repo_config'>, string> = {
   assertion: 'The tests fail on an assertion: red verified.',
   missing_module: 'The tests fail on a module the ticket has to create: red verified',
   missing_export: 'The tests fail on what an existing module does not export yet: red verified',

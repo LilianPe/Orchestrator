@@ -1,4 +1,5 @@
 import type { RedCause } from '../checks/red.js';
+import { RED_NO_VERDICT } from './block-cause.js';
 import type { MeasureFacts, OutboxRow, RunRecord, SessionRole, Store } from '../store/types.js';
 import { allowed, DEFAULT_MATRIX } from './authz.js';
 import { isLeftHead, isOpenPr, isQuestionSession } from './engine.js';
@@ -254,8 +255,8 @@ function messageMeasure(m: Message, kind: MeasuredKind, outs: Output[], ack: num
 function redVerdicts(events: FactoryEvent[]): TicketMeasures['red'] {
   const out: TicketMeasures['red'] = [];
   for (const e of events) {
-    // A check that could not run (`infra`) is no verdict on the tests.
-    if ((e.type === 'verify.passed' || e.type === 'verify.failed') && e.payload.red && e.payload.red !== 'infra') out.push({ id: e.id, verified: e.type === 'verify.passed', cause: e.payload.red });
+    // A check that could not run, or had nothing to run (`RED_NO_VERDICT`), is no verdict on the tests.
+    if ((e.type === 'verify.passed' || e.type === 'verify.failed') && e.payload.red && !RED_NO_VERDICT.has(e.payload.red)) out.push({ id: e.id, verified: e.type === 'verify.passed', cause: e.payload.red });
   }
   return out;
 }

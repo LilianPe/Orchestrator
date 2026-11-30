@@ -70,5 +70,8 @@ export const NO_ASSESSMENT = 'Intake returned no assessment of the ticket.';
 /** The head of a launch refused on the repository's `.factory/config.yml` (ORC-209 C): the repository's to fix. */
 export const REPO_CONFIG_REFUSED = 'Repository configuration to fix: ';
 
+/** A red check that gave no verdict on the tests (ORC-495): it could not run, or the repository's config gave it nothing to run. Blocked in both modes, never measured. */
+export const RED_NO_VERDICT: ReadonlySet<string> = new Set(['infra', 'repo_config']);
+
 /** The head of a launch refused on the ticket's token budget (`budgets.per_ticket_tokens`, ORC-340). */
 export const TICKET_TOKENS_REACHED = 'Token budget of the ticket reached: ';

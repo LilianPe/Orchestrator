@@ -230,6 +230,22 @@ describe("verify's refusals of the repository's config", () => {
     expect(comment).not.toContain('infrastructure failure');
   });
 
+  it("ORC-495 criterion 3: no `commands.test`, the red check runs nothing: blocked as repo_config, the file and the key named, no timeout told", async () => {
+    const h = chainHarness({ repoConfig: async () => parseRepoConfig('setup: npm ci\n') });
+    h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: 'Exporter les audits en CSV depuis la liste des audits.' });
+    h.runner.enqueue(assessment(), drafted(), {});
+    await delegated(h);
+    await approveSpec(h);
+    const t = await h.ticket();
+    expect(t).toMatchObject({ blocked: true, blockKind: 'repo_config', blockedJob: 'tests' });
+    const comment = h.tracker.comments('REL-1').at(-1)!;
+    expect(comment.split('\n').find((l) => l.startsWith('Reason: '))).toMatch(/^Reason: Repository configuration to fix: .*`\.factory\/config\.yml`.*`commands\.test`/);
+    expect(comment).not.toContain('infrastructure failure');
+    expect(comment).not.toContain('timeout');
+    // Only the tests step ran: nothing is sent back to the agent for a command the repository does not declare.
+    expect(h.runner.requests.map((r) => r.prompt.split('\n')[0])).toEqual(['/factory:intake', '/factory:spec-draft', '/factory:tests']);
+  });
+
   it('any other error of verify stays a breakdown of the factory', async () => {
     const h = createHarness({ sandboxed: true, cleanVerify: async () => Promise.reject(new Error('engine down')) });
     await delegate(h);

@@ -39,6 +39,7 @@ describe('the kind of a block, set by the code that builds it (ORC-345)', () => 
     ['ci_bound', () => blockOf(ticket({ logical: 'human_review', prNumber: 3, prState: 'OPEN', ciFixAttempts: 2 }), ev('pr.checks_failed', { number: 3, url: 'u', branch: 'b', failures: ['test'] }))],
     ['red', () => blockOf(ticket({ verifyingRunId: 'r1', redAttempts: blocking.jobs['tests']!.red!.attempts - 1 }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'compile', failures: [failure] }), blocking)],
     ['infra', () => blockOf(ticket({ verifyingRunId: 'r1' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'infra', failures: [failure] }))],
+    ['repo_config', () => blockOf(ticket({ verifyingRunId: 'r1' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'repo_config', failures: [failure] }))],
     ['stopped', () => blockOf(ticket({ activeRunId: 'r1' }), ev('control.stop', {}))],
     ['infra', () => blockOf(ticket(), ev('effect.failed', { effectId: 'x:1:1', kind: 'comment', eventId: 'e1', attempts: 8, error: 'boom' }))],
     ['stuck', () => blockOf(ticket({ pendingJob: { job: 'dev-feedback' } }), ev('effect.failed', { effectId: 'x:1:1', kind: 'settle', eventId: 'e1', attempts: 8, error: 'connection reset' }))],

@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { execCmd, type Exec } from '../adapters/exec.js';
 import { GitWorkspaces } from '../adapters/workspace/git-workspaces.js';
-import { asRepository, cloneAtStart, formatHistory, historyAsOf, knowledgeAt, linkedAsOf, startTime } from './history.js';
+import { makeRepoConfig } from '../app/repo-variables.js';
+import { asRepository, cloneAtStart, defaultBranchConfig, formatHistory, historyAsOf, knowledgeAt, linkedAsOf, startTime } from './history.js';
 
 const dirs: string[] = [];
 const temp = () => {
@@ -26,6 +28,14 @@ function commit(repo: string, file: string, at?: number): string {
   git(repo, ['add', file]);
   git(repo, ['commit', '-qm', file], at);
   return git(repo, ['rev-parse', 'HEAD']);
+}
+/** HEAD of `repo` replaced by the same commit carrying a signature, as a forge signs its web merges: returns it. */
+function signHead(repo: string): string {
+  const raw = git(repo, ['cat-file', 'commit', 'HEAD']);
+  const sig = 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n =abcd\n -----END PGP SIGNATURE-----';
+  const signed = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], { cwd: repo, input: raw.replace(/\n\n/, `\n${sig}\n\n`) + '\n', encoding: 'utf8' }).trim();
+  git(repo, ['reset', '-q', '--hard', signed]);
+  return signed;
 }
 /** A repository a forge would serve: any commit fetchable by its sha, as GitHub allows. */
 function origin(): string {
@@ -143,6 +153,203 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     expect(existsSync(join(made.path, 'b.txt'))).toBe(true);
     for (const f of ['squashed.txt', 'later.txt']) expect(existsSync(join(made.path, f))).toBe(false);
     for (const sha of [squash]) expect(() => git(made.path, ['cat-file', '-e', sha])).toThrow();
+  });
+
+  it("ORC-495 criterion 1: the default branch's config of now, one commit on the start: what reads the default branch reads it, the ticket's diff never holds it", async () => {
+    const repo = origin();
+    const t0 = 1_700_000_000;
+    const base = commit(repo, 'a.txt', t0);
+    const squash = commit(repo, 'squashed.txt', t0 + 60);
+    const dir = join(temp(), 'repo');
+    expect(await cloneAtStart({ remote: repo, mergeSha: squash, dir })).toBe(base);
+    const now = 'commands:\n  test: npx vitest run\n';
+    await asRepository({ dir, branch: 'main', config: now });
+
+    const trunk = git(dir, ['rev-parse', 'origin/main']);
+    expect(git(dir, ['rev-parse', `${trunk}^`])).toBe(base);
+    expect(git(dir, ['diff', '--name-only', base, trunk])).toBe('.factory/config.yml');
+    // The launch's read, which the red check and the setup take, and the clean verify's base: all on the default branch.
+    expect((await makeRepoConfig()({ mirror: dir }, { fetch: false })).commands).toEqual({ test: 'npx vitest run' });
+    // The start stays the human's: its date is the replay's transaction time.
+    expect(await startTime({ dir, sha: base })).toBe(t0 * 1000);
+
+    const ws = new GitWorkspaces({ root: temp() });
+    const made = await ws.prepare({ projectId: 'ghost', mirror: dir, ticketId: 'REL-1', title: 'Export CSV', kind: 'worktree', runId: 'r1' });
+    expect(git(made.path, ['rev-parse', 'HEAD'])).toBe(trunk);
+    commit(made.path, 'export.ts');
+    const diff = (await ws.ticketDiff(dir, made.path))!;
+    expect(diff).toContain('export.ts');
+    expect(diff).not.toContain('config.yml');
+  });
+
+  it("ORC-495: a start with a config of its own gets the default branch's in its place", async () => {
+    const repo = origin();
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), 'commands:\n  test: npm run old-test\n');
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'old config']);
+    const squash = commit(repo, 'squashed.txt');
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config: 'commands:\n  test: npx vitest run\n' });
+    expect((await makeRepoConfig()({ mirror: dir }, { fetch: false })).commands).toEqual({ test: 'npx vitest run' });
+    // A message that tells the agent nothing of a replay.
+    expect(git(dir, ['log', '-1', '--format=%s'])).toBe('chore: repository configuration');
+  });
+
+  it.each([
+    ['the file', (repo: string) => (mkdirSync(join(repo, '.factory')), symlinkSync('../../../outside/victim', join(repo, '.factory', 'config.yml')))],
+    ['its folder', (repo: string) => symlinkSync('../../outside', join(repo, '.factory'))],
+  ])('ORC-495: a start whose config is a link (%s) is never written through: nothing outside the clone changes', async (_what, link) => {
+    const repo = origin();
+    link(repo);
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'link']);
+    const squash = commit(repo, 'squashed.txt');
+    const root = temp();
+    const outside = join(root, 'outside');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'victim'), 'untouched');
+    writeFileSync(join(outside, 'config.yml'), 'untouched');
+    const dir = join(root, 'clones', 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config: 'commands:\n  test: npm test\n' });
+    for (const f of ['victim', 'config.yml']) expect(readFileSync(join(outside, f), 'utf8')).toBe('untouched');
+    expect((await makeRepoConfig()({ mirror: dir }, { fetch: false })).commands).toEqual({ test: 'npm test' });
+    expect(git(dir, ['status', '--porcelain'])).toBe('');
+  });
+
+  it("ORC-495: the default branch's config of now, read on the project's mirror as the daemon reads it", async () => {
+    const repo = origin();
+    commit(repo, 'a.txt');
+    const mirrorOf = () => {
+      const mirror = join(temp(), 'mirror');
+      git(temp(), ['clone', '-q', repo, mirror]);
+      return mirror;
+    };
+    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main', commands: {} });
+    const config = 'commands:\n  test: npm test\n';
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), config);
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main', text: config, commands: { test: 'npm test' } });
+    git(repo, ['rm', '-rq', '.factory']);
+    symlinkSync('/etc', join(repo, '.factory'));
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'link']);
+    await expect(defaultBranchConfig({ mirror: mirrorOf() })).rejects.toThrow();
+  });
+
+  it("ORC-495: a mirror whose origin/HEAD is not set is refused with the daemon's hint, never a raw git error", async () => {
+    const repo = origin();
+    git(repo, ['checkout', '-qb', 'master']);
+    commit(repo, 'a.txt');
+    const mirror = join(temp(), 'mirror');
+    git(temp(), ['clone', '-q', repo, mirror]);
+    git(mirror, ['remote', 'set-head', 'origin', '-d']);
+    await expect(defaultBranchConfig({ mirror })).rejects.toThrow(/origin\/HEAD is not set/);
+  });
+
+  it("ORC-495: a default branch that moves while its config is read is refused, never its commands from one commit and its text from another", async () => {
+    const repo = origin();
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), 'commands:\n  test: npm test\n');
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    git(repo, ['checkout', '-qb', 'later']);
+    writeFileSync(join(repo, '.factory', 'config.yml'), 'commands:\n  lint: npm run lint\n');
+    git(repo, ['commit', '-qam', 'no test']);
+    git(repo, ['checkout', '-q', 'main']);
+    const mirror = join(temp(), 'mirror');
+    git(temp(), ['clone', '-q', repo, mirror]);
+    // A fetch of the shared mirror lands right after the commands were read, as the daemon's can.
+    let moved = false;
+    const exec: Exec = async (cmd, args, opts) => {
+      const r = await execCmd(cmd, args, opts);
+      if (!moved && args.includes('cat-file') && args.includes('blob')) {
+        moved = true;
+        git(mirror, ['update-ref', 'refs/remotes/origin/main', 'refs/remotes/origin/later']);
+      }
+      return r;
+    };
+    await expect(defaultBranchConfig({ mirror, exec })).rejects.toThrow(/moved/);
+  });
+
+  it("ORC-495: the config commit takes nothing of the host's git: no hook, no line-ending filter, the start's date", async () => {
+    const repo = origin();
+    const t0 = 1_700_000_000;
+    commit(repo, 'a.txt', t0);
+    const squash = commit(repo, 'squashed.txt', t0 + 60);
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    const hook = join(dir, '.git', 'hooks', 'prepare-commit-msg');
+    writeFileSync(hook, '#!/bin/sh\necho "replay of the factory" > "$1"\n', { mode: 0o755 });
+    git(dir, ['config', 'core.autocrlf', 'input']);
+    const config = 'commands:\r\n  test: npm test\r\n';
+    await asRepository({ dir, branch: 'main', config });
+    expect(git(dir, ['log', '-1', '--format=%s'])).toBe('chore: repository configuration');
+    expect(git(dir, ['log', '-1', '--format=%ct %at'])).toBe(`${t0} ${t0}`);
+    expect(git(dir, ['cat-file', 'blob', 'HEAD:.factory/config.yml'])).toBe(config.trimEnd());
+  });
+
+  it("ORC-495: a signed start read by a git that shows signatures: its date stays the start's, gpg's lines never in it", async () => {
+    const repo = origin();
+    const t0 = 1_700_000_000;
+    commit(repo, 'a.txt', t0);
+    // A start signed as a forge's web merge is: gpg verifies it, and writes its lines, whenever `log.showSignature` is on.
+    const base = signHead(repo);
+    const squash = commit(repo, 'squashed.txt', t0 + 60);
+    const dir = join(temp(), 'repo');
+    expect(await cloneAtStart({ remote: repo, mergeSha: squash, dir })).toBe(base);
+    git(dir, ['config', 'log.showSignature', 'true']);
+    await asRepository({ dir, branch: 'main', config: 'commands:\n  test: npm test\n' });
+    expect(git(dir, ['log', '-1', '--no-show-signature', '--format=%ct %at'])).toBe(`${t0} ${t0}`);
+    expect(await startTime({ dir, sha: base })).toBe(t0 * 1000);
+  });
+
+  it("ORC-495: a rebase merge of signed commits read by a git that shows signatures: the start is still the commit before the PR", async () => {
+    const repo = origin();
+    const base = commit(repo, 'a.txt');
+    commit(repo, 'one.txt');
+    signHead(repo);
+    commit(repo, 'two.txt');
+    const merge = signHead(repo);
+    const dir = join(temp(), 'repo');
+    // The host's git config, as `log.showSignature=true` in its ~/.gitconfig.
+    const env = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'log.showSignature', GIT_CONFIG_VALUE_0: 'true' };
+    expect(await cloneAtStart({ remote: repo, mergeSha: merge, prCommits: ['one.txt', 'two.txt'], dir, env })).toBe(base);
+  });
+
+  it("ORC-495: a start that holds the default branch's config already gets no commit of the factory", async () => {
+    const repo = origin();
+    const config = 'commands:\n  test: npm test\n';
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), config);
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    const base = git(repo, ['rev-parse', 'HEAD']);
+    const squash = commit(repo, 'squashed.txt');
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config });
+    expect(git(dir, ['rev-parse', 'origin/main'])).toBe(base);
+  });
+
+  it("ORC-495: a start whose config is the same text, executable, gets no commit either: its content is compared, not its mode", async () => {
+    const repo = origin();
+    const config = 'commands:\n  test: npm test\n';
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), config, { mode: 0o755 });
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    expect(git(repo, ['ls-tree', 'HEAD', '--', '.factory/config.yml'])).toMatch(/^100755 /);
+    const base = git(repo, ['rev-parse', 'HEAD']);
+    const squash = commit(repo, 'squashed.txt');
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    await asRepository({ dir, branch: 'main', config });
+    expect(git(dir, ['rev-parse', 'origin/main'])).toBe(base);
   });
 
   it('ORC-376: the ticket as of its start: its comments and its linked tickets of before, written for the agent', () => {

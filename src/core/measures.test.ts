@@ -53,6 +53,8 @@ describe('ticketMeasures (ORC-235)', () => {
         ev('v2', 'verify.passed', 20, { runId: 'r2', job: 'tests', red: 'assertion' }),
         ev('v3', 'verify.passed', 30, { runId: 'r3', job: 'dev' }),
         ev('v4', 'verify.failed', 35, { runId: 'r4', job: 'tests', failures, red: 'infra' }),
+        // No command to run (ORC-495): the repository's config to fix, no verdict either.
+        ev('v5', 'verify.failed', 36, { runId: 'r5', job: 'tests', failures, red: 'repo_config' }),
         ev('m', 'pr.merged', 40, { number: 1, url: 'u', branch: 'b' }),
       ],
     }));

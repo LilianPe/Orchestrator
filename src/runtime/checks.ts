@@ -4,7 +4,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Sandbox } from '../adapters/sandbox/types.js';
 import { NO_REPO_VARIABLES, type RepoVariables } from '../config/repo-variables.js';
-import { isRepoConfigFault, parseRepoConfig, setupOf, type RepoConfig, type RepoConfigRead } from '../config/repo-config.js';
+import { isRepoConfigFault, parseRepoConfig, REPO_CONFIG_PATH, setupOf, type RepoConfig, type RepoConfigRead } from '../config/repo-config.js';
 import type { JobSpec } from '../core/workflow.js';
 import type { RunRecord } from '../store/types.js';
 import type { AgentOutput, PreviewRecipe } from '../core/agent-output.js';
@@ -31,6 +31,9 @@ import type { ProjectRuntime } from './daemon.js';
 
 /** A verdict on a commit: what ran on it, absent when it was found green before and nothing ran again. */
 type Verified = VerifyResult & { sha?: string | undefined; commands?: readonly string[]; visual?: CleanVerifyResult['visual']; flaky?: CleanVerifyResult['flaky']; diffClass?: CleanVerifyResult['diffClass']; quality?: CleanVerifyResult['quality']; properties?: CleanVerifyResult['properties'] };
+
+/** Why the red check runs nothing on a repository without a test command (ORC-495): the repository's to fix, named by its file and key. */
+const NO_TEST_COMMAND = `\`${REPO_CONFIG_PATH}\` on the default branch has no \`commands.test\`: the red check has no command to run the tests the step wrote. Declare it there, e.g. \`commands: { test: npm test }\`.`;
 
 /** A human's push is checked in a fresh clone of the forge (ORC-159): without sandboxes there is none, whatever stands in for `verify`. */
 const PUSH_NEEDS_SANDBOXES = 'no sandbox (FACTORY_CONTAINER_CLI): a commit a human pushed is only checked in a fresh clone of the forge, which needs the sandboxes.';
@@ -60,7 +63,8 @@ export abstract class DaemonChecks extends DaemonBase {
   /**
    * The `red` check of a finished `tests` run (ORC-123): the step's commits from the head it started on, read on the
    * factory's repository; its uncommitted files and its tests run in a sandbox of their own without network, on the
-   * host as `verify` without sandboxes. A check that cannot run gives no verdict on the tests: `infra`. The approved spec's
+   * host as `verify` without sandboxes. A check that cannot run gives no verdict on the tests: `infra`, or `repo_config` when the
+   * repository's `.factory/config.yml` gives it nothing to run, or is refused (ORC-495). The approved spec's
    * properties each want their test (ORC-261), frozen with the generators it imports.
    */
   protected async checkRed(project: ProjectRuntime, run: RunRecord, t: TicketState): Promise<RedResult & { frozen?: FrozenTests }> {
@@ -70,7 +74,7 @@ export abstract class DaemonChecks extends DaemonBase {
     try {
       // The repository's test command (ORC-391), as the launch read `.factory/config.yml`: no command, no red to check.
       const command = (run.repoConfig ?? (await this.repoConfigOf(project, { fetch: false }))).commands['test'];
-      if (!command) throw new Error('`.factory/config.yml` has no `commands.test` to run the tests with');
+      if (!command) return { verified: false, cause: 'repo_config', command: '', exitCode: null, detail: NO_TEST_COMMAND };
       const base = await this.d.store.getMeta(redBaseKey(project.id, run.ticketId));
       if (!base) throw new Error('the starting commit of the step is not recorded');
       const diff = await this.d.workspaces.stepDiff(project.mirror, run.cwd, base);
@@ -113,6 +117,7 @@ export abstract class DaemonChecks extends DaemonBase {
       const read = await freezeTests([...tests, ...properties, ...(await propertySupport(properties, view))], view);
       return { ...red, frozen: t.frozenTests ? newTestsOnly(read) : read };
     } catch (err) {
+      if (isRepoConfigFault(err)) return { verified: false, cause: 'repo_config', command: '', exitCode: null, detail: err.message };
       return { verified: false, cause: 'infra', command: '', exitCode: null, detail: `The red check could not run: ${(err as Error).message}` };
     } finally {
       if (sandbox) await this.destroySandbox(sandbox.id, redRunId, run);

@@ -1,9 +1,13 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execCmd, mustExec, type Exec } from '../adapters/exec.js';
+import { execCmd, HARDENING, mustExec, type Exec } from '../adapters/exec.js';
 import type { DatedIssue, IssueHistory } from '../adapters/tracker/types.js';
+import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
+import { makeRepoConfig } from '../app/repo-variables.js';
+import { REPO_CONFIG_PATH } from '../config/repo-config.js';
+import { FACTORY_GIT_IDENTITY } from '../product.js';
 
 /**
  * The environment of a replayed ticket (ORC-231), as it was when the human started: the repository at the parent of the human PR's
@@ -55,7 +59,7 @@ export async function cloneAtStart(o: { remote: string; mergeSha: string; dir: s
     await git(['init', '-q']);
     await git(fetchArgs(o.remote, Math.max(2, n + 1), o.mergeSha));
     const parents = (await git(['rev-list', '--parents', '-n', '1', o.mergeSha])).split(' ').length - 1;
-    const headlines = n > 1 && parents === 1 ? (await git(['log', '--format=%s', '-n', String(n), o.mergeSha])).split('\n').reverse() : [];
+    const headlines = n > 1 && parents === 1 ? (await git(['log', '--no-show-signature', '--format=%s', '-n', String(n), o.mergeSha])).split('\n').reverse() : [];
     const rebased = n > 1 && headlines.length === n && headlines.every((h, i) => h === o.prCommits![i]);
     start = await git(['rev-parse', rebased ? `${o.mergeSha}~${n}` : `${o.mergeSha}^1`]);
     // With its whole history, not shallow (ORC-376): the run's worktree and the verify clone are fetched from it, and a fetch
@@ -71,18 +75,70 @@ export async function cloneAtStart(o: { remote: string; mergeSha: string; dir: s
  * The clone as the replay's project reads its repository (ORC-376): its start on `branch`, the project's default branch, and an
  * `origin` that is the clone itself, its `HEAD` on that branch. The worktree of the ticket's run is made from it, its trunk the
  * start: a fetch of `origin` brings nothing that was not there, and no forge is named in it.
+ *
+ * `config` (ORC-495): `.factory/config.yml` as the project's default branch holds it now, committed on the start when the start's
+ * own differs. The run reads the repository's config on the default branch, as a real run does: its launch, its red check, its
+ * setup and the base of its `verify` take this one; the code stays the start's, and the ticket's diff, from that commit, never holds it.
  */
-export async function asRepository(o: { dir: string; branch: string; exec?: Exec }): Promise<void> {
-  const git = (args: string[]) => mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, ...args]);
+export async function asRepository(o: { dir: string; branch: string; config?: string; exec?: Exec }): Promise<void> {
+  const git = (args: string[], env?: Record<string, string>) => mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, ...args], env ? { env } : {});
   await git(['checkout', '-q', '-B', o.branch]);
+  if (o.config !== undefined) await commitConfig(git, o.config);
   await git(['remote', 'add', 'origin', remoteOf(o.dir)]);
   await git(['update-ref', `refs/remotes/origin/${o.branch}`, 'HEAD']);
   await git(['symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${o.branch}`]);
 }
 
+/**
+ * `config` as `.factory/config.yml` of the checkout `dir`, committed when it differs: dated as the start, so it moves no transaction
+ * time. Written by git's index, never through the checkout: a `.factory` or a `config.yml` the start holds as a link would lead a
+ * write outside the clone, and the history is not the factory's. The checkout then follows the commit, the link replaced.
+ */
+async function commitConfig(git: (args: string[], env?: Record<string, string>) => Promise<string>, config: string): Promise<void> {
+  const scratch = await mkdtemp(join(tmpdir(), 'factory-ghost-config-'));
+  let blob: string;
+  try {
+    const file = join(scratch, 'config.yml');
+    await writeFile(file, config);
+    blob = (await git(['hash-object', '-w', '--no-filters', '--', file])).trim();
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+  const own = await git(['ls-tree', 'HEAD', '--', REPO_CONFIG_PATH]);
+  if (new RegExp(`^100(?:644|755) blob ${blob}\t`).test(own)) return;
+  await git(['update-index', '--add', '--replace', '--cacheinfo', `100644,${blob},${REPO_CONFIG_PATH}`]);
+  const date = (await git(['log', '-1', '--no-show-signature', '--format=%cI'])).trim();
+  const identity = Object.entries(FACTORY_GIT_IDENTITY).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
+  // A neutral message: the agent reads the log of its worktree, and is told nothing of a replay.
+  await git([...identity, '-c', 'commit.gpgsign=false', ...HARDENING.flatMap((c) => ['-c', c]), 'commit', '-q', '--no-verify', '-m', 'chore: repository configuration'], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+  await git(['reset', '-q', '--hard', 'HEAD']);
+}
+
+/**
+ * `.factory/config.yml` on the default branch of the project's `mirror` now (ORC-495), `text` absent without the file, and its
+ * commands as the daemon reads them (`makeRepoConfig`): a `.factory` that is a link, a file refused, throw. The commands and the
+ * text come from one commit: a branch that moves while they are read (a fetch of the shared mirror) throws, nothing concluded.
+ */
+export async function defaultBranchConfig(o: { mirror: string; exec?: Exec }): Promise<{ branch: string; text?: string; commands: Record<string, string> }> {
+  const exec = o.exec ?? execCmd;
+  // A branch git cannot read leaves its `sha` unset: `makeRepoConfig` then throws, with the daemon's hint (origin/HEAD not set…).
+  const head = async () => {
+    const { ref, name } = await originHeadOf(exec, o.mirror);
+    const r = await exec('git', ['-C', o.mirror, 'rev-parse', '--verify', '-q', `${ref}^{commit}`]);
+    return { name, sha: r.code === 0 ? r.stdout.trim() : undefined };
+  };
+  const before = await head();
+  const { commands } = await makeRepoConfig({ exec })({ mirror: o.mirror }, { fetch: false });
+  const after = await head();
+  if (!before.sha || after.name !== before.name || after.sha !== before.sha) throw new Error(`${before.name} moved while its ${REPO_CONFIG_PATH} was read: start the replay again`);
+  const branch = before.name.replace(/^origin\//, '');
+  const entry = await mustExec(exec, 'git', ['-C', o.mirror, 'ls-tree', before.sha, '--', REPO_CONFIG_PATH]);
+  return entry.trim() ? { branch, commands, text: await mustExec(exec, 'git', ['-C', o.mirror, 'cat-file', 'blob', `${before.sha}:${REPO_CONFIG_PATH}`]) } : { branch, commands };
+}
+
 /** When the start commit was made (ms): the transaction time of the replay, for the knowledge base and the tickets. */
 export async function startTime(o: { dir: string; sha: string; exec?: Exec }): Promise<number> {
-  return Number((await mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, 'log', '-1', '--format=%ct', o.sha])).trim()) * 1000;
+  return Number((await mustExec(o.exec ?? execCmd, 'git', ['-C', o.dir, 'log', '-1', '--no-show-signature', '--format=%ct', o.sha])).trim()) * 1000;
 }
 
 /**

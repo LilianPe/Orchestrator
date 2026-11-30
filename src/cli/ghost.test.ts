@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseRepoConfig } from '../config/repo-config.js';
 import { KEPT_PR } from '../store/types.js';
 import { newTicketState } from '../core/types.js';
 import { MemoryStore } from '../store/memory-store.js';
@@ -23,14 +24,19 @@ const THRESHOLDS = ['--threshold', '0.6', '--as-is', '0.3'];
 /** When the runs and the kept PRs of the tests are dated: the replay's start, which `now` gives. */
 const NOW = 1_710_000_000_000;
 
-function withGhost(o: { sandboxes?: boolean } = {}) {
+/** `.factory/config.yml` on the project's default branch now, unless a test says otherwise (ORC-495). */
+const CONFIG = 'commands:\n  test: npm test\n';
+
+function withGhost(o: { sandboxes?: boolean; config?: string | null } = {}) {
   const store = new MemoryStore();
   const lines: string[] = [];
   const answers: string[] = [];
   const dir = mkdtempSync(join(tmpdir(), 'ghost-cli-'));
   dirs.push(dir);
   let ids = 0;
-  const environments: { ticketId: string; prCommits: readonly string[] }[] = [];
+  const environments: { ticketId: string; prCommits: readonly string[]; config?: string }[] = [];
+  const configsRead: string[] = [];
+  const branchesGiven: string[] = [];
   const base: Omit<GhostOptions, 'args'> = {
     store,
     print: (l) => void lines.push(l),
@@ -43,15 +49,22 @@ function withGhost(o: { sandboxes?: boolean } = {}) {
     sandboxes: async () => ('sandboxes' in o ? o.sandboxes : true),
     humanPr: async (_repo, n) => PRS[n] ?? Promise.reject(new Error(`no PR #${n}`)),
     humanDiff: async (_repo, { start, mergeSha }) => `diff --git a/x b/x ${start}..${mergeSha}`,
-    environment: async ({ ticketId, mergeSha, prCommits, memory }) => {
-      environments.push({ ticketId, prCommits });
+    defaultConfig: async (github) => {
+      configsRead.push(github);
+      const text = o.config === undefined ? CONFIG : o.config;
+      // As the real read: the file parsed, a refused one thrown.
+      return { branch: 'trunk', commands: parseRepoConfig(text ?? undefined, { defaultBranch: 'trunk' }).commands, ...(text === null ? {} : { text }) };
+    },
+    environment: async ({ ticketId, mergeSha, prCommits, memory, config, branch }) => {
+      environments.push({ ticketId, prCommits, config });
+      branchesGiven.push(branch);
       if (ticketId === 'REL-3') throw new Error('fetch refused');
       return { start: `parent-of-${mergeSha}`, ...(memory ? { knowledge: 'kb1' } : {}) };
     },
     ask: async () => answers.shift() ?? '',
   };
   const ghost = (args: string[]) => runGhost({ ...base, args });
-  return { store, lines, answers, ghost, dir, environments };
+  return { store, lines, answers, ghost, dir, environments, configsRead, branchesGiven };
 }
 
 describe('factory ghost start (ORC-231)', () => {
@@ -86,9 +99,31 @@ describe('factory ghost start (ORC-231)', () => {
       expect.objectContaining({ ticketId: 'REL-2', start: 'parent-of-merge34' }),
     ]);
     // The PR's commits go with it: a rebase merge starts before the first of them.
-    expect(environments).toEqual([{ ticketId: 'REL-1', prCommits: ['one', 'two'] }, { ticketId: 'REL-2', prCommits: ['only'] }]);
+    expect(environments).toEqual([{ ticketId: 'REL-1', prCommits: ['one', 'two'], config: CONFIG }, { ticketId: 'REL-2', prCommits: ['only'], config: CONFIG }]);
     expect(lines.join('\n')).toContain('thresholds 60% mergeable, as is 30%');
     expect(lines.join('\n')).toContain('ORC-208');
+  });
+
+  it("ORC-495 criterion 1: each ticket's clone gets the config of the project's default branch now, read once for the replay", async () => {
+    const { ghost, environments, configsRead, branchesGiven } = withGhost();
+    expect(await ghost(['start', 'ghost', ...THRESHOLDS, '--tickets', 'REL-1=12,REL-2=34'])).toBe(0);
+    expect(configsRead).toEqual(['acme/app']);
+    expect(environments.map((e) => e.config)).toEqual([CONFIG, CONFIG]);
+    // The clone's default branch is the one whose config was read: one read of origin/HEAD, never a second one that may differ.
+    expect(branchesGiven).toEqual(['trunk', 'trunk']);
+  });
+
+  it.each([
+    ['without `commands.test`', 'commands:\n  lint: npm run lint\n', /\.factory\/config\.yml on trunk has no `commands\.test`/],
+    ['without the file', null, /\.factory\/config\.yml on trunk is absent, so there is no `commands\.test`/],
+    ['refused', 'network:\n  level: full\n', /\.factory\/config\.yml on acme\/app's default branch is refused/],
+  ])('ORC-495 criterion 2: a default branch whose config is %s, the replay is refused before it is written, the file named', async (_what, config, said) => {
+    const { store, lines, ghost, environments } = withGhost({ config });
+    expect(await ghost(['start', 'ghost', ...THRESHOLDS, '--tickets', 'REL-1=12'])).toBe(1);
+    expect(lines.at(-1)).toMatch(said);
+    expect(await store.ghostReplays()).toEqual([]);
+    expect(await store.ghostTickets('g1')).toEqual([]);
+    expect(environments).toEqual([]);
   });
 
   it('criterion 4, ORC-385 criterion 3: neither threshold of a started replay can change, not even by starting it again', async () => {
