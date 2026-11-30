@@ -451,22 +451,24 @@ const WRITE_CHUNK = 64 * 1024;
 /** What the rerun reads of a file it ran, the plugin's list of the files it settled. */
 const MAX_SETTLED_BYTES = 64 * 1024;
 
+/** `content` written to `path` in sandbox `id`, in base64, whose letters no shell reads, a chunk per exec. */
+export async function writeInSandbox(sandboxes: Pick<Boxes, 'exec'>, id: string, path: string, content: string): Promise<void> {
+  const b64 = Buffer.from(content).toString('base64');
+  const at = quote(path);
+  const chunks = Array.from({ length: Math.max(1, Math.ceil(b64.length / WRITE_CHUNK)) }, (_, i) => b64.slice(i * WRITE_CHUNK, (i + 1) * WRITE_CHUNK));
+  const steps = chunks.map((c, i) => `${i ? '' : `mkdir -p -- "$(dirname -- ${at})" && `}printf %s ${c} | base64 -d ${i ? '>>' : '>'} ${at}`);
+  for (const step of steps) {
+    const out = await sandboxes.exec(id, ['bash', '--norc', '-c', step]);
+    if (out.code !== 0) throw new Error(`${path} not written (sandbox): ${out.stderr.trim()}`);
+  }
+}
+
 /**
- * The rerun of the property tests in sandbox `id`, where the commands ran: what it writes goes in base64, whose letters no shell
- * reads, a chunk per exec.
+ * The rerun of the property tests in sandbox `id`, where the commands ran.
  */
 function sandboxRerun(sandboxes: Boxes, id: string, env: Record<string, string>, standing: Standing): RerunDeps {
   return {
-    write: async (path: string, content: string) => {
-      const b64 = Buffer.from(content).toString('base64');
-      const at = quote(path);
-      const chunks = Array.from({ length: Math.max(1, Math.ceil(b64.length / WRITE_CHUNK)) }, (_, i) => b64.slice(i * WRITE_CHUNK, (i + 1) * WRITE_CHUNK));
-      const steps = chunks.map((c, i) => `${i ? '' : `mkdir -p -- "$(dirname -- ${at})" && `}printf %s ${c} | base64 -d ${i ? '>>' : '>'} ${at}`);
-      for (const step of steps) {
-        const out = await sandboxes.exec(id, ['bash', '--norc', '-c', step]);
-        if (out.code !== 0) throw new Error(`${path} not written (sandbox): ${out.stderr.trim()}`);
-      }
-    },
+    write: (path: string, content: string) => writeInSandbox(sandboxes, id, path, content),
     run: (line: string, runner: Runner, extra: Record<string, string>) => reportRun(sandboxes, id, { ...env, ...extra })(line, runner),
     counts: (t) => counts(t, standing),
     // A regular file only: the agent's code, still running, could have put a pipe in its place.

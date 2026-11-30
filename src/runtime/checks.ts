@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import type { Sandbox } from '../adapters/sandbox/types.js';
 import { NO_REPO_VARIABLES, type RepoVariables } from '../config/repo-variables.js';
 import { isRepoConfigFault, parseRepoConfig, REPO_CONFIG_PATH, setupOf, type RepoConfig, type RepoConfigRead } from '../config/repo-config.js';
@@ -12,7 +12,7 @@ import type { Effect } from '../core/decision.js';
 import { goesThroughFreeze } from '../core/engine.js';
 import { isNote, noSearchReason, repoNameOf, searchAsked, type ReadNote, type SearchContext } from '../knowledge/preview-recipe.js';
 import { type QueueName, type FactoryEvent, type TicketState, type VerifyFailure, TRUSTED } from '../core/types.js';
-import { checkBranchPaths, classOfBranch, runCleanVerify, untrustedCheck, type CleanVerifyRequest, type CleanVerifyResult, type UntrustedMark, type VisualRequest } from '../core/clean-verify.js';
+import { checkBranchPaths, classOfBranch, runCleanVerify, untrustedCheck, writeInSandbox, type CleanVerifyRequest, type CleanVerifyResult, type UntrustedMark, type VisualRequest } from '../core/clean-verify.js';
 import { dryRunFingerprint, dryRunHolds, dryRunVerdict, mainCardValue, runDryRun, type DryRun } from '../core/dry-run.js';
 import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
@@ -81,6 +81,7 @@ export abstract class DaemonChecks extends DaemonBase {
       if (!diff) throw new Error(`no worktree at ${run.cwd}`);
       let uncommitted: string[];
       let runTests: RedDeps['run'];
+      let worktreeFiles: RedDeps['files'];
       if (!sandboxes) {
         const verify = this.standInVerify();
         uncommitted = await this.d.workspaces.uncommitted(run.cwd);
@@ -88,6 +89,14 @@ export abstract class DaemonChecks extends DaemonBase {
         runTests = async (cmd) => {
           const res = await verify(run.cwd, [cmd], undefined, env);
           return res.ok ? { exitCode: 0, output: '' } : { exitCode: res.failures[0]!.exitCode, output: res.failures[0]!.output };
+        };
+        const at = (p: string) => resolve(run.cwd, p);
+        worktreeFiles = {
+          read: (p) => readFile(at(p), 'utf8'),
+          write: async (p, content) => {
+            await mkdir(dirname(at(p)), { recursive: true });
+            await writeFile(at(p), content);
+          },
         };
       } else {
         // Not the ticket session: an empty per-run `~/.claude`, as any run that does not resume it.
@@ -102,13 +111,21 @@ export abstract class DaemonChecks extends DaemonBase {
           const r = await sandboxes.exec(box.id, cappedCommand(cmd), { env });
           return { exitCode: cappedExit(r.code, started), output: r.stdout + r.stderr };
         };
+        worktreeFiles = {
+          read: async (p) => {
+            const r = await sandboxes.exec(box.id, ['cat', '--', p]);
+            if (r.code !== 0) throw new Error(`${p} not read (sandbox): ${r.stderr.trim()}`);
+            return r.stdout;
+          },
+          write: (p, content) => writeInSandbox(sandboxes, box.id, p, content),
+        };
       }
       const count = approvedProperties(t.spec);
       // Read once: the property tests, the generators they import and the freeze all look at the same commit.
       const files = await diff.filesAtHead();
       const view = { ...diff, filesAtHead: async () => files };
       const properties = count ? propertyTests(t.ticketId, count, files) : [];
-      const red = await checkRed(command, { ...diff, uncommitted, run: runTests, ...(count ? { properties: { ticketId: t.ticketId, count, atHead: properties } } : {}) });
+      const red = await checkRed(command, { ...diff, uncommitted, run: runTests, files: worktreeFiles, ...(count ? { properties: { ticketId: t.ticketId, count, atHead: properties } } : {}) });
       // The freeze (ORC-131) on the same commit: the step's tests and the harness, whatever the red's verdict.
       // ponytail: committed files only; a test left uncommitted is not frozen (verify reads commits once ORC-151 lands).
       const tests = diff.changed.filter((f) => !f.deleted && isTestFile(f.path)).map((f) => f.path);
