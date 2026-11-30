@@ -330,6 +330,21 @@ describe('githubMapContext (ORC-478)', () => {
     expect(await context.ticketForPr('ACME/APP', 7)).toBe(ticket);
     expect(await context.ticketForBranch('acme/other', BRANCH)).toBeUndefined();
   });
+
+  it("never names a replay project's copy of the ticket, which opens no PR on the repository it shares (ORC-497)", async () => {
+    const ghost = { ...tracked({ prNumber: 7 }), projectId: 'ghost' };
+    const real = tracked({ prNumber: 7 });
+    const store = {
+      listTickets: async () => [ghost, real],
+      getTicket: async (projectId: string) => (projectId === 'ghost' ? ghost : real),
+      mergedPrOf: async () => ({ ticketId: 'REL-1', number: 7 }),
+    };
+    const projects = [{ id: 'ghost', github: 'acme/app', replay: true as const }, { id: 'p', github: 'acme/app' }];
+    const context = githubMapContext({ store, forge: { findPr: async () => undefined }, projects, now: () => 1 });
+    expect(await context.ticketForBranch('acme/app', BRANCH)).toBe(real);
+    expect(await context.ticketForPr('acme/app', 7)).toBe(real);
+    expect((await context.mergedPrOf('acme/app', sha('a')))?.ticket).toBe(real);
+  });
 });
 
 describe('createGithubIngest', () => {

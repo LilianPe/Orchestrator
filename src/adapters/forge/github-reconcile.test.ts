@@ -37,6 +37,22 @@ describe('GithubReconciler', () => {
     // The merge commit and head, as the webhook records them: what a revert names (ORC-278).
     expect(events.at(-1)!.payload).toMatchObject({ number: 7, headSha: 'h7', mergeSha: 'm7', mergedAt: 77 });
   });
+  it("reads no PR for a replay project's copy of the ticket: the PR on its branch's name is the real project's (ORC-497)", async () => {
+    const workflow = defaultWorkflow();
+    const store = new MemoryStore();
+    const forge = new FakeForge();
+    const events: FactoryEvent[] = [];
+    await store.putTicket({ ...newTicketState('ghost', 'REL-1', 'T', 'dev', 1), branch: 'b' });
+    const projects = [{ id: 'ghost', mirror: '/g', github: 'acme/r', teamKey: 'REL', workflow, effects: 'none' as const, replay: true as const }];
+    const reconciler = new GithubReconciler({ store, forge, projects, submit: (e) => events.push(e), clock: new FakeClock(100), log: () => {} });
+    forge.setPr('b', { number: 7, url: 'u7', state: 'MERGED', headSha: 'h7', mergeSha: 'm7', mergedAt: 77, checks: 'none', failedChecks: [] });
+
+    await reconciler.once();
+    await reconciler.once('ghost');
+
+    expect(events).toEqual([]);
+  });
+
   function setup(submit?: (e: FactoryEvent) => void, log: (m: string) => void = () => {}) {
     const workflow = defaultWorkflow();
     const store = new MemoryStore();
