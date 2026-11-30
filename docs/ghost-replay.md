@@ -22,7 +22,7 @@ intake → spec_draft → spec_check → tests → red → freeze_tests → buil
   `factory/fantome`), the assumptions written in its `assumed` section. The report counts them per ticket.
 - **A frozen test `build` cannot pass goes back to `tests`** (ORC-499), as on `factory/default`, once: `tests` corrects it or
   refuses. A correction is refrozen by the preset itself (`refrozenBy: factory/fantome`), where `factory/default` waits for a
-  maintainer's `/refreeze`; a refusal resumes `build`. Past the counter, or at a second refusal, the ticket blocks as before
+  maintainer's `/refreeze`; either way `build` resumes with the verdict. Past the counter, the ticket blocks as before
   ([the preset](preset.md#a-frozen-test-build-cannot-pass-orc-499)).
 - **No human gate, no AI review, no merge.** The compiler refuses a human gate at the Rapide level. The run ends at its
   publication, which the no-effect mode keeps (below).

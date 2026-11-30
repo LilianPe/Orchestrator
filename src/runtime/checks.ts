@@ -19,7 +19,8 @@ import { logExcerpt } from '../checks/log-excerpt.js';
 import { cappedCommand, cappedExit, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
 import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
-import { checkFrozen, FREEZE_CHECK, freezeTests, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
+import { checkFrozen, FREEZE_CHECK, freezeTests, isFrozenHarness, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
+import { normalizePath } from '../checks/test-files.js';
 import { isTestFile } from '../checks/test-files.js';
 import { propertySupport, propertyTests } from '../checks/properties.js';
 import { approvedProperties } from '../core/spec.js';
@@ -67,7 +68,7 @@ export abstract class DaemonChecks extends DaemonBase {
    * repository's `.factory/config.yml` gives it nothing to run, or is refused (ORC-495). The approved spec's
    * properties each want their test (ORC-261), frozen with the generators it imports.
    */
-  protected async checkRed(project: ProjectRuntime, run: RunRecord, t: TicketState): Promise<RedResult & { frozen?: FrozenTests }> {
+  protected async checkRed(project: ProjectRuntime, run: RunRecord, t: TicketState): Promise<RedResult & { frozen?: FrozenTests; frozenTouched?: string[] }> {
     const sandboxes = this.d.sandboxes;
     const redRunId = `${run.id}-red`;
     let sandbox: Sandbox | undefined;
@@ -115,7 +116,13 @@ export abstract class DaemonChecks extends DaemonBase {
       // The property tests the red check took (ORC-261), this pass's or at the head already, and their generators, whoever wrote
       // them and whenever: what a property draws its inputs from. One frozen already keeps its first print (the freeze's merge).
       const read = await freezeTests([...tests, ...properties, ...(await propertySupport(properties, view))], view);
-      return { ...red, frozen: t.frozenTests ? newTestsOnly(read) : read };
+      // A correction of a frozen test conflict (ORC-499): the frozen files and harness it changed or deleted, which only a refreeze takes in.
+      const old = t.frozenTests;
+      if (old && t.frozenConflict?.report !== undefined) {
+        const frozenTouched = diff.changed.map((f) => normalizePath(f.path)).filter((p) => p in old.files || isFrozenHarness(p));
+        return { ...red, frozen: read, frozenTouched };
+      }
+      return { ...red, frozen: old ? newTestsOnly(read) : read };
     } catch (err) {
       if (isRepoConfigFault(err)) return { verified: false, cause: 'repo_config', command: '', exitCode: null, detail: err.message };
       return { verified: false, cause: 'infra', command: '', exitCode: null, detail: `The red check could not run: ${(err as Error).message}` };

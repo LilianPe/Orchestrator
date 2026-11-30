@@ -129,11 +129,30 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
       expect(starts(out)).toEqual([]);
     });
 
-    it('a correction that changed no frozen file needs no /refreeze: build resumes on the freeze', () => {
+    it('in blocking mode too: the correction runs on code already written, its red is measured, never sent back to tests', () => {
+      const blocking = { ...workflow, jobs: { ...workflow.jobs, tests: { ...workflow.jobs['tests']!, red: { ...workflow.jobs['tests']!.red!, mode: 'blocking' as const } } } };
+      const failed = ev('verify.failed', { runId: 'r1', job: 'tests', failures: [], red: 'passing', frozen: CORRECTED, frozenTouched: ['src/core/orchestrator.test.ts'] });
+      const out = decide(judged(), failed, blocking);
+      expect(starts(out)).toEqual([]);
+      expect(blocks(out)).toEqual([expect.objectContaining({ kind: 'question', job: 'dev' })]);
+    });
+
+    it('a frozen test deleted, or a frozen harness changed, waits for /refreeze as well: the red check names them', () => {
+      const read: FrozenTests = { sha: 'sha-2', files: { 'src/new.test.ts': 'f3', 'vitest.config.ts': 'f8' } };
+      const passed = ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: read, frozenTouched: ['src/core/orchestrator.test.ts', 'vitest.config.ts'] });
+      const out = decide(judged(), passed, workflow);
+      // The new test alone comes in: the deleted file and the harness keep their prints.
+      expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/new.test.ts': 'f3', 'src/core/orchestrator.test.ts': 'f1', 'vitest.config.ts': 'f2' } }]);
+      const comment = out.effects.find((e) => e.kind === 'block_comment') as { block: { question: string } };
+      expect(comment.block.question).toContain('`vitest.config.ts`');
+      expect(comment.block.question).toContain('`src/core/orchestrator.test.ts`');
+    });
+
+    it('a correction that touched no frozen file needs no /refreeze: build resumes its session with the verdict', () => {
       const added: FrozenTests = { sha: 'sha-2', files: { 'src/new.test.ts': 'f3' } };
-      const out = decide(judged(), ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: added }), workflow);
+      const out = decide(judged(), ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: added, frozenTouched: [] }), workflow);
       expect(blocks(out)).toEqual([]);
-      expect(starts(out)).toEqual([expect.objectContaining({ job: 'dev' })]);
+      expect(starts(out)).toEqual([expect.objectContaining({ job: 'dev', input: 'frozen_verdict', resume: true, inputText: expect.stringContaining('The fake never records getIssue.') })]);
     });
   });
 
@@ -142,12 +161,19 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     const out = decide(judged, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: CORRECTED }), ghost);
     expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-2', files: { 'src/core/orchestrator.test.ts': 'f9', 'src/new.test.ts': 'f3', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
     expect(blocks(out)).toEqual([]);
-    expect(starts(out)).toEqual([expect.objectContaining({ job: 'dev' })]);
+    expect(starts(out)).toEqual([expect.objectContaining({ job: 'dev', input: 'frozen_verdict', resume: true })]);
     expect(patched(out, 'frozenConflict')).toEqual([{ returns: 1, refusals: 0 }]);
   });
 
-  it('a human relaunch gives the returns back, as it does the other bounds', () => {
-    const blocked = ticket({ blocked: true, blockKind: 'question', blockedJob: 'dev', frozenConflict: { returns: 1, refusals: 1 } });
+  it('on the fantome, a frozen test the correction deleted leaves the freeze with it', () => {
+    const judged = returned({ activeRunId: undefined, verifyingRunId: 'r1', frozenConflict: { returns: 1, refusals: 0, report: 'the report', judgement: 'j' } });
+    const read: FrozenTests = { sha: 'sha-2', files: { 'src/new.test.ts': 'f3' } };
+    const out = decide(judged, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: read, frozenTouched: ['src/core/orchestrator.test.ts'] }), ghost);
+    expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-2', files: { 'src/new.test.ts': 'f3', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
+  });
+
+  it('a human relaunch gives the returns back, as it does the other bounds, and drops a return under way', () => {
+    const blocked = ticket({ blocked: true, blockKind: 'question', blockedJob: 'dev', frozenConflict: { returns: 1, refusals: 1, report: 'a return under way' } });
     const reply = { ...ev('session.prompted', { linearSessionId: 's-dev', body: 'go on', author: 'Lilian' }), actor: 'u-lead', roles: ['team_member', 'repo_writer'] } as FactoryEvent;
     const out = decide(blocked, reply, workflow as Workflow);
     expect(patched(out, 'frozenConflict')).toEqual([{ returns: 0, refusals: 0 }]);

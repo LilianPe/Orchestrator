@@ -1,4 +1,4 @@
-import { REFREEZE, type FrozenTests } from '../checks/freeze.js';
+import { isFrozenHarness, REFREEZE, type FrozenTests } from '../checks/freeze.js';
 import { mdCode } from '../checks/markdown.js';
 import type { JobSpec, ReviewLens, Workflow } from './workflow.js';
 import { allowed, DEFAULT_MATRIX, refusalMessage, type AuthzAction, type AuthzMatrix, type Channel } from './authz.js';
@@ -488,9 +488,11 @@ function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
  */
 function redFailed(out: Decision, at: { event: FactoryEvent<'verify.failed'>; ticket: TicketState | undefined; workflow: Workflow }, job: JobSpec, red: NonNullable<JobSpec['red']>): Decision {
   const { red: cause = 'error', failures, runId } = at.event.payload;
-  if (!RED_NO_VERDICT.has(cause) && red.mode === 'measure') {
-    out.trace.push(`red: would have blocked (${cause}), measure mode: the run goes on`);
-    return frozenThenSuccess(out, at, job, runId, undefined, at.event.payload.frozen);
+  // A correction of a frozen test conflict runs on code already written (ORC-499): its red is measured, whatever the mode.
+  const correcting = at.ticket?.frozenConflict?.report !== undefined;
+  if (!RED_NO_VERDICT.has(cause) && (red.mode === 'measure' || correcting)) {
+    out.trace.push(`red: would have blocked (${cause}), ${correcting ? 'a frozen test correction' : 'measure mode'}: the run goes on`);
+    return frozenThenSuccess(out, at, job, runId, undefined, at.event.payload.frozen, at.event.payload.frozenTouched);
   }
   if (at.ticket?.blocked) return keepsBlock(out, job.name);
   // The repository's to fix (ORC-495): its `.factory/config.yml` gives the check nothing to run, which no attempt of the agent changes.
@@ -567,35 +569,48 @@ function frozenVerdict(out: Decision, event: FactoryEvent, ticket: TicketState, 
 }
 
 /**
- * The red check read the tests after a correction `tests` made to a frozen test (ORC-499). A frozen print changes only through a human
- * (I3): on \`factory/default\` the freeze keeps it and the ticket waits for a designated maintainer's \`/refreeze\`, with the
- * judgement and the files; at the Rapide level (\`factory/fantome\`), where nobody answers, the preset approves the change
- * itself, as it approves its spec. A correction that changed no frozen file needs neither. Undefined: no correction under way.
+ * The red check read the tests after a correction `tests` made to a frozen test (ORC-499). A frozen file leaves the freeze only
+ * through a human (I3): on \`factory/default\` the freeze keeps it, takes in the new tests alone, and the ticket waits for a designated
+ * maintainer's \`/refreeze\`, with the judgement and the files; at the Rapide level (\`factory/fantome\`), where nobody answers, the
+ * preset approves the change itself, as it approves its spec. A correction that touched no frozen file or harness needs neither.
+ * `touched`: the frozen files and harness the correction changed or deleted, as the red check read them; on a row without it, the
+ * frozen prints that changed. Undefined: no correction under way.
  */
-function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: TicketState | undefined; workflow: Workflow }, job: JobSpec, runId: string, output: AgentOutput | undefined, frozen: FrozenTests | undefined): Decision | undefined {
+function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: TicketState | undefined; workflow: Workflow }, job: JobSpec, frozen: FrozenTests | undefined, touched: readonly string[] | undefined): Decision | undefined {
   const { ticket, workflow } = at;
   const c = ticket?.frozenConflict;
   if (c?.report === undefined) return undefined;
   out.events.push({ type: 'ticket.patched', patch: { frozenConflict: { returns: c.returns, refusals: c.refusals } } });
   const old = ticket?.frozenTests;
-  const changed = old && frozen ? Object.keys(frozen.files).filter((p) => p in old.files && old.files[p] !== frozen.files[p]) : [];
-  if (!old || !frozen || changed.length === 0) return undefined;
+  if (!old || !frozen) return undefined;
+  const changed = touched ?? Object.keys(frozen.files).filter((p) => p in old.files && old.files[p] !== frozen.files[p]);
+  const build = nextOf(workflow, job).run;
+  // `build` resumes its session with what became of its report: the tests it must pass now.
+  const resume = (): Decision => {
+    const text = `${c.report}\n\nThe \`${job.name}\` step corrected the tests${c.judgement ? `: ${c.judgement}` : '.'}\nThe tests frozen now are the ones to pass.`;
+    if (build) startRun(out, at.event, ticket, build, { input: 'frozen_verdict', inputText: text, resume: true });
+    return out;
+  };
   if (rapide(workflow)) {
+    const files = { ...old.files, ...frozen.files };
+    for (const p of changed) if (!(p in frozen.files)) delete files[p];
     out.trace.push(`frozen test conflict: ${FANTOME_APPROVER} refreezes ${changed.length} files at ${frozen.sha}`);
-    out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...old, sha: frozen.sha, files: { ...old.files, ...frozen.files }, ...frozenDecisions(ticket), ...frozenCriteria(ticket, old.criteria), refrozenBy: FANTOME_APPROVER } } });
-    return success(out, at, job, runId, output);
+    out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...old, sha: frozen.sha, files, ...frozenDecisions(ticket), ...frozenCriteria(ticket, old.criteria), refrozenBy: FANTOME_APPROVER } } });
+    return resume();
   }
-  freeze(out, ticket, frozen);
-  const build = nextOf(workflow, job).run?.name ?? job.name;
+  // The new tests alone: a frozen file or harness touched keeps its print, and no harness comes in without a refreeze.
+  freeze(out, ticket, { ...frozen, files: Object.fromEntries(Object.entries(frozen.files).filter(([p]) => !changed.includes(p) && !isFrozenHarness(p))) });
+  if (changed.length === 0) return resume();
+  const name = build?.name ?? job.name;
   const files = changed.map(mdCode).join(', ');
-  const reason = `A frozen test ${build} could not pass: the ${job.name} step corrected it.${c.judgement ? ` Its judgement: ${c.judgement}` : ''} The freeze changes only with a designated maintainer's ${REFREEZE}.`;
-  const question = `Can a designated maintainer review the change to ${files} at commit ${mdCode(frozen.sha)} and send ${REFREEZE}, then reply here to resume ${build}?`;
-  return block(out, workflow, { kind: 'question', reason, job: build, tried: [`Sent the conflict ${build} reported back to ${job.name}, which corrected the tests.`], question });
+  const reason = `A frozen test ${name} could not pass: the ${job.name} step corrected it.${c.judgement ? ` Its judgement: ${c.judgement}` : ''} The freeze changes only with a designated maintainer's ${REFREEZE}.`;
+  const question = `Can a designated maintainer review the change to ${files} at commit ${mdCode(frozen.sha)} and send ${REFREEZE}, then reply here to resume ${name}?`;
+  return block(out, workflow, { kind: 'question', reason, job: name, tried: [`Sent the conflict ${name} reported back to ${job.name}, which corrected the tests.`], question });
 }
 
-/** The end of a red check that lets the run go on: the freeze, unless a correction of a frozen test waits on it (ORC-499), then the build. */
-function frozenThenSuccess(out: Decision, at: { event: FactoryEvent; ticket: TicketState | undefined; workflow: Workflow }, job: JobSpec, runId: string, output: AgentOutput | undefined, frozen: FrozenTests | undefined): Decision {
-  const held = frozenCorrection(out, at, job, runId, output, frozen);
+/** The end of a red check that lets the run go on: the freeze, unless a correction of a frozen test is under way (ORC-499), then the build. */
+function frozenThenSuccess(out: Decision, at: { event: FactoryEvent; ticket: TicketState | undefined; workflow: Workflow }, job: JobSpec, runId: string, output: AgentOutput | undefined, frozen: FrozenTests | undefined, touched?: readonly string[]): Decision {
+  const held = frozenCorrection(out, at, job, frozen, touched);
   if (held) return held;
   freeze(out, at.ticket, frozen);
   return success(out, at, job, runId, output);
@@ -870,7 +885,8 @@ function giveBoundsBack(out: Decision, ticket: TicketState): void {
   if (ticket.specChanges) out.events.push({ type: 'ticket.patched', patch: { specChanges: 0 } });
   // And the returns to the tests after a frozen test conflict (ORC-499).
   const conflicts = ticket.frozenConflict;
-  if (conflicts && (conflicts.returns || conflicts.refusals)) out.events.push({ type: 'ticket.patched', patch: { frozenConflict: { ...conflicts, returns: 0, refusals: 0 } } });
+  // A return under way is dropped with them: a step the human relaunches is no verdict on it.
+  if (conflicts && (conflicts.returns || conflicts.refusals || conflicts.report !== undefined)) out.events.push({ type: 'ticket.patched', patch: { frozenConflict: { returns: 0, refusals: 0 } } });
 }
 
 /** The relaunches still in the window at the time of the event: never the clock, so that a replay decides the same. */
@@ -2505,7 +2521,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       // A relaunch on failures still pending goes with them: settle would start it on a green check, in a loop just started over (ORC-360).
       const pending = ticket?.pendingJob;
       if (pending?.input === 'verify_failures') out.events.push({ type: 'pending.cleared', job: pending });
-      if (job.red) return frozenThenSuccess(out, { event, ticket, workflow }, job, event.payload.runId, event.payload.output, event.payload.frozen);
+      if (job.red) return frozenThenSuccess(out, { event, ticket, workflow }, job, event.payload.runId, event.payload.output, event.payload.frozen, event.payload.frozenTouched);
       if (toPublish && diffClass && unapprovedConfig(ticket, diffClass)) return ticket?.blocked ? out : block(out, workflow, configGate(diffClass, job.name));
       if (toPublish) {
         const { runId, output, commands, visualProof, quality, properties } = event.payload;

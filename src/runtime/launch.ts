@@ -956,7 +956,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
       await workspaces.resetClaudeDir(ws.path);
       // The head the tests step starts on (ORC-123): its red check reads the step's own commits from it. A return
       // to the step, a reply or a relaunch keeps the first one, so its earlier commits still count; only a step that has none takes one.
-      if (job.red && ((!kind && !opts.relaunchOf) || !(await state(store.getMeta(redBaseKey(project.id, ticketId)))))) await state(store.setMeta(redBaseKey(project.id, ticketId), (await workspaces.head(ws.path)) ?? ''));
+      // A frozen test conflict sent back (ORC-499) takes the head it starts on: what `build` committed since is not the step's to freeze.
+      if (job.red && ((!kind && !opts.relaunchOf) || kind === 'frozen_conflict' || !(await state(store.getMeta(redBaseKey(project.id, ticketId)))))) await state(store.setMeta(redBaseKey(project.id, ticketId), (await workspaces.head(ws.path)) ?? ''));
 
       let input: { kind: InputKind; text: string } | undefined;
       if (from) {
