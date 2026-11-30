@@ -99,7 +99,10 @@ The ticket starts to do, whatever Linear says of it now (Done), and runs the fan
   replay nothing. `start` refuses a replay when the daemon said at its last start that it runs without sandboxes, or when no daemon has
   started yet (the `daemon-sandboxes` meta row); a daemon without sandboxes delegates no replayed ticket, and says why in its log.
 - **Once per project.** A second run of a ticket would start on the state of the first (its session, its branch, its kept PR):
-  `start` refuses a ticket its project replayed already, and the daemon delegates none twice. Replay it on another project.
+  `start` refuses a ticket its project replayed already, and the daemon delegates none twice. Replay it on another project:
+  a replay project holds no ticket against the other projects of its team, and none holds one against it (ORC-497), so the
+  ticket a first replay left delegated starts again on the second, and a real project of the team still takes it. A
+  delegation set aside before that change (`is held by project …`) starts with `factory run repair <ticket>`.
 - **The knowledge base at its start**: the session's index (its system prompt) and the MCP's `kb_search` read the one `start`
   rebuilt under `knowledge/`, never pulled, never the daemon's, which may hold a note learned from the ticket's own PR; neither
   with `--memory off`. No knowledge base is mounted in the sandbox (ORC-232). That commit is read from `start`'s own clone of
