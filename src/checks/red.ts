@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { isRecord } from '../adapters/graphql-pages.js';
 import { ANSI } from './log-excerpt.js';
-import { PROPERTY_RUNS, PROPERTY_TEST_TIMEOUT_MS, rerunProperties } from './property-runs.js';
+import { rerunProperties, timeoutNote } from './property-runs.js';
 import { missingProperties, propertyTestFiles, propertyTests } from './properties.js';
 import { isTestFile, isTestSpec, normalizePath } from './test-files.js';
 import { exportedNames, importedFrom, isPython, parse, pyModule, tsCandidates } from './ts-ast.js';
@@ -359,47 +359,45 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const read = exitCode === null || exitCode === 0 || report === undefined ? undefined : parseReport(report);
   const reading = read ? readReport(read) : readTestRun(exitCode, output);
   const tail = output.slice(-4000);
-  const red = await (async (): Promise<RedResult> => {
-    if (reading.kind !== 'missing') return verdict(reading.kind, `${DETAIL[reading.kind]}\n${tail}`, ran, exitCode);
-    let cause: keyof typeof DETAIL = 'missing_module';
-    for (const m of reading.missing) {
-      const judged = await judge(m, tests, deps);
-      if (judged !== 'missing_module' && judged !== 'missing_export') return verdict(judged, `${DETAIL[judged]}\n${tail}`, ran, exitCode);
-      if (judged === 'missing_export') cause = judged;
-    }
-    return verdict(cause, `${DETAIL[cause]} (${reading.missing.map((m) => m.symbol ?? m.module).join(', ')})`, ran, exitCode);
-  })();
+  const red = await redOf(reading, tests, deps, { ran, exitCode, tail });
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
-  if (!red.verified || !own.length || !runner || !deps.files) return red;
+  // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
+  if (red.cause !== 'assertion' || !own.length || !runner || !deps.files) return red;
   const slow = await timedOutProperties(own, { line, runner }, deps, deps.files);
   if (!slow.length) return red;
-  return verdict('error', `${slowDetail(slow)}\n${tail}`, ran, exitCode);
+  return verdict('error', `${timeoutNote(slow)} verify reruns the property tests so once they are frozen: make the property faster now.\n${tail}`, ran, exitCode);
 }
 
-const slowDetail = (tests: readonly string[]): string =>
-  `A property test ran out of time at the factory's ${PROPERTY_RUNS} runs: a timeout. verify reruns the property tests so once they are frozen, each within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s unless the test or its harness sets its own; make the property faster now: ${tests.join(', ')}.`;
+/** The verdict a reading of the run gives: a missing module or symbol is judged against the base. */
+async function redOf(reading: TestRunReading, tests: readonly string[], deps: RedDeps, run: { ran: string; exitCode: number | null; tail: string }): Promise<RedResult> {
+  const { ran, exitCode, tail } = run;
+  const verdict = (cause: RedCause, detail: string): RedResult => ({ verified: RED_VERIFIED.has(cause), cause, command: ran, exitCode, detail });
+  if (reading.kind !== 'missing') return verdict(reading.kind, `${DETAIL[reading.kind]}\n${tail}`);
+  let cause: keyof typeof DETAIL = 'missing_module';
+  for (const m of reading.missing) {
+    const judged = await judge(m, tests, deps);
+    if (judged !== 'missing_module' && judged !== 'missing_export') return verdict(judged, `${DETAIL[judged]}\n${tail}`);
+    if (judged === 'missing_export') cause = judged;
+  }
+  return verdict(cause, `${DETAIL[cause]} (${reading.missing.map((m) => m.symbol ?? m.module).join(', ')})`);
+}
 
 /**
- * The step's property tests run as `verify` reruns them (ORC-500): the factory's runs and timeout, over the repository's. Failing is
- * what a red test does; only the tests that ran out of time are returned. Each rewritten file is put back as the step left it, each
- * on its own: a failed write leaves the others put back, and is thrown once they all were tried. A file the run did not write (the
- * pytest plugin's list of the files it settled, which a red that does not load never writes) reads empty: only timeouts matter here.
+ * The step's property tests run as `verify` reruns them (ORC-500): the factory's runs and timeout, over the repository's, each
+ * rewritten file put back as the step left it. Failing is what a red test does; only the tests that ran out of time are returned. A
+ * file the run did not write (the pytest plugin's list of the files it settled) reads empty.
  */
 async function timedOutProperties(files: readonly string[], test: { line: string; runner: Runner }, deps: RedDeps, io: NonNullable<RedDeps['files']>): Promise<string[]> {
   const sources = new Map(await Promise.all(files.map(async (f) => [f, isPython(f) ? undefined : await io.read(f)] as const)));
-  const lines = test.runner === 'pytest' ? { py: test.line } : { js: test };
   const env = (vars: Record<string, string>) => Object.entries(vars).map(([k, v]) => `export ${k}=${quote(v)}; `).join('');
-  const rerun = await rerunProperties(sources, lines, {
+  const { timedOut } = await rerunProperties(sources, test.runner === 'pytest' ? { py: test.line } : { js: test }, {
     write: io.write,
     read: (p) => io.read(p).catch(() => ''),
     run: (l, runner, vars) => runWithReport(`${env(vars)}${l}`, runner, deps),
     counts: () => true,
-  }).catch((err: unknown) => ({ err }));
-  const failed: string[] = [];
-  for (const [f, source] of sources) if (source !== undefined) await io.write(f, source).catch((err: Error) => failed.push(`${f}: ${err.message}`));
-  if (failed.length) throw new Error(`property tests not put back after their rerun: ${failed.join('; ')}`);
-  if ('err' in rerun) throw rerun.err;
-  return rerun.timedOut;
+    restore: true,
+  });
+  return timedOut;
 }
 
 /**

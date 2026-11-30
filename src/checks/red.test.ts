@@ -580,11 +580,19 @@ describe('checkRed reruns the property tests of the step under the factory setti
 
   it('keeps a Python red whose run never wrote the list of settled files: only the timeouts count (ORC-500)', async () => {
     const PY = 'tests/test_orc_12_property_1.py';
-    const junit = `<testsuite><testcase classname="tests.test_orc_12_property_1" name="test_p" file="${PY}"><failure message="ModuleNotFoundError: No module named 'app.export'"/></testcase></testsuite>`;
-    const d = reporting([PY], 1, 'E   ModuleNotFoundError', junit, { base: { app: '' } });
+    const junit = `<testsuite><testcase classname="tests.test_orc_12_property_1" name="test_p" file="${PY}"><failure message="AssertionError: assert 1 == 2"/></testcase></testsuite>`;
+    const d = reporting([PY], 1, 'E   AssertionError', junit);
     const red = await checkRed('pytest', { ...d, properties, files: { read: async () => { throw new Error('no such file'); }, write: async () => {} } });
-    expect(red).toMatchObject({ verified: true });
+    expect(red).toMatchObject({ verified: true, cause: 'assertion' });
     expect(d.commands).toHaveLength(2);
+  });
+
+  it('reruns nothing for a red on a missing module: a test that does not load cannot run out of time (ORC-500)', async () => {
+    const { d } = stepWithProperty('');
+    const output = VITEST_MISSING.replaceAll('src/export.test.ts', PROPERTY);
+    const missing = { ...d, run: async (command: string) => (d.commands.push(command), { exitCode: 1, output }) };
+    expect(await checkRed('npx vitest run', missing)).toMatchObject({ verified: true, cause: 'missing_module' });
+    expect(d.commands).toHaveLength(1);
   });
 
   it('reruns nothing when the red is refused already, or when the step committed no property test', async () => {

@@ -471,6 +471,18 @@ export async function writeInSandbox(sandboxes: Pick<Boxes, 'exec'>, id: string,
 }
 
 /**
+ * The text of the regular file `path` in sandbox `id`, read within `REPORT_READ_S`, its first `maxBytes` when given; rejects when it
+ * is no regular file or cannot be read. A regular file only: the agent's code, still running, could have put a pipe in its place.
+ */
+export async function readInSandbox(sandboxes: Pick<Boxes, 'exec'>, id: string, path: string, maxBytes?: number): Promise<string> {
+  const at = quote(path);
+  const read = maxBytes === undefined ? `cat -- ${at}` : `head -c ${maxBytes} -- ${at}`;
+  const r = await sandboxes.exec(id, ['bash', '--norc', '-c', `[ -f ${at} ] && timeout ${REPORT_READ_S} ${read}`]);
+  if (r.code !== 0) throw new Error(`${path} not read (sandbox): ${r.stderr.trim() || 'no regular file'}`);
+  return r.stdout;
+}
+
+/**
  * The rerun of the property tests in sandbox `id`, where the commands ran.
  */
 function sandboxRerun(sandboxes: Boxes, id: string, env: Record<string, string>, standing: Standing): RerunDeps {
@@ -479,7 +491,7 @@ function sandboxRerun(sandboxes: Boxes, id: string, env: Record<string, string>,
     run: (line: string, runner: Runner, extra: Record<string, string>) => reportRun(sandboxes, id, { ...env, ...extra })(line, runner),
     counts: (t) => counts(t, standing),
     // A regular file only: the agent's code, still running, could have put a pipe in its place.
-    read: async (path: string) => (await sandboxes.exec(id, ['bash', '--norc', '-c', `[ -f ${quote(path)} ] && timeout ${REPORT_READ_S} head -c ${MAX_SETTLED_BYTES} ${quote(path)}`])).stdout,
+    read: (path: string) => readInSandbox(sandboxes, id, path, MAX_SETTLED_BYTES).catch(() => ''),
   };
 }
 

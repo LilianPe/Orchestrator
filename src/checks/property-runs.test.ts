@@ -62,7 +62,7 @@ describe('the factory settings written into a property test (ORC-261)', () => {
   });
 
   it('lifts the per-test timeout of pytest-timeout on the tests it settles, in front of their own marker; the per-example deadline of Hypothesis stays (ORC-500)', () => {
-    expect(HYPOTHESIS_PLUGIN).toContain('timeout = float(os.environ["FACTORY_PROPERTY_TIMEOUT"])');
+    expect(HYPOTHESIS_PLUGIN).toContain('    timeout = 120\n');
     expect(HYPOTHESIS_PLUGIN).toMatch(/if item\.config\.pluginmanager\.hasplugin\("timeout"\):\n {12}item\.add_marker\(pytest\.mark\.timeout\(timeout\), append=False\)/);
     expect(HYPOTHESIS_PLUGIN).not.toContain('deadline');
   });
@@ -200,7 +200,7 @@ describe('the rerun of the property tests (ORC-261)', () => {
     expect(written['src/orc-1.property-3.test.ts']).toBeUndefined();
     expect(lines[0]).toMatchObject({ line: vitestLine, runner: 'vitest' });
     expect(lines[1]!.line).toMatch(/^export PYTHONPATH=\S+; pytest -p factory_properties 'tests\/test_orc_1_property_2.py'$/);
-    expect(lines[1]).toMatchObject({ runner: 'pytest', env: { FACTORY_PROPERTY_RUNS: '50', FACTORY_PROPERTY_SEED: '42', FACTORY_PROPERTY_TIMEOUT: '120' } });
+    expect(lines[1]).toMatchObject({ runner: 'pytest', env: { FACTORY_PROPERTY_RUNS: '50', FACTORY_PROPERTY_SEED: '42' } });
     expect(Object.values(written).some((c) => c.includes('_hypothesis_internal_use_seed'))).toBe(true);
     expect(out).toEqual({ rerun: { runs: 50, seed: 42, files: paths, unsettled: ['src/orc-1.property-3.test.ts'], notRun: [], found: false }, failures: [], timedOut: [] });
   });
@@ -247,9 +247,9 @@ describe('the rerun of the property tests (ORC-261)', () => {
   it('replaces a timeout the command sets already, which vitest refuses twice (ORC-500)', async () => {
     const { deps, lines } = fake();
     await rerunProperties(js, { js: { line: 'npx vitest run --testTimeout=30000', runner: 'vitest' } }, deps, at);
-    expect(lines[0]!.line).toBe("npx vitest run --testTimeout=120000 --passWithNoTests 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'");
+    expect(lines[0]!.line).toBe(vitestLine);
     await rerunProperties(js, { js: { line: 'npx jest --testTimeout 30000', runner: 'jest' } }, deps, at);
-    expect(lines[1]!.line).toMatch(/^npx jest --testTimeout=120000 --passWithNoTests '/);
+    expect(lines[1]!.line).toMatch(/^npx jest --passWithNoTests --testTimeout=120000 '/);
   });
 
   it('gives jest its files as patterns, escaped', async () => {
