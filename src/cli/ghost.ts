@@ -9,13 +9,12 @@ import type { GitHubAppForge } from '../adapters/forge/github-app.js';
 import type { PullRequestView } from '../adapters/forge/types.js';
 import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
 import { RepoMirrors } from '../adapters/workspace/repo-mirrors.js';
-import { makeRepoConfig } from '../app/repo-variables.js';
 import { repoRoot } from '../app/root.js';
 import { homePaths, loadInstance } from '../config/instance.js';
 import { parseRepoConfig, REPO_CONFIG_PATH, RepoConfigError } from '../config/repo-config.js';
 import { GITHUB_APP_SECRETS, loadSealedFactoryYml } from '../config/server-secrets.js';
 import { NO_SANDBOXES_REFUSED, SANDBOXES_META } from '../ghost/delegate.js';
-import { asRepository, cloneAtStart, knowledgeAt, startTime } from '../ghost/history.js';
+import { asRepository, cloneAtStart, defaultBranchConfig, knowledgeAt, startTime } from '../ghost/history.js';
 import { blindPairs, ghostReport, GRADE_LABELS, GRADES, parseThreshold, type GhostGrade, type GhostReplay, type GhostSide, type GhostTicket } from '../ghost/replay.js';
 import { KnowledgeBase } from '../knowledge/kb.js';
 import { isFantome } from '../presets/fantome.js';
@@ -406,15 +405,7 @@ export async function runGhostCommand(home: string, args: readonly string[]): Pr
         // The format of the factory's side whatever the user's git config, which would tell the sides apart on a blind screen.
         return mustExec(execCmd, 'git', ['-C', mirror, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', start, mergeSha]);
       },
-      defaultConfig: async (github) => {
-        const mirror = await mirrorOf(github);
-        // As the daemon reads it (`makeRepoConfig`): a `.factory` that is a link, a file refused, are refused here too.
-        await makeRepoConfig()({ mirror }, { fetch: false });
-        const { ref, name } = await originHeadOf(execCmd, mirror);
-        const entry = await mustExec(execCmd, 'git', ['-C', mirror, 'ls-tree', ref, '--', REPO_CONFIG_PATH]);
-        const branch = name.replace(/^origin\//, '');
-        return entry.trim() ? { branch, text: await mustExec(execCmd, 'git', ['-C', mirror, 'cat-file', 'blob', `${ref}:${REPO_CONFIG_PATH}`]) } : { branch };
-      },
+      defaultConfig: async (github) => defaultBranchConfig({ mirror: await mirrorOf(github) }),
       environment: async ({ github, mergeSha, prCommits, dir, memory, config }) => {
         const mirror = await mirrorOf(github);
         const repo = join(dir, 'repo');

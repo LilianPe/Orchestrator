@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GitWorkspaces } from '../adapters/workspace/git-workspaces.js';
 import { makeRepoConfig } from '../app/repo-variables.js';
-import { asRepository, cloneAtStart, formatHistory, historyAsOf, knowledgeAt, linkedAsOf, startTime } from './history.js';
+import { asRepository, cloneAtStart, defaultBranchConfig, formatHistory, historyAsOf, knowledgeAt, linkedAsOf, startTime } from './history.js';
 
 const dirs: string[] = [];
 const temp = () => {
@@ -208,6 +208,45 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     for (const f of ['victim', 'config.yml']) expect(readFileSync(join(outside, f), 'utf8')).toBe('untouched');
     expect((await makeRepoConfig()({ mirror: dir }, { fetch: false })).commands).toEqual({ test: 'npm test' });
     expect(git(dir, ['status', '--porcelain'])).toBe('');
+  });
+
+  it("ORC-495: the default branch's config of now, read on the project's mirror as the daemon reads it", async () => {
+    const repo = origin();
+    commit(repo, 'a.txt');
+    const mirrorOf = () => {
+      const mirror = join(temp(), 'mirror');
+      git(temp(), ['clone', '-q', repo, mirror]);
+      return mirror;
+    };
+    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main' });
+    const config = 'commands:\n  test: npm test\n';
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), config);
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    expect(await defaultBranchConfig({ mirror: mirrorOf() })).toEqual({ branch: 'main', text: config });
+    git(repo, ['rm', '-rq', '.factory']);
+    symlinkSync('/etc', join(repo, '.factory'));
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'link']);
+    await expect(defaultBranchConfig({ mirror: mirrorOf() })).rejects.toThrow();
+  });
+
+  it("ORC-495: the config commit takes nothing of the host's git: no hook, no line-ending filter, the start's date", async () => {
+    const repo = origin();
+    const t0 = 1_700_000_000;
+    commit(repo, 'a.txt', t0);
+    const squash = commit(repo, 'squashed.txt', t0 + 60);
+    const dir = join(temp(), 'repo');
+    await cloneAtStart({ remote: repo, mergeSha: squash, dir });
+    const hook = join(dir, '.git', 'hooks', 'prepare-commit-msg');
+    writeFileSync(hook, '#!/bin/sh\necho "replay of the factory" > "$1"\n', { mode: 0o755 });
+    git(dir, ['config', 'core.autocrlf', 'input']);
+    const config = 'commands:\r\n  test: npm test\r\n';
+    await asRepository({ dir, branch: 'main', config });
+    expect(git(dir, ['log', '-1', '--format=%s'])).toBe('chore: repository configuration');
+    expect(git(dir, ['log', '-1', '--format=%ct %at'])).toBe(`${t0} ${t0}`);
+    expect(git(dir, ['cat-file', 'blob', 'HEAD:.factory/config.yml'])).toBe(config.trimEnd());
   });
 
   it("ORC-495: a start that holds the default branch's config already gets no commit of the factory", async () => {

@@ -4,6 +4,8 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execCmd, mustExec, type Exec } from '../adapters/exec.js';
 import type { DatedIssue, IssueHistory } from '../adapters/tracker/types.js';
+import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
+import { makeRepoConfig } from '../app/repo-variables.js';
 import { REPO_CONFIG_PATH } from '../config/repo-config.js';
 import { FACTORY_GIT_IDENTITY } from '../product.js';
 
@@ -98,7 +100,7 @@ async function commitConfig(git: (args: string[], env?: Record<string, string>) 
   try {
     const file = join(scratch, 'config.yml');
     await writeFile(file, config);
-    blob = (await git(['hash-object', '-w', '--', file])).trim();
+    blob = (await git(['hash-object', '-w', '--no-filters', '--', file])).trim();
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -108,8 +110,21 @@ async function commitConfig(git: (args: string[], env?: Record<string, string>) 
   const date = (await git(['log', '-1', '--format=%cI'])).trim();
   const identity = Object.entries(FACTORY_GIT_IDENTITY).flatMap(([k, v]) => ['-c', `${k}=${v}`]);
   // A neutral message: the agent reads the log of its worktree, and is told nothing of a replay.
-  await git([...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'chore: repository configuration'], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+  await git([...identity, '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--no-verify', '-m', 'chore: repository configuration'], { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
   await git(['reset', '-q', '--hard', 'HEAD']);
+}
+
+/**
+ * `.factory/config.yml` on the default branch of the project's `mirror` now (ORC-495), `text` absent without the file. Refused as the
+ * daemon refuses it (`makeRepoConfig`): a `.factory` that is a link, a file refused, throw.
+ */
+export async function defaultBranchConfig(o: { mirror: string; exec?: Exec }): Promise<{ branch: string; text?: string }> {
+  const exec = o.exec ?? execCmd;
+  await makeRepoConfig()({ mirror: o.mirror }, { fetch: false });
+  const { ref, name } = await originHeadOf(exec, o.mirror);
+  const branch = name.replace(/^origin\//, '');
+  const entry = await mustExec(exec, 'git', ['-C', o.mirror, 'ls-tree', ref, '--', REPO_CONFIG_PATH]);
+  return entry.trim() ? { branch, text: await mustExec(exec, 'git', ['-C', o.mirror, 'cat-file', 'blob', `${ref}:${REPO_CONFIG_PATH}`]) } : { branch };
 }
 
 /** When the start commit was made (ms): the transaction time of the replay, for the knowledge base and the tickets. */
