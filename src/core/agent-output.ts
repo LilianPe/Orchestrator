@@ -83,6 +83,24 @@ export const CONFLICT_CASES = ['logic', 'migrations', 'scope'] as const;
 export type ConflictCase = (typeof CONFLICT_CASES)[number];
 
 /**
+ * A frozen test `build` cannot pass (ORC-499), as it reports it: the tests, why they cannot pass, the criterion of the spec at
+ * stake, and the correction it proposes. The factory hands it to the `tests` step, the one step that writes tests.
+ */
+export const frozenConflictSchema = z
+  .object({
+    tests: z.array(item.min(1)).min(1).max(OUTPUT_LIMITS.items),
+    why: z.string().min(1).max(OUTPUT_LIMITS.field),
+    criterion: z.string().min(1).max(OUTPUT_LIMITS.field),
+    fix: z.string().min(1).max(OUTPUT_LIMITS.field),
+  })
+  .strict();
+export type FrozenConflict = z.infer<typeof frozenConflictSchema>;
+
+/** What `tests` decides of a frozen test conflict it was sent (ORC-499), judged against the approved spec. */
+export const FROZEN_VERDICTS = ['corrected', 'refused'] as const;
+const frozenVerdictSchema = z.object({ verdict: z.enum(FROZEN_VERDICTS), why: z.string().min(1).max(OUTPUT_LIMITS.field) }).strict();
+
+/**
  * What the agent hands back through the factory MCP's `submit_result` (ORC-188): the engine never
  * reads free text. A blocked attempt says why: a question for a human, a ticket it contests
  * (`spec_impossible`: contradictory spec, tests it cannot pass honestly) instead of cheating, or a conflict with the
@@ -96,9 +114,13 @@ export const agentOutputSchema = z
     /** Required when blocked: the question (`needs_input`) or the justification (`spec_impossible`). */
     question: z.string().min(1).max(OUTPUT_LIMITS.field).optional(),
     /** `spec_impossible` contests the ticket, `conflict` stops a rebase; absent, a blocked attempt needs a human's answer. */
-    reason: z.enum(['needs_input', 'spec_impossible', 'conflict']).optional(),
+    reason: z.enum(['needs_input', 'spec_impossible', 'conflict', 'frozen_conflict']).optional(),
     /** Which of the three conflicts stopped the rebase: required with `reason: conflict`, and only with it. */
     conflict: z.enum(CONFLICT_CASES).optional(),
+    /** A frozen test `build` cannot pass (ORC-499): required with `reason: frozen_conflict`, and only with it. */
+    frozen_conflict: frozenConflictSchema.optional(),
+    /** `tests` sent a frozen test conflict (ORC-499): the test corrected, or the refusal, the test holding against the spec. */
+    frozen_verdict: frozenVerdictSchema.optional(),
     tests_added: list,
     why: z.string().max(OUTPUT_LIMITS.field),
     assumptions: list,
@@ -136,6 +158,8 @@ export const agentOutputSchema = z
     const asked = (o.answers ?? []).map((a) => a.question);
     if (new Set(asked).size !== asked.length) ctx.addIssue({ code: 'custom', path: ['answers'], message: 'each question once' });
     if ((o.reason === 'conflict') !== !!o.conflict) ctx.addIssue({ code: 'custom', path: ['conflict'], message: 'required with reason conflict, and only with it' });
+    if ((o.reason === 'frozen_conflict') !== !!o.frozen_conflict) ctx.addIssue({ code: 'custom', path: ['frozen_conflict'], message: 'required with reason frozen_conflict, and only with it' });
+    if (o.status !== 'done' && o.frozen_verdict) ctx.addIssue({ code: 'custom', path: ['frozen_verdict'], message: 'only for a done status' });
     // One commit per finding fixed (ORC-184): two findings in one commit, or one finding both fixed and contested, are refused.
     const commits = (o.fixed ?? []).map((f) => f.commit);
     if (commits.some((c, i) => commits.findIndex((d) => d.startsWith(c) || c.startsWith(d)) !== i)) ctx.addIssue({ code: 'custom', path: ['fixed'], message: 'one commit per finding: each fixed finding names its own commit' });
