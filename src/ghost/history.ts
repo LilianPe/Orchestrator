@@ -116,15 +116,22 @@ async function commitConfig(git: (args: string[], env?: Record<string, string>) 
 
 /**
  * `.factory/config.yml` on the default branch of the project's `mirror` now (ORC-495), `text` absent without the file, and its
- * commands as the daemon reads them (`makeRepoConfig`): a `.factory` that is a link, a file refused, throw.
+ * commands as the daemon reads them (`makeRepoConfig`): a `.factory` that is a link, a file refused, throw. The commands and the
+ * text come from one commit: a branch that moves while they are read (a fetch of the shared mirror) throws, nothing concluded.
  */
 export async function defaultBranchConfig(o: { mirror: string; exec?: Exec }): Promise<{ branch: string; text?: string; commands: Record<string, string> }> {
   const exec = o.exec ?? execCmd;
+  const head = async () => {
+    const { ref, name } = await originHeadOf(exec, o.mirror);
+    return { name, sha: (await mustExec(exec, 'git', ['-C', o.mirror, 'rev-parse', '--verify', '-q', `${ref}^{commit}`])).trim() };
+  };
+  const before = await head();
   const { commands } = await makeRepoConfig({ exec })({ mirror: o.mirror }, { fetch: false });
-  const { ref, name } = await originHeadOf(exec, o.mirror);
-  const branch = name.replace(/^origin\//, '');
-  const entry = await mustExec(exec, 'git', ['-C', o.mirror, 'ls-tree', ref, '--', REPO_CONFIG_PATH]);
-  return entry.trim() ? { branch, commands, text: await mustExec(exec, 'git', ['-C', o.mirror, 'cat-file', 'blob', `${ref}:${REPO_CONFIG_PATH}`]) } : { branch, commands };
+  const after = await head();
+  if (after.name !== before.name || after.sha !== before.sha) throw new Error(`${before.name} moved while its ${REPO_CONFIG_PATH} was read: start the replay again`);
+  const branch = before.name.replace(/^origin\//, '');
+  const entry = await mustExec(exec, 'git', ['-C', o.mirror, 'ls-tree', before.sha, '--', REPO_CONFIG_PATH]);
+  return entry.trim() ? { branch, commands, text: await mustExec(exec, 'git', ['-C', o.mirror, 'cat-file', 'blob', `${before.sha}:${REPO_CONFIG_PATH}`]) } : { branch, commands };
 }
 
 /** When the start commit was made (ms): the transaction time of the replay, for the knowledge base and the tickets. */

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { execCmd, type Exec } from '../adapters/exec.js';
 import { GitWorkspaces } from '../adapters/workspace/git-workspaces.js';
 import { makeRepoConfig } from '../app/repo-variables.js';
 import { asRepository, cloneAtStart, defaultBranchConfig, formatHistory, historyAsOf, knowledgeAt, linkedAsOf, startTime } from './history.js';
@@ -230,6 +231,31 @@ describe('the historical environment of a replayed ticket (ORC-231)', () => {
     git(repo, ['add', '.factory']);
     git(repo, ['commit', '-qm', 'link']);
     await expect(defaultBranchConfig({ mirror: mirrorOf() })).rejects.toThrow();
+  });
+
+  it("ORC-495: a default branch that moves while its config is read is refused, never its commands from one commit and its text from another", async () => {
+    const repo = origin();
+    mkdirSync(join(repo, '.factory'));
+    writeFileSync(join(repo, '.factory', 'config.yml'), 'commands:\n  test: npm test\n');
+    git(repo, ['add', '.factory']);
+    git(repo, ['commit', '-qm', 'config']);
+    git(repo, ['checkout', '-qb', 'later']);
+    writeFileSync(join(repo, '.factory', 'config.yml'), 'commands:\n  lint: npm run lint\n');
+    git(repo, ['commit', '-qam', 'no test']);
+    git(repo, ['checkout', '-q', 'main']);
+    const mirror = join(temp(), 'mirror');
+    git(temp(), ['clone', '-q', repo, mirror]);
+    // A fetch of the shared mirror lands right after the commands were read, as the daemon's can.
+    let moved = false;
+    const exec: Exec = async (cmd, args, opts) => {
+      const r = await execCmd(cmd, args, opts);
+      if (!moved && args.includes('cat-file') && args.includes('blob')) {
+        moved = true;
+        git(mirror, ['update-ref', 'refs/remotes/origin/main', 'refs/remotes/origin/later']);
+      }
+      return r;
+    };
+    await expect(defaultBranchConfig({ mirror, exec })).rejects.toThrow(/moved/);
   });
 
   it("ORC-495: the config commit takes nothing of the host's git: no hook, no line-ending filter, the start's date", async () => {
