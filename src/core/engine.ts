@@ -6,7 +6,7 @@ import { beforeInProgress, blockingFix, delegatedJob, hasHumanRounds, hasReviewL
 import { deadLetterReason, deadLetterTried, heldMessage, isRefusedNotice, liftDeadLetterBlock, REPAIR_LABELS, repairedEvent } from './dead-letter.js';
 import type { AgentOutput, ConflictCase } from './agent-output.js';
 import { blockFacts } from './block-comment.js';
-import { AGENT_QUESTION, causeOf, CLARIFY_EXPIRED, isTakenOver, NO_ASSESSMENT, PAUSED, REPO_CONFIG_REFUSED, STOPPED, TAKEN_OVER, type BlockKind } from './block-cause.js';
+import { AGENT_QUESTION, causeOf, CLARIFY_EXPIRED, isTakenOver, NO_ASSESSMENT, PAUSED, RED_NO_VERDICT, REPO_CONFIG_REFUSED, STOPPED, TAKEN_OVER, type BlockKind } from './block-cause.js';
 import { LIFT_ON_WAIT, type Decision, type Effect } from './decision.js';
 import { CLASS_PATHS, needsRefreeze, type ClassifiedDiff } from './diff-class.js';
 import { asksForChange, awaitsAgent, commandOf, forAgent, STOP_COMMAND } from './human-message.js';
@@ -19,7 +19,7 @@ import { blockingTotal, isBlocking } from './review.js';
 import { holds, isNoRepo, isUnrouted, repoLabel, unroutedReason } from './routing.js';
 import { guardFindings } from './intake-checks.js';
 import { CHANGES, formatSpec, REJECT, SPEC_COMMANDS, specCheck, type SpecVersion } from './spec.js';
-import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type InputKind, type LogicalState, type MessageKind, type PendingJob, type RunOutcome, type Taint, type TicketState, type VerifyFailure } from './types.js';
+import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type InputKind, type LogicalState, type MessageKind, type PendingJob, type RunOutcome, type Taint, type TicketState, type VerifyFailure, exitOf } from './types.js';
 
 type StartRun = Extract<Effect, { kind: 'start_run' }>;
 
@@ -482,16 +482,19 @@ function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
  * The `red` check found no red for the right reason (ORC-123). In measure mode the run goes on, and the decision's
  * trace says what the check would have blocked, a step outside the tests (`scope`) included: measuring never blocks.
  * In blocking mode, the job goes back with the verdict, `red.attempts` checks at most, then the ticket is blocked.
- * A check that could not run (`infra`) is no verdict: blocked in both modes, the agent never resumed for it.
+ * A check that could not run (`infra`), or that the repository's `.factory/config.yml` gives nothing to run (`repo_config`, ORC-495), is no
+ * verdict: blocked in both modes, the agent never resumed for it.
  */
 function redFailed(out: Decision, at: { event: FactoryEvent<'verify.failed'>; ticket: TicketState | undefined; workflow: Workflow }, job: JobSpec, red: NonNullable<JobSpec['red']>): Decision {
   const { red: cause = 'error', failures, runId } = at.event.payload;
-  if (cause !== 'infra' && red.mode === 'measure') {
+  if (!RED_NO_VERDICT.has(cause) && red.mode === 'measure') {
     out.trace.push(`red: would have blocked (${cause}), measure mode: the run goes on`);
     freeze(out, at.ticket, at.event.payload.frozen);
     return success(out, at, job, runId);
   }
   if (at.ticket?.blocked) return keepsBlock(out, job.name);
+  // The repository's to fix (ORC-495): its `.factory/config.yml` gives the check nothing to run, which no attempt of the agent changes.
+  if (cause === 'repo_config') return block(out, at.workflow, { kind: 'repo_config', reason: `${REPO_CONFIG_REFUSED}${failures[0]?.output ?? ''}`, job: job.name, step: 'red', tried: triedFailures(failures) });
   if (cause === 'infra') {
     const reason = `The red check of ${job.name} could not run: infrastructure failure, not the agent's fault.`;
     return block(out, at.workflow, { kind: 'infra', reason, job: job.name, step: 'red', tried: triedFailures(failures) });
@@ -650,7 +653,7 @@ const CONFLICTS: Record<ConflictCase, string> = {
   scope: "the resolution goes beyond the ticket's scope",
 };
 
-const triedFailures = (failures: VerifyFailure[]): string[] => failures.map((f) => `\`${f.command}\` (code ${f.exitCode ?? 'timeout'})`);
+const triedFailures = (failures: VerifyFailure[]): string[] => failures.map((f) => `\`${f.command}\` (${exitOf(f)})`);
 
 /**
  * Whether a block keeps the `done` of the code run it caught in flight, checked and published, the ticket still blocked

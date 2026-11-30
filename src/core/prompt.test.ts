@@ -171,4 +171,10 @@ describe('formatters', () => {
     expect(out).toContain('END');
     expect(out.length).toBeLessThan(8300);
   });
+  it('ORC-495 criterion 4: a timeout only for a command that met its cap, never for a check that ran nothing', () => {
+    expect(formatVerifyFailures([{ command: 'npm test', exitCode: null, output: 'killed' }])).toContain('### `npm test` (code timeout)');
+    const out = formatVerifyFailures([{ command: 'factory/red', exitCode: null, notRun: true, output: 'no command' }]);
+    expect(out).toContain('### `factory/red` (did not run)');
+    expect(out).not.toContain('timeout');
+  });
 });

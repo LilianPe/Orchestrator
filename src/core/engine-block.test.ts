@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultWorkflow } from '../presets/workflow.js';
 import type { Workflow } from './workflow.js';
-import { causeOf, type BlockKind } from './block-cause.js';
+import { causeOf, REPO_CONFIG_REFUSED, type BlockKind } from './block-cause.js';
 import { DEFAULT_MATRIX, type Role } from './authz.js';
 import type { Decision } from './decision.js';
 import { BLOCKED_LABEL, decide, mayCheck, SENSITIVE_PATHS } from './engine.js';
@@ -71,9 +71,21 @@ describe('a block posts the standard comment (ORC-196)', () => {
 
   it('a red check that could not run says why in the comment', () => {
     const wf: Workflow = { ...workflow, jobs: { ...workflow.jobs, tests: { ...workflow.jobs['tests']!, red: { mode: 'measure', attempts: 3 } } } };
-    const out = decide(verifying({ activeJob: 'tests' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'infra', failures: [{ command: 'factory/red', exitCode: null, output: 'base absente' }] }), wf);
-    // One line per check, as every verify path: never the raw output.
-    expect(notice(out)?.block).toMatchObject({ step: 'red', tried: ['`factory/red` (code timeout)'] });
+    const out = decide(verifying({ activeJob: 'tests' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'infra', failures: [{ command: 'factory/red', exitCode: null, notRun: true, output: 'base absente' }] }), wf);
+    // One line per check, as every verify path: never the raw output. Nothing ran: no timeout either (ORC-495).
+    expect(notice(out)?.block).toMatchObject({ step: 'red', tried: ['`factory/red` (did not run)'] });
+    // A test command that met its cap is the one timeout.
+    const timedOut = decide(verifying({ activeJob: 'tests' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'infra', failures: [{ command: 'npm test', exitCode: null, output: '' }] }), wf);
+    expect(notice(timedOut)?.block).toMatchObject({ tried: ['`npm test` (code timeout)'] });
+  });
+
+  it.each(['measure', 'blocking'] as const)('ORC-495 criterion 3: a red check with no `commands.test` to run is the repository config to fix, in %s mode too', (mode) => {
+    const wf: Workflow = { ...workflow, jobs: { ...workflow.jobs, tests: { ...workflow.jobs['tests']!, red: { mode, attempts: 3 } } } };
+    const output = '`.factory/config.yml` on main has no `commands.test`: the red check has no command to run the tests with.';
+    const out = decide(verifying({ activeJob: 'tests' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'repo_config', failures: [{ command: 'factory/red', exitCode: null, notRun: true, output }] }), wf);
+    expect(out.events).toContainEqual(expect.objectContaining({ type: 'ticket.blocked', kind: 'repo_config', reason: `${REPO_CONFIG_REFUSED}${output}`, job: 'tests' }));
+    expect(notice(out)?.block).toMatchObject({ step: 'red', tried: ['`factory/red` (did not run)'] });
+    expect(out.effects.filter((e) => e.kind === 'start_run')).toEqual([]);
   });
 
   it('a dead letter is told in the same comment, and its repair still lifts its block', () => {

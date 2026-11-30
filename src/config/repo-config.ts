@@ -89,7 +89,7 @@ export const ignoredWorkflowWarning = (file: string): string =>
  * Said by `factory doctor` and `factory init` when the repository has no `commands.test` (ORC-412): the red check of the
  * tests step has nothing to run, and the ticket blocks there.
  */
-export const MISSING_TEST_COMMAND = `Warning: ${REPO_CONFIG_PATH} has no \`commands.test\`: the red check of the tests step cannot run, and every ticket blocks there (infra). Declare the command that runs the tests, e.g. \`commands: { test: npm test }\`.`;
+export const MISSING_TEST_COMMAND = `Warning: ${REPO_CONFIG_PATH} has no \`commands.test\`: the red check of the tests step cannot run, and every ticket blocks there (repo_config). Declare the command that runs the tests, e.g. \`commands: { test: npm test }\`.`;
 
 /** `MISSING_TEST_COMMAND` when the repository's commands have no `test`: none when they could not be read. */
 export const testCommandWarnings = (commands: Readonly<Record<string, string>> | undefined): string[] => (commands && !commands['test'] ? [MISSING_TEST_COMMAND] : []);

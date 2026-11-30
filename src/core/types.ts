@@ -130,9 +130,15 @@ export interface FeedbackItem {
 
 export interface VerifyFailure {
   command: string;
+  /** `null`: the command met its cap (ORC-348), or nothing ran (`notRun`). */
   exitCode: number | null;
   output: string;
+  /** A check that ran no command (ORC-495): its failure has no exit code, and no timeout either. */
+  notRun?: true;
 }
+
+/** How a failure's exit is told, in a block and in the agent's prompt: a timeout only for a command that met its cap. */
+export const exitOf = (f: VerifyFailure): string => (f.notRun ? 'did not run' : `code ${f.exitCode ?? 'timeout'}`);
 
 export interface PrPayload {
   number: number;

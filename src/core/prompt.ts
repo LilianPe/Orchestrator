@@ -2,7 +2,7 @@ import { closeSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { logExcerpt } from '../checks/log-excerpt.js';
 import type { ReviewLens } from './workflow.js';
-import type { ClarifyAnswer, FeedbackItem, InputKind, VerifyFailure } from './types.js';
+import { exitOf, type ClarifyAnswer, type FeedbackItem, type InputKind, type VerifyFailure } from './types.js';
 
 export interface PromptIssue {
   identifier: string;
@@ -218,6 +218,6 @@ const VERIFY_READS_COMMITS = 'The factory verifies the last commit of the branch
 
 export function formatVerifyFailures(failures: VerifyFailure[]): string {
   return `${VERIFY_READS_COMMITS}\n\n` + failures
-    .map((f) => `### \`${f.command}\` (code ${f.exitCode ?? 'timeout'})\n\`\`\`\n${logExcerpt(f.output)}\n\`\`\``)
+    .map((f) => `### \`${f.command}\` (${exitOf(f)})\n\`\`\`\n${logExcerpt(f.output)}\n\`\`\``)
     .join('\n\n');
 }
