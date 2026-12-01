@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { REFREEZE, type FrozenTests } from '../checks/freeze.js';
+import { FANTOME_APPROVER } from '../presets/fantome.js';
 import { defaultWorkflow } from '../presets/workflow.js';
 import type { ClassifiedDiff } from './diff-class.js';
 import { decide } from './engine.js';
@@ -53,6 +54,10 @@ describe('decide — the class of the diff verify read (ORC-198)', () => {
 
   it("publishes a verification-config diff once the freeze is a maintainer's /refreeze: the freeze check keeps the harness as approved", () => {
     expect(publishes(decide(verifying({ frozenTests: { ...FROZEN, refrozenBy: 'u-lead' } }), passed(CONFIG), workflow))).toBe(true);
+  });
+
+  it('holds a verification-config diff the fantome refroze itself after a frozen test correction (ORC-499): no maintainer approved it', () => {
+    expect(publishes(decide(verifying({ frozenTests: { ...FROZEN, refrozenBy: FANTOME_APPROVER } }), passed(CONFIG), workflow))).toBe(false);
   });
 
   it("holds a path a maintainer's freeze does not hold: a /refreeze approves what it froze, not what came after", () => {

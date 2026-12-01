@@ -666,7 +666,9 @@ export function goesThroughFreeze(ticket: TicketState | undefined, job: JobSpec)
 function unapprovedConfig(ticket: TicketState | undefined, diffClass: ClassifiedDiff): boolean {
   const frozen = ticket?.frozenTests;
   // Each path in a maintainer's freeze, where the check holds it; one outside (`.factory/**`, a workflow) was never approved.
-  return needsRefreeze(diffClass.class, factoryDefault.approvers) && !(frozen?.refrozenBy && diffClass.paths.every((p) => p in frozen.files));
+  // The fantome's own refreeze of a frozen test correction (ORC-499) is no maintainer's.
+  const byMaintainer = !!frozen?.refrozenBy && frozen.refrozenBy !== FANTOME_APPROVER;
+  return needsRefreeze(diffClass.class, factoryDefault.approvers) && !(byMaintainer && diffClass.paths.every((p) => p in frozen.files));
 }
 
 /** The block of a refused publication: no job of its own, what relaunches it is a job that writes (`owedMove`), the reaction's. */
