@@ -1497,13 +1497,21 @@ describe('flaky tests in verify (ORC-164)', () => {
     await expect(runCleanVerify(req)).rejects.toBeInstanceOf(EnvironmentFailure);
   });
 
-  it('a run without its tests that breaks down leaves the verdict the agent’s, not an infrastructure failure (ORC-501)', async () => {
-    // A setup that cannot run twice on the same checkout: the run without the tests sets it up a second time.
+  it('the run without its tests is in a checkout of the commit of its own: a setup that cannot run twice, files the first run wrote, change nothing (ORC-501)', async () => {
     const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { setup: ['mkdir generated'] });
+    await expect(runCleanVerify(req)).rejects.toBeInstanceOf(EnvironmentFailure);
+    const box = (runId: string) => sandboxes.created.find((c) => c.runId === runId)!.workspacePath;
+    expect(box('r1-verify-without')).toBe(join(req.workDir, 'without'));
+    expect(box('r1-verify-without')).not.toBe(box('r1-verify'));
+  });
+
+  it('a run without its tests that breaks down leaves the verdict the agent’s, not an infrastructure failure (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { setup: ['true setup'] });
+    sandboxes.answer = (command, box) => (box.endsWith('-verify-without-setup') && command.includes('true setup') ? { stdout: '', stderr: 'registry down', code: 1 } : undefined);
     const res = await runCleanVerify(req);
     expect(res.ok).toBe(false);
     expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
-    expect(sandboxes.created.map((c) => c.runId)).toContain('r1-verify-without-setup');
+    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without');
   });
 
   it('a test that passes on its rerun on the commit is flaky there, not the environment’s, even failing on the base (ORC-501)', async () => {

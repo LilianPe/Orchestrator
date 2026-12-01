@@ -204,6 +204,8 @@ export const runCleanVerify: CleanVerifier = async (req) => {
   const cloneDir = join(req.workDir, 'clone');
   const beforeDir = join(req.workDir, 'before');
   const beforeIndex = join(req.workDir, 'before.index');
+  const withoutDir = join(req.workDir, 'without');
+  const withoutIndex = join(req.workDir, 'without.index');
   const rulesDir = join(req.workDir, 'semgrep');
   mkdirSync(bundleDir);
   try {
@@ -245,6 +247,9 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     const measured = req.quality && diff ? addedFiles : undefined;
     const onBase = from !== EMPTY_TREE && [...tests.values()].some((t) => t.runner) && !failures.length;
     if (shooting || onBase) await checkoutBase(req, cloneDir, { dir: beforeDir, index: beforeIndex }, from);
+    // The commit once more, for a run without the tests that fail on the base too (ORC-501): untouched by what its commands
+    // write, and checked out now, as the clone's git is no longer to be trusted once they have run.
+    if (onBase) await checkoutBase(req, cloneDir, { dir: withoutDir, index: withoutIndex }, sha);
     let flaky: FlakyTest[] = [];
     let preview: PreviewOutcome | undefined;
     let quality: DiffQuality | undefined;
@@ -311,11 +316,11 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     const settled = settle(ran, standing);
     const environment = properties?.failures.length ? undefined : failingOnBase(ran, standing);
     if (environment) {
-      // Set up as the commit's was, its services new: each command run once more without its tests failing on the base.
-      // A breakdown there (a setup that cannot run twice on the checkout, a sandbox) leaves the verdict, already known, the agent's.
+      // In a checkout of the commit of its own, set up as the commit's was, its services new: each command run once more without
+      // its tests failing on the base. A breakdown there (a setup, a sandbox) leaves the verdict, already known, the agent's.
       const passed = await (async () => {
-        await setUp('verify-without', cloneDir, config.services);
-        return inBox('verify-without', cloneDir, [], async (id) => {
+        await setUp('verify-without', withoutDir, config.services);
+        return inBox('verify-without', withoutDir, [], async (id) => {
           const run = reportRun(sandboxes, id, env);
           // Its known flaky failing tests left out too, as `settle` leaves them out of the verdict.
           for (const { run: r } of environment) if ((await exitWithout(run, r.line, r.runner!, r.tests.map((t) => ({ id: t.test, name: t.name })))) !== 0) return false;
@@ -344,7 +349,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
   } finally {
     // Not synchronous: a clone holds a whole install, and the daemon serves meanwhile. Under a run dir, purged with it: what the attack left unremovable costs no verdict.
     await Promise.all(
-      [bundleDir, cloneDir, beforeDir, beforeIndex, rulesDir].map((dir) => rm(dir, { recursive: true, force: true }).catch((err: Error) => req.log(`${dir} not removed: ${err.message}`))),
+      [bundleDir, cloneDir, beforeDir, beforeIndex, withoutDir, withoutIndex, rulesDir].map((dir) => rm(dir, { recursive: true, force: true }).catch((err: Error) => req.log(`${dir} not removed: ${err.message}`))),
     );
   }
 };
@@ -549,7 +554,8 @@ async function planVisual(
 }
 
 /**
- * The base's files, from the clone's objects, by the host's git into a dir of their own: before any code of the agent has run
+ * A commit's files (the base's; the commit's own for a run without the tests failing on the base, ORC-501), from the clone's
+ * objects, by the host's git into a dir of their own: before any code of the agent has run
  * in the clone, whose objects it can rewrite once it has. A throwaway index: the clone's own is not touched.
  */
 async function checkoutBase(req: CleanVerifyRequest, cloneDir: string, before: { dir: string; index: string }, from: string): Promise<void> {
