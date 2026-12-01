@@ -253,6 +253,14 @@ describe('the rerun of the property tests (ORC-261)', () => {
     expect(lines[1]!.line).toMatch(/^npx jest --passWithNoTests --testTimeout=120000 '/);
   });
 
+  it('replaces the kebab spelling too, and adds none when the npm script sets its own, which wins as the harness does (ORC-500)', async () => {
+    const { deps, lines } = fake();
+    await rerunProperties(js, { js: { line: 'npx vitest run --test-timeout=30000', runner: 'vitest' } }, deps, at);
+    expect(lines[0]!.line).toBe(vitestLine);
+    await rerunProperties(js, { js: { line: 'npm test --', runner: 'vitest', ownTimeout: true } }, deps, at);
+    expect(lines[1]!.line).toBe("npm test -- --passWithNoTests 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'");
+  });
+
   it('gives jest its files as patterns, escaped', async () => {
     const { deps, lines } = fake();
     await rerunProperties(new Map([['app/[id]/orc-1.property-1.test.ts', "import fc from 'fast-check';\nfc.assert(p);"]]), { js: { line: 'npx jest', runner: 'jest' } }, deps, at);

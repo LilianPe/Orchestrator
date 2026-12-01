@@ -19,8 +19,11 @@ export const PROPERTY_TEST_TIMEOUT_MS = 120_000;
 
 /** Each runner's flag for it: vitest and jest take the same, and win over the configuration's. pytest's goes through the plugin. */
 const TIMEOUT_FLAG = `--testTimeout=${PROPERTY_TEST_TIMEOUT_MS}`;
-/** One the repository's command sets already: vitest refuses the flag twice. */
-const SET_TIMEOUT = /\s*--testTimeout(?:=|\s+)\S+/;
+/** One the repository's command sets already, in either spelling: vitest refuses the flag twice. */
+const SET_TIMEOUT = /\s*--test(?:Timeout|-timeout)(?:=|\s+)\S+/;
+
+/** Whether `script`, the body of the npm script a command runs, sets the per-test timeout: the rerun cannot replace that one. */
+export const setsTimeout = (script: string): boolean => SET_TIMEOUT.test(script);
 
 /** A runner's timeout in a test's failure message, with its value: vitest's (a test's or a hook's), jest's, pytest-timeout's. */
 const TIMEOUT = /(?:Test|Hook) timed out in (\d+) ?ms|Exceeded timeout of (\d+) ?ms|Timeout \(?>([\d.]+)s/;
@@ -224,7 +227,7 @@ const names = (tests: readonly ReadTest[], file: string): boolean => tests.some(
  */
 export async function rerunProperties(
   sources: ReadonlyMap<string, string | undefined>,
-  lines: { js?: { line: string; runner: Runner }; py?: string },
+  lines: { js?: { line: string; runner: Runner; ownTimeout?: true }; py?: string },
   deps: RerunDeps,
   at: PropertySettings = { runs: PROPERTY_RUNS, seed: drawSeed() },
 ): Promise<{ rerun?: PropertyRerun; failures: VerifyFailure[]; timedOut: string[] }> {
@@ -247,7 +250,9 @@ export async function rerunProperties(
   };
   const unsettled: string[] = [];
   if (js.length && lines.js) {
-    const { line, runner } = lines.js;
+    const { line, runner, ownTimeout } = lines.js;
+    // The npm script's own timeout (`ownTimeout`) wins, as the harness's does: a second flag would make vitest refuse the run.
+    const timeout = ownTimeout ? '' : ` ${TIMEOUT_FLAG}`;
     const rewritten: string[] = [];
     const rewriteAndRun = async () => {
       for (const file of js) {
@@ -260,7 +265,7 @@ export async function rerunProperties(
         await deps.write(file, settled.source);
       }
       // jest reads its files as patterns. A file the command's configuration leaves out is no failure: its report says it did not run.
-      await run(`${line.replace(SET_TIMEOUT, '')} --passWithNoTests ${TIMEOUT_FLAG} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
+      await run(`${line.replace(SET_TIMEOUT, '')} --passWithNoTests${timeout} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
     };
     const ran = await rewriteAndRun().then(() => undefined, (err: unknown) => ({ err }));
     if (deps.restore) await putBack(rewritten, sources, deps);

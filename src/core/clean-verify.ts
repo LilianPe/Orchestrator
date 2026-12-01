@@ -417,7 +417,7 @@ async function measureQuality(sandboxes: Boxes, id: string, added: ReadonlyMap<s
  * Each command as the red check runs it (`testCommand`, ORC-420): the line its files and flags are appended to, and the runner
  * it names, from the commit's `package.json` for a script npm, pnpm or yarn runs. Read before any of its code runs, each file once.
  */
-export async function testCommands(git: CloneGit, sha: string, commands: readonly string[], measured = false): Promise<Map<string, { line: string; runner?: Runner; coverage?: CoverageAsk }>> {
+export async function testCommands(git: CloneGit, sha: string, commands: readonly string[], measured = false): Promise<Map<string, { line: string; runner?: Runner; ownTimeout?: true; coverage?: CoverageAsk }>> {
   const read = new Map<string, Promise<string | undefined>>();
   const showAtHead = (p: string) => read.get(p) ?? read.set(p, show(git, sha, p)).get(p)!;
   return new Map(
@@ -439,10 +439,10 @@ async function propertySourcesAt(git: CloneGit, sha: string, ticketId: string, c
 }
 
 /** The first command that runs each language's tests, the files to append: vitest or jest, pytest. */
-function linesOf(tests: ReadonlyMap<string, { line: string; runner?: Runner }>): { js?: { line: string; runner: Runner }; py?: string } {
-  const of = (runners: readonly Runner[]) => [...tests.values()].find((t): t is { line: string; runner: Runner } => !!t.runner && runners.includes(t.runner));
+function linesOf(tests: ReadonlyMap<string, { line: string; runner?: Runner; ownTimeout?: true }>): { js?: { line: string; runner: Runner; ownTimeout?: true }; py?: string } {
+  const of = (runners: readonly Runner[]) => [...tests.values()].find((t): t is { line: string; runner: Runner; ownTimeout?: true } => !!t.runner && runners.includes(t.runner));
   const [js, py] = [of(['vitest', 'jest']), of(['pytest'])];
-  return { ...(js ? { js: { line: js.line, runner: js.runner } } : {}), ...(py ? { py: py.line } : {}) };
+  return { ...(js ? { js: { line: js.line, runner: js.runner, ...(js.ownTimeout ? { ownTimeout: js.ownTimeout } : {}) } } : {}), ...(py ? { py: py.line } : {}) };
 }
 
 /** The suffix of a file being written into a sandbox, until it is whole. */

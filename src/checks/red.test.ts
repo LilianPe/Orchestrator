@@ -396,6 +396,13 @@ describe('checkRed reads the runner report (ORC-342)', () => {
     expect(await ran('{', 'yarn jest')).toContain("yarn jest -- 'src/export.test.ts' --json");
   });
 
+  it('says when the npm script sets the per-test timeout, in either spelling: the property rerun cannot replace it (ORC-500)', async () => {
+    const of = (test: string) => testCommand('npm test', { showAtHead: async (p) => (p === 'package.json' ? JSON.stringify({ scripts: { test } }) : undefined) });
+    expect(await of('vitest run --testTimeout=10000')).toEqual({ line: 'npm test --', runner: 'vitest', ownTimeout: true });
+    expect(await of('vitest run --test-timeout 10000')).toMatchObject({ ownTimeout: true });
+    expect(await of('vitest run')).toEqual({ line: 'npm test --', runner: 'vitest' });
+  });
+
   it('reads the script of the last command, through yarn too, past its variables (ORC-412)', async () => {
     const runner = async (command: string) => (await testCommand(command, { showAtHead: async (p) => (p === 'package.json' ? JSON.stringify({ scripts: { test: 'vitest run' } }) : undefined) })).runner;
     expect(await runner('cd web && CI=1 npm test --')).toBe('vitest');

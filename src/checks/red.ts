@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { isRecord } from '../adapters/graphql-pages.js';
 import { ANSI } from './log-excerpt.js';
-import { rerunProperties, timeoutNote } from './property-runs.js';
+import { rerunProperties, setsTimeout, timeoutNote } from './property-runs.js';
 import { missingProperties, propertyTestFiles, propertyTests } from './properties.js';
 import { isTestFile, isTestSpec, normalizePath } from './test-files.js';
 import { exportedNames, importedFrom, isPython, parse, pyModule, tsCandidates } from './ts-ast.js';
@@ -236,10 +236,10 @@ async function isYarnBerry(pkg: PackageJson | undefined, deps: Pick<RedDeps, 'sh
  * runs a script through npm, pnpm or yarn, a `--` is added if it has none, so the files reach the script; under Yarn Berry,
  * which would pass the `--` on (`isYarnBerry`), none is added and one the line ends with is dropped. Its runner is the one that
  * script names in `package.json`. Otherwise the line is left as it is, and its runner is the one it names. No runner when the
- * flags would reach another program: the text output is read.
+ * flags would reach another program: the text output is read. `ownTimeout`: that script sets the per-test timeout (ORC-500).
  */
-export async function testCommand(command: string, deps: Pick<RedDeps, 'showAtHead'>): Promise<{ line: string; runner?: Runner }> {
-  const ran = (line: string, runner: Runner | undefined) => ({ line, ...(runner ? { runner } : {}) });
+export async function testCommand(command: string, deps: Pick<RedDeps, 'showAtHead'>): Promise<{ line: string; runner?: Runner; ownTimeout?: true }> {
+  const ran = (line: string, runner: Runner | undefined, script?: string) => ({ line, ...(runner ? { runner } : {}), ...(script && setsTimeout(script) ? { ownTimeout: true as const } : {}) });
   const call = packageCall(command);
   if (!call) return ran(command, runnerOf(command));
   const pkg = await readPackageJson(deps);
@@ -250,8 +250,8 @@ export async function testCommand(command: string, deps: Pick<RedDeps, 'showAtHe
   // takes the files as they are. One that cannot be read: a script, presumably.
   if (pkg && named === undefined) return ran(command, runnerOf(command));
   const runner = runnerOf(named ?? command);
-  if (call.tool === 'yarn' && (await isYarnBerry(pkg, deps))) return ran(command.replace(/\s+--\s*$/, ''), runner);
-  return ran(hasSeparator(call.args) ? command : `${command.trimEnd()} --`, runner);
+  if (call.tool === 'yarn' && (await isYarnBerry(pkg, deps))) return ran(command.replace(/\s+--\s*$/, ''), runner, named);
+  return ran(hasSeparator(call.args) ? command : `${command.trimEnd()} --`, runner, named);
 }
 
 // ponytail: Python reads modules from the root or `src/`; other layouts read as packages, and are refused.
@@ -353,7 +353,7 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
     return verdict('missing_property', `The tests step committed no test for an approved property, in the file the factory names: ${named.join('; ')}.`);
   }
 
-  const { line, runner } = await testCommand(repoCommand, deps);
+  const { line, runner, ownTimeout } = await testCommand(repoCommand, deps);
   const ran = `${line} ${tests.map(quote).join(' ')}`;
   const { exitCode, output, report } = await runWithReport(ran, runner, deps);
   const read = exitCode === null || exitCode === 0 || report === undefined ? undefined : parseReport(report);
@@ -363,7 +363,7 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
   if (red.cause !== 'assertion' || !own.length || !runner || !deps.files) return red;
-  const slow = await timedOutProperties(own, { line, runner }, deps, deps.files);
+  const slow = await timedOutProperties(own, { line, runner, ...(ownTimeout ? { ownTimeout } : {}) }, deps, deps.files);
   if (!slow.length) return red;
   return verdict('error', `${timeoutNote(slow)} verify reruns the property tests so once they are frozen: make the property faster now.\n${tail}`, ran, exitCode);
 }
@@ -387,7 +387,7 @@ async function redOf(reading: TestRunReading, tests: readonly string[], deps: Re
  * rewritten file put back as the step left it. Failing is what a red test does; only the tests that ran out of time are returned. A
  * file the run did not write (the pytest plugin's list of the files it settled) reads empty.
  */
-async function timedOutProperties(files: readonly string[], test: { line: string; runner: Runner }, deps: RedDeps, io: NonNullable<RedDeps['files']>): Promise<string[]> {
+async function timedOutProperties(files: readonly string[], test: { line: string; runner: Runner; ownTimeout?: true }, deps: RedDeps, io: NonNullable<RedDeps['files']>): Promise<string[]> {
   const sources = new Map(await Promise.all(files.map(async (f) => [f, isPython(f) ? undefined : await io.read(f)] as const)));
   const env = (vars: Record<string, string>) => Object.entries(vars).map(([k, v]) => `export ${k}=${quote(v)}; `).join('');
   const { timedOut } = await rerunProperties(sources, test.runner === 'pytest' ? { py: test.line } : { js: test }, {
