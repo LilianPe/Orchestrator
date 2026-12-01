@@ -247,7 +247,7 @@ async function collect(o: GhostOptions, id: string): Promise<number> {
     const costUsd = runs.reduce((s, r) => s + r.costUsd, 0);
     // Blocked on a failure of the environment (ORC-501): counted apart while it holds, compared again once relaunched past it.
     const envFailed = outcome === 'blocked' && state?.blockKind === 'environment';
-    const env = envFailed ? { env: 'failed' as const, envReason: state.blockReason ?? 'environment' } : { env: t.env === 'failed' ? ('unchecked' as const) : t.env };
+    const env = envFailed ? { env: 'failed' as const, envReason: state?.blockReason ?? 'environment' } : { env: t.env === 'failed' ? ('unchecked' as const) : t.env };
     await o.store.putGhostTicket({ ...rest, ...env, outcome, ...(kept ? { factoryPr: kept } : {}), costUsd, assumptions, at: o.now() });
     const said = { pr: 'a PR kept', blocked: 'blocked', pending: 'not ended yet', no_pr: 'no PR' }[outcome];
     o.print(`  ${t.ticketId}: ${said}, ${dollars(costUsd)}, ${assumptions} assumption(s).`);

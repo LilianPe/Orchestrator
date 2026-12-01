@@ -1596,10 +1596,12 @@ describe('factory/qualité-diff (ORC-280)', () => {
   it('a red first run whose report names a failing test is the verdict: a failing suite is not run twice', async () => {
     const pkg = JSON.stringify({ devDependencies: { '@vitest/coverage-v8': '^5' } });
     const { sandboxes, req } = setup({ quality: true, commands: ['npx vitest run'] }, undefined, { 'package.json': pkg });
-    sandboxes.answer = (command) => {
+    // Green on the base: the commit broke it, a verdict of the agent's (ORC-501).
+    sandboxes.answer = (command, box) => {
       if (!command.includes('vitest run')) return undefined;
-      reportTests(command, { 'cart total': 'failed' });
-      return { stdout: '', stderr: 'AssertionError', code: 1 };
+      const outcome = box.endsWith('-verify-base') ? 'passed' : 'failed';
+      reportTests(command, { 'cart total': outcome });
+      return outcome === 'passed' ? { stdout: '', stderr: '', code: 0 } : { stdout: '', stderr: 'AssertionError', code: 1 };
     };
     const res = await runCleanVerify(req);
     expect(res.ok).toBe(false);
