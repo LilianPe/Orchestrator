@@ -608,7 +608,8 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
   const name = build?.name ?? job.name;
   const files = [...changed].map(mdCode).join(', ');
   const reason = `A frozen test ${name} could not pass: the ${job.name} step corrected it.${c.judgement ? ` Its judgement: ${c.judgement}` : ''} The freeze changes only with a designated maintainer's ${REFREEZE}.`;
-  const question = `Can a designated maintainer review the change to ${files} at commit ${mdCode(frozen.sha)} and send ${REFREEZE}, then reply here to resume ${name}?`;
+  // `/refreeze` reads every frozen file and harness at the branch head (`withFreeze`), not only these: the question says so.
+  const question = `Can a designated maintainer review the change to ${files} at commit ${mdCode(frozen.sha)}, check that no other frozen file or harness changed since the freeze (${REFREEZE} takes them all as the branch head has them), then send ${REFREEZE} and reply here to resume ${name}?`;
   return block(out, workflow, { kind: 'question', reason, job: name, tried: [`Sent the conflict ${name} reported back to ${job.name}, which corrected the tests.`], question });
 }
 

@@ -146,6 +146,8 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
       const comment = out.effects.find((e) => e.kind === 'block_comment') as { block: { question: string } };
       expect(comment.block.question).toContain('`vitest.config.ts`');
       expect(comment.block.question).toContain('`src/core/orchestrator.test.ts`');
+      // /refreeze takes every frozen file as the branch head has them, build's earlier changes included: the maintainer is told.
+      expect(comment.block.question).toContain('takes them all as the branch head has them');
     });
 
     it('a correction that touched no frozen file needs no /refreeze: build resumes its session with the verdict', () => {
