@@ -183,6 +183,12 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/core/orchestrator.test.ts': 'f9', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
   });
 
+  it('a new delegation starts the ticket afresh: a return left under way by a stopped run is dropped, its count with it', () => {
+    const stopped = ticket({ delegated: false, frozenConflict: { returns: 1, refusals: 0, report: 'a return under way' } });
+    const out = decide(stopped, ev('ticket.delegated', { linearSessionId: 's-2' }), workflow);
+    expect(patched(out, 'frozenConflict')).toEqual([null]);
+  });
+
   it('a human relaunch gives the returns back, as it does the other bounds, and drops a return under way', () => {
     const blocked = ticket({ blocked: true, blockKind: 'question', blockedJob: 'dev', frozenConflict: { returns: 1, refusals: 1, report: 'a return under way' } });
     const reply = { ...ev('session.prompted', { linearSessionId: 's-dev', body: 'go on', author: 'Lilian' }), actor: 'u-lead', roles: ['team_member', 'repo_writer'] } as FactoryEvent;

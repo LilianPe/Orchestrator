@@ -2373,6 +2373,8 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
     }
     // A delegation starts the ticket's work afresh: the spec of an earlier one, approved or not, is no contract of it (ORC-212).
     if (event.type === 'ticket.delegated' && ticket?.spec) out.events.push({ type: 'ticket.patched', patch: { spec: null, specChanges: 0, specCheckReturns: 0 } });
+    // So is a frozen test conflict (ORC-499): a return a stop left under way would read the next `tests` as a correction.
+    if (event.type === 'ticket.delegated' && ticket?.frozenConflict) out.events.push({ type: 'ticket.patched', patch: { frozenConflict: null } });
   }
   if (event.type === 'verify.passed' || event.type === 'verify.failed' || event.type === 'verify.errored') {
     const head = pushedHead(event.payload.runId);
