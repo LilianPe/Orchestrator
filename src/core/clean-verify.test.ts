@@ -1511,7 +1511,7 @@ describe('flaky tests in verify (ORC-164)', () => {
     mkdirSync(join(req.workDir, 'without'));
     const res = await runCleanVerify(req);
     expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
-    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without-setup');
+    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without');
   });
 
   it('a run without its tests that breaks down leaves the verdict the agent’s, not an infrastructure failure (ORC-501)', async () => {
