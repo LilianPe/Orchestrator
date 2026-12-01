@@ -200,6 +200,8 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     const touched = decide(stopped, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: CORRECTED, frozenTouched: ['src/core/orchestrator.test.ts'] }), workflow);
     expect(blocks(touched)).toEqual([]);
     expect(starts(touched)).toEqual([]);
+    // build is handed to the block's lift there too; factory/tests-gelés then names the touched frozen file on its verify.
+    expect(patched(touched, 'nextJob')).toEqual(['dev']);
   });
 
   it('a new delegation starts the ticket afresh: a return left under way by a stopped run is dropped, its count with it', () => {

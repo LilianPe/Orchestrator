@@ -609,8 +609,9 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
   // The new tests alone: a frozen file or harness touched keeps its print, and no harness comes in without a refreeze.
   freeze(out, ticket, newTestsOnly({ ...frozen, files: Object.fromEntries(Object.entries(frozen.files).filter(([p]) => !changed.has(p))) }));
   if (changed.size === 0) return resume();
-  // Already blocked: it keeps its reason and gets no second notice.
-  if (ticket?.blocked) return out;
+  // Already blocked: it keeps its reason and gets no second notice, and build waits for its lift, where `factory/tests-gelés`
+  // names the frozen files the correction touched.
+  if (ticket?.blocked) return resume();
   const name = build?.name ?? job.name;
   const files = [...changed].map(mdCode).join(', ');
   const reason = `A frozen test ${name} could not pass: the ${job.name} step corrected it.${c.judgement ? ` Its judgement: ${c.judgement}` : ''} The freeze changes only with a designated maintainer's ${REFREEZE}.`;
