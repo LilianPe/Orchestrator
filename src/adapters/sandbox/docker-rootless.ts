@@ -138,7 +138,7 @@ const PROXY_ENV = [
   'NODE_USE_ENV_PROXY=1',
 ];
 /** The factory CA as the tools' trust, at every level. */
-const EGRESS_ENV = [
+const CA_ENV = [
   ...['NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'CURL_CA_BUNDLE', 'REQUESTS_CA_BUNDLE', 'PIP_CERT', 'GIT_SSL_CAINFO', 'npm_config_cafile', 'YARN_HTTPS_CA_FILE_PATH'].map(
     (k) => `${k}=${EGRESS_CA}`,
   ),
@@ -384,7 +384,7 @@ export class ContainerSandboxProvider implements SandboxProvider {
         ? [
             '--mount', mountArg({ host: dirname(egress), target: EGRESS_DIR, readOnly: true }),
             '--mount', mountArg({ host: this.opts.egress!.caCertPath, target: EGRESS_CA, readOnly: true }),
-            ...[...(req.network === 'none' ? [] : PROXY_ENV), ...EGRESS_ENV].flatMap((v) => ['-e', v]),
+            ...[...(req.network === 'none' ? [] : PROXY_ENV), ...CA_ENV].flatMap((v) => ['-e', v]),
           ]
         : []),
       ...(service ? ['-e', 'DATABASE_URL'] : []),

@@ -450,7 +450,8 @@ export abstract class DaemonChecks extends DaemonBase {
       res = await check();
       if (res.ok && res.visual?.files.length) await this.keepCaptures(t, runId, res.visual.files);
     } catch (err) {
-      await this.submitResult({ ...base, type: 'verify.errored', payload: { ...payload, error: (err as Error).message, ...(isRepoConfigFault(err) ? { cause: 'repo_config' as const } : err instanceof EnvironmentFailure ? { cause: 'environment' as const } : {}) } });
+      const cause = isRepoConfigFault(err) ? 'repo_config' : err instanceof EnvironmentFailure ? 'environment' : undefined;
+      await this.submitResult({ ...base, type: 'verify.errored', payload: { ...payload, error: (err as Error).message, ...(cause ? { cause } : {}) } });
       return;
     }
     await this.submitResult(

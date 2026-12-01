@@ -53,6 +53,8 @@ export interface GhostTicket {
    */
   env: 'ok' | 'failed' | 'unchecked';
   envReason?: string;
+  /** The reason of the ticket's block on a failure of the environment (ORC-501), while it holds: counted apart as `env: failed` is. */
+  envBlock?: string;
   /**
    * How the run ended: with a PR (kept as an artifact, `factoryPr` its id), without one, or blocked; `pending` while it has not
    * run or not ended, which leaves the replay without a verdict.
@@ -88,7 +90,9 @@ function draw(seed: string, key: string): number {
 }
 
 /** A ticket with two PRs to compare: its environment did not fail, and the factory opened one. */
-const comparable = (t: GhostTicket) => t.env !== 'failed' && t.outcome === 'pr' && t.factoryPr !== undefined;
+/** Counted apart, out of the comparison: its environment not rebuilt, or its run blocked on a failure of the environment (ORC-501). */
+const envFailed = (t: GhostTicket) => t.env === 'failed' || t.envBlock !== undefined;
+const comparable = (t: GhostTicket) => !envFailed(t) && t.outcome === 'pr' && t.factoryPr !== undefined;
 
 /**
  * Criterion 5: the pairs (factory, human) of the replay in an order drawn at random, each pair's two PRs in a random order too,
@@ -158,7 +162,7 @@ const isMergeable = (g: GhostReportRow['factory']) => g === 'as_is' || g === 'af
  */
 export function ghostReport(replay: GhostReplay, tickets: readonly GhostTicket[], judgments: readonly GhostJudgment[]): GhostReport {
   const grade = (ticketId: string, side: GhostSide) => judgments.find((j) => j.ticketId === ticketId && j.side === side)?.grade;
-  const kept = tickets.filter((t) => t.env !== 'failed');
+  const kept = tickets.filter((t) => !envFailed(t));
   const rows = kept.map((t): GhostReportRow => {
     const paired = comparable(t);
     return {
@@ -184,7 +188,7 @@ export function ghostReport(replay: GhostReplay, tickets: readonly GhostTicket[]
   return {
     replay,
     rows,
-    envFailures: tickets.filter((t) => t.env === 'failed').map((t) => ({ ticketId: t.ticketId, envReason: t.envReason ?? 'unknown' })),
+    envFailures: tickets.filter(envFailed).map((t) => ({ ticketId: t.ticketId, envReason: t.envBlock ?? t.envReason ?? 'unknown' })),
     envUnchecked: kept.filter((t) => t.env === 'unchecked').length,
     compared: rows.length,
     mergeable,

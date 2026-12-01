@@ -145,7 +145,7 @@ factory ghost list
 `start` refuses a project not on `factory/fantome`, a daemon without sandboxes, a PR that is not merged, and a default branch whose
 `.factory/config.yml` is refused or has no `commands.test` (ORC-495, naming the file; the branch too when `commands.test` is missing), before writing anything. It reads each human PR with the daemon's GitHub App (refused without it, ORC-181), and rebuilds each ticket under
 `<FACTORY_HOME>/ghost/<replay>/<ticket>/` (`repo/`, `knowledge/`; `ticket.json` once delegated). An environment that cannot be
-rebuilt is counted apart, with why; so is a ticket blocked on a failure of the environment (ORC-501, a `verify` whose failing tests all fail on the base commit too, see [`preset.md`](preset.md)), with its block's reason, for as long as that block holds: relaunched and run to a PR, it is compared again. `collect` reads what each ticket ran to on the project, within
+rebuilt is counted apart, with why; so is a ticket blocked on a failure of the environment (ORC-501, a `verify` whose failing tests all fail on the base commit too, see [`preset.md`](preset.md)), with its block's reason (`envBlock`, beside `env`), for as long as that block holds: relaunched and run to a PR, it is compared again. `collect` reads what each ticket ran to on the project, within
 the replay's time (from its start to the next replay of the same ticket): its last kept PR, its runs' cost, the assumptions of its
 spec; a ticket whose run has not ended stays `pending`, and a PR already graded stays the one graded. The human diff is read
 when judged, by git in the project's checkout: from the ticket's start to its PR's merge commit, fetched from `origin`.

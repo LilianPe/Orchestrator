@@ -227,7 +227,7 @@ describe('factory ghost collect, judge and report (ORC-231)', () => {
     const ticket = newTicketState('ghost', 'REL-1', 'Export CSV', 'dev', 0);
     await g.store.putTicket({ ...ticket, blocked: true, blockKind: 'environment', blockReason: reason });
     await g.ghost(['collect', 'g1']);
-    expect(await g.store.ghostTickets('g1')).toEqual([expect.objectContaining({ ticketId: 'REL-1', env: 'failed', envReason: reason, outcome: 'blocked', costUsd: 0.5 })]);
+    expect(await g.store.ghostTickets('g1')).toEqual([expect.objectContaining({ ticketId: 'REL-1', env: 'unchecked', envBlock: reason, outcome: 'blocked', costUsd: 0.5 })]);
     g.lines.length = 0;
     await g.ghost(['report', 'g1']);
     expect(g.lines.join('\n')).toContain(`Environment failures (out of the comparison): REL-1 (${reason})`);
@@ -239,7 +239,7 @@ describe('factory ghost collect, judge and report (ORC-231)', () => {
     await g.ghost(['collect', 'g1']);
     const [again] = await g.store.ghostTickets('g1');
     expect(again).toMatchObject({ env: 'unchecked', outcome: 'pr', factoryPr: 'kept:REL-1' });
-    expect(again).not.toHaveProperty('envReason');
+    expect(again).not.toHaveProperty('envBlock');
   });
 
   it('a PR already graded stays the one graded when collected again', async () => {
