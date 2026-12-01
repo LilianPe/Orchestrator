@@ -787,7 +787,7 @@ const triedFailures = (failures: VerifyFailure[]): string[] => failures.map((f) 
  */
 const KEEPS_DONE = {
   question: true, contested: true, conflict: true, red: true, infra: true, limit: true, loop: true, failed: true, pickup: true, repo_config: true,
-  dead_letter: true, other: true, stuck: true, ci_bound: true, budget: true,
+  dead_letter: true, other: true, stuck: true, ci_bound: true, budget: true, environment: true,
   stopped: false, paused: false, taken_over: false, pr_closed: false, human_push: false, asked: false,
 } satisfies Record<BlockKind, boolean>;
 
@@ -2598,6 +2598,10 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       const { job, error, cause } = event.payload;
       const at = { job, step: checkOf(workflow, job) };
       if (cause === 'repo_config') return block(out, workflow, { kind: 'repo_config', reason: `${REPO_CONFIG_REFUSED}${error}`, ...at, tried: [`Started the verification of ${job}.`] });
+      if (cause === 'environment') {
+        const reason = `The checks of ${job} fail on the base commit too: a failure of the environment, not of the agent's work. ${error[0]?.toUpperCase() ?? ''}${error.slice(1)}.`;
+        return block(out, workflow, { kind: 'environment', reason, ...at, tried: [`Started the verification of ${job}.`] });
+      }
       const reason = `The verification of ${job} could not run: infrastructure failure, not the agent's fault.`;
       return block(out, workflow, { kind: 'infra', reason, ...at, tried: [`Started the verification of ${job}: ${error}`] });
     }

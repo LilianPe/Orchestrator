@@ -219,6 +219,29 @@ describe('factory ghost collect, judge and report (ORC-231)', () => {
     expect((await g.store.ghostTickets('g1'))[0]).not.toHaveProperty('factoryPr');
   });
 
+  it('a ticket blocked on a failure of the environment is counted apart, with why; relaunched and run to a PR, it is compared again (ORC-501)', async () => {
+    const g = withGhost();
+    await g.ghost(['start', 'ghost', '--threshold', '0.5', '--as-is', '0.25', '--tickets', 'REL-1=12']);
+    await g.store.putRun({ id: 'run-REL-1', projectId: 'ghost', ticketId: 'REL-1', job: 'dev', queue: 'dev', status: 'success', claudeSessionId: 's', startedAt: NOW, costUsd: 0.5, turns: 3, lastText: '', token: 't', cwd: '/w' } as RunRecord);
+    const reason = 'The checks of dev fail on the base commit too: a failure of the environment, not of the agent\'s work.';
+    const ticket = newTicketState('ghost', 'REL-1', 'Export CSV', 'dev', 0);
+    await g.store.putTicket({ ...ticket, blocked: true, blockKind: 'environment', blockReason: reason });
+    await g.ghost(['collect', 'g1']);
+    expect(await g.store.ghostTickets('g1')).toEqual([expect.objectContaining({ ticketId: 'REL-1', env: 'failed', envReason: reason, outcome: 'blocked', costUsd: 0.5 })]);
+    g.lines.length = 0;
+    await g.ghost(['report', 'g1']);
+    expect(g.lines.join('\n')).toContain(`Environment failures (out of the comparison): REL-1 (${reason})`);
+
+    const path = join(g.dir, 'REL-1.json');
+    writeFileSync(path, '{}');
+    await g.store.putTicket(ticket);
+    await g.store.putArtifact({ id: 'kept:REL-1', ticketId: 'REL-1', kind: KEPT_PR, path, sha256: 'x', createdAt: NOW + 1 });
+    await g.ghost(['collect', 'g1']);
+    const [again] = await g.store.ghostTickets('g1');
+    expect(again).toMatchObject({ env: 'unchecked', outcome: 'pr', factoryPr: 'kept:REL-1' });
+    expect(again).not.toHaveProperty('envReason');
+  });
+
   it('a PR already graded stays the one graded when collected again', async () => {
     const { store, answers, ghost, dir } = await replayed();
     answers.push('1', '1', '1', '1');

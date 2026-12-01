@@ -400,6 +400,16 @@ describe('decide — verify.errored (ORC-151)', () => {
     expect(causeOf('repo_config')).toBe('repo_config');
   });
 
+  it('failures the base commit has too block as the environment’s, under infra, and the agent is not sent them (ORC-501)', () => {
+    const error = 'the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`npm test`)';
+    const out = decide(checking(), { ...errored(), payload: { runId: 'r1', job: 'dev', error, cause: 'environment' } } as FactoryEvent, workflow);
+    expect(out.effects.some((e) => e.kind === 'start_run')).toBe(false);
+    const reason = `The checks of dev fail on the base commit too: a failure of the environment, not of the agent's work. ${error[0]!.toUpperCase()}${error.slice(1)}.`;
+    expect(out.events).toEqual([{ type: 'ticket.blocked', reason, kind: 'environment', job: 'dev' }]);
+    expect(out.effects).toContainEqual({ kind: 'block_comment', block: expect.objectContaining({ reason, step: 'verify', tried: ['Started the verification of dev.'] }) });
+    expect(causeOf('environment')).toBe('infra');
+  });
+
   it('is no longer awaited once it arrived, and a stale one is fenced', () => {
     expect(reduce(checking(), errored())!.verifyingRunId).toBeUndefined();
     expect(isFenced(decide(checking(), errored('old'), workflow))).toBe(true);

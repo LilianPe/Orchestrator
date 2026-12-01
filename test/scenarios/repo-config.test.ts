@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { makeRepoConfig } from '../../src/app/repo-variables.js';
 import { parseRepoConfig, RepoConfigRefusal, setupSecretsRefusal, type RepoConfig } from '../../src/config/repo-config.js';
+import { EnvironmentFailure } from '../../src/core/verify.js';
 import type { RepoVariables } from '../../src/config/repo-variables.js';
 import { causeOf } from '../../src/core/block-cause.js';
 import { servicesUnavailable } from '../../src/core/clean-verify.js';
@@ -250,6 +251,17 @@ describe("verify's refusals of the repository's config", () => {
     const h = createHarness({ sandboxed: true, cleanVerify: async () => Promise.reject(new Error('engine down')) });
     await delegate(h);
     expect(await h.ticket()).toMatchObject({ blocked: true, blockKind: 'infra' });
+  });
+
+  it('ORC-501: failing tests that fail on the base commit too block as the environment’s, under infra, nothing sent to the agent', async () => {
+    const error = 'the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`npm test`)';
+    const h = createHarness({ sandboxed: true, cleanVerify: async () => Promise.reject(new EnvironmentFailure(error)) });
+    await delegate(h);
+    const t = await h.ticket();
+    expect(t).toMatchObject({ blocked: true, blockKind: 'environment', blockedJob: 'dev' });
+    expect(causeOf(t.blockKind)).toBe('infra');
+    expect(h.runner.requests).toHaveLength(1);
+    expect(h.tracker.comments('REL-1').at(-1)!).toContain('fail on the base commit too: a failure of the environment');
   });
 });
 

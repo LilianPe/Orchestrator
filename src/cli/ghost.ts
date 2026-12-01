@@ -233,7 +233,8 @@ async function collect(o: GhostOptions, id: string): Promise<number> {
   const later = (await o.store.ghostReplays()).filter((r) => r.projectId === replay.projectId && r.startedAt > replay.startedAt);
   const graded = new Set((await o.store.ghostJudgments(id)).filter((j) => j.side === 'factory').map((j) => j.ticketId));
   for (const t of await o.store.ghostTickets(id)) {
-    if (t.env === 'failed') continue;
+    // An environment not rebuilt: its ticket never ran.
+    if (t.env === 'failed' && !t.start) continue;
     const until = Math.min(...later.filter((r) => r.tickets.includes(t.ticketId)).map((r) => r.startedAt), Infinity);
     const within = (at: number) => at >= replay.startedAt && at < until;
     const [state, allRuns, artifacts] = await Promise.all([o.store.getTicket(replay.projectId, t.ticketId), o.store.ticketRuns(replay.projectId, t.ticketId), o.store.artifacts(t.ticketId)]);
@@ -241,10 +242,13 @@ async function collect(o: GhostOptions, id: string): Promise<number> {
     const kept = graded.has(t.ticketId) && t.factoryPr ? t.factoryPr : artifacts.filter((a) => a.kind === KEPT_PR && within(a.createdAt)).at(-1)?.id;
     const running = !runs.length || !!state?.activeRunId || !!state?.verifyingRunId;
     const outcome: GhostTicket['outcome'] = kept ? 'pr' : state?.blocked ? 'blocked' : running ? 'pending' : 'no_pr';
-    const { factoryPr: _, ...rest } = t;
+    const { factoryPr: _, envReason: __, ...rest } = t;
     const assumptions = state?.spec?.spec.assumed?.length ?? state?.assumed?.length ?? 0;
     const costUsd = runs.reduce((s, r) => s + r.costUsd, 0);
-    await o.store.putGhostTicket({ ...rest, outcome, ...(kept ? { factoryPr: kept } : {}), costUsd, assumptions, at: o.now() });
+    // Blocked on a failure of the environment (ORC-501): counted apart while it holds, compared again once relaunched past it.
+    const envFailed = outcome === 'blocked' && state?.blockKind === 'environment';
+    const env = envFailed ? { env: 'failed' as const, envReason: state.blockReason ?? 'environment' } : { env: t.env === 'failed' ? ('unchecked' as const) : t.env };
+    await o.store.putGhostTicket({ ...rest, ...env, outcome, ...(kept ? { factoryPr: kept } : {}), costUsd, assumptions, at: o.now() });
     const said = { pr: 'a PR kept', blocked: 'blocked', pending: 'not ended yet', no_pr: 'no PR' }[outcome];
     o.print(`  ${t.ticketId}: ${said}, ${dollars(costUsd)}, ${assumptions} assumption(s).`);
   }
