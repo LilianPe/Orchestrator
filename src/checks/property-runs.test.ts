@@ -62,10 +62,10 @@ describe('the factory settings written into a property test (ORC-261)', () => {
     expect(HYPOTHESIS_PLUGIN).toContain('for item in items if settings else []:');
   });
 
-  it('lifts the per-test timeout of pytest-timeout on the tests it settles, in front of their own marker; the per-example deadline of Hypothesis stays (ORC-500)', () => {
+  it('lifts the per-test timeout of pytest-timeout on the tests it settles, in front of their own marker, and turns off the per-example deadline of Hypothesis, as the time limits of fast-check (ORC-500)', () => {
     expect(HYPOTHESIS_PLUGIN).toContain('    timeout = 120\n');
     expect(HYPOTHESIS_PLUGIN).toMatch(/if item\.config\.pluginmanager\.hasplugin\("timeout"\):\n {12}item\.add_marker\(pytest\.mark\.timeout\(timeout\), append=False\)/);
-    expect(HYPOTHESIS_PLUGIN).not.toContain('deadline');
+    expect(HYPOTHESIS_PLUGIN).toContain('database=None, deadline=None, phases=tuple(Phase))');
   });
 
   it('reads the timeout of each runner: vitest, jest, pytest-timeout (ORC-500)', () => {

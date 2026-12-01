@@ -40,7 +40,7 @@ const TIMEOUT = /(?:Test|Hook) timed out in (\d+) ?ms|Exceeded timeout of (\d+) 
 
 /**
  * The seconds a test had when its failure message is a runner's timeout: the factory's, or one its test or its harness set, which
- * wins over it. Not Hypothesis' `deadline`, a bound per example.
+ * wins over it. Not Hypothesis' `deadline`, which the rerun turns off.
  */
 function timeoutSeconds(message: string): number | undefined {
   const m = TIMEOUT.exec(message);
@@ -172,7 +172,7 @@ export function underFactorySettings(path: string, source: string, at: PropertyS
 
 /**
  * The pytest plugin of the factory (`-p factory_properties`): on each Hypothesis test once collected, its runs and seed, with no
- * database to replay and every phase, over what `@settings`, `@seed` or `@reproduce_failure` set. It writes the names of the files
+ * database to replay, every phase and no `deadline` (ORC-500: as fast-check's time limits, it would end ten times the runs early), over what `@settings`, `@seed` or `@reproduce_failure` set. It writes the names of the files
  * it settled where `FACTORY_PROPERTY_SETTLED` says. Without Hypothesis installed, it settles nothing, and the tests run as written.
  */
 export const HYPOTHESIS_PLUGIN = `import os
@@ -195,7 +195,7 @@ def pytest_collection_modifyitems(items):
         test = getattr(obj, "__func__", obj)
         if not getattr(test, "is_hypothesis_test", False):
             continue
-        test._hypothesis_internal_use_settings = settings(test._hypothesis_internal_use_settings, max_examples=runs, derandomize=False, database=None, phases=tuple(Phase))
+        test._hypothesis_internal_use_settings = settings(test._hypothesis_internal_use_settings, max_examples=runs, derandomize=False, database=None, deadline=None, phases=tuple(Phase))
         test._hypothesis_internal_use_seed = seed
         test._hypothesis_internal_use_reproduce_failure = None
         if item.config.pluginmanager.hasplugin("timeout"):
