@@ -18,6 +18,8 @@ export const factoryDefault: Preset = {
     verify: { limit: 3 },
     review_ci: { limit: 2 },
     human_review: { limit: 3 },
+    // A frozen test `build` cannot pass goes back to `tests` once (ORC-499); a second conflict asks a human.
+    frozen_conflict: { limit: 1 },
   },
   sameFailure: { limit: 3, cause: 'boucle' },
   // Longer than any Bash call of Claude Code (10 min at most) and than a slow model call retried: a long test run is no silence.
@@ -31,6 +33,8 @@ export const factoryDefault: Preset = {
   redCi: { goto: 'fix', counter: 'review_ci' },
   // A conflict with the default branch (ORC-146): the rebase step, on the counter of the review and CI loop.
   conflict: { goto: 'rebase', counter: 'review_ci' },
+  // A frozen test the code cannot pass (ORC-499): `tests` corrects it or refuses; a correction waits for a maintainer's `/refreeze` (I3).
+  frozenConflict: { goto: 'tests', counter: 'frozen_conflict' },
   // The approvers of each diff class (ORC-198): a human's Done for every one; the verification configuration also waits,
   // before publication, for a designated maintainer's `/refreeze`.
   approvers: { normal: ['done_merge'], sensitive: ['done_merge'], 'verification-config': ['refreeze', 'done_merge'] },

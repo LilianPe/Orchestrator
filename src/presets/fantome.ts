@@ -21,7 +21,12 @@ export const fantome: Preset = {
   ...factoryDefault,
   name: 'factory/fantome',
   level: 'rapide',
-  counters: { spec_check: factoryDefault.counters['spec_check']!, red: factoryDefault.counters['red']!, verify: factoryDefault.counters['verify']! },
+  counters: {
+    spec_check: factoryDefault.counters['spec_check']!,
+    red: factoryDefault.counters['red']!,
+    verify: factoryDefault.counters['verify']!,
+    frozen_conflict: factoryDefault.counters['frozen_conflict']!,
+  },
   // Never reached: nothing is pushed, so no CI turns red and no conflict arises. Required by the preset's shape.
   redCi: { goto: 'build', counter: 'verify' },
   conflict: { goto: 'build', counter: 'verify' },

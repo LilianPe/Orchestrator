@@ -47,6 +47,18 @@ describe('parseAgentOutput', () => {
     expect(parseAgentOutput({ ...done, intake: { ...intake, reuse: [{ path: 'a', why: 'b', line: 3 }] } })).toEqual({ ok: false, error: expect.stringContaining('intake.reuse') });
   });
 
+  it('takes a frozen test conflict build reports, with its report, and a verdict of tests only when done (ORC-499)', () => {
+    const report = { tests: ['src/a.test.ts'], why: 'The fake never records getIssue.', criterion: 'Criterion 3.', fix: 'Wrap getIssue in the test.' };
+    const reports = { ...done, status: 'blocked', reason: 'frozen_conflict', frozen_conflict: report, question: 'Can a maintainer refreeze?' };
+    expect(parseAgentOutput(reports)).toMatchObject({ ok: true });
+    expect(parseAgentOutput({ ...reports, frozen_conflict: undefined })).toEqual({ ok: false, error: expect.stringContaining('frozen_conflict') });
+    expect(parseAgentOutput({ ...reports, reason: undefined })).toEqual({ ok: false, error: expect.stringContaining('frozen_conflict') });
+    expect(parseAgentOutput({ ...reports, frozen_conflict: { ...report, tests: [] } })).toMatchObject({ ok: false });
+    expect(parseAgentOutput({ ...done, frozen_verdict: { verdict: 'refused', why: 'The test holds.' } })).toMatchObject({ ok: true });
+    expect(parseAgentOutput({ ...done, frozen_verdict: { verdict: 'maybe', why: 'x' } })).toMatchObject({ ok: false });
+    expect(parseAgentOutput({ ...reports, frozen_verdict: { verdict: 'refused', why: 'x' } })).toEqual({ ok: false, error: expect.stringContaining('frozen_verdict') });
+  });
+
   it('takes a conflict the rebase step stops on, with its case, and only with a blocked status (ORC-146)', () => {
     const stops = { ...done, status: 'blocked', reason: 'conflict', conflict: 'migrations', question: 'Which migration goes first?' };
     expect(parseAgentOutput(stops).ok).toBe(true);

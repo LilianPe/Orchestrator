@@ -9,10 +9,10 @@ import { agentStep, DEFAULT_STATES, defaultWorkflow, workflowViolations, type St
 /**
  * The hashes of the workflow of `factory/default`: the canonical one, which each ticket's frozen version and the replay
  * journals carry, and the one of its JSON text, keys in their order, which the journals hold. A change of either changes the
- * journals: re-record them (`npm run replay:record`) and pin the new hashes in the same PR (last: ORC-468, `factory:spec-draft`).
+ * journals: re-record them (`npm run replay:record`) and pin the new hashes in the same PR (last: ORC-499, the way back of a frozen test conflict).
  */
-const CANONICAL = 'fb61f5cf92bcde8bbd78bd75e73ac3fd36b2dc34e774c755f142f6e28775fe97';
-const TEXT = 'sha256:e67f64af04c3ea200b6db9cd1b19dcfa5fe6442765ffeb74da86aeb7d3f058cf';
+const CANONICAL = '57248fca9ed9e2eefcbbff0cfe956c224fc39f24c923d88061b09ec9cd5bb597';
+const TEXT = 'sha256:7b571bce8f3ee34bbcf69c22b7c4ff3eed0983dc164d97ec14369321ac9e9c3e';
 
 describe('defaultWorkflow (ORC-388, ORC-389, ORC-391)', () => {
   // The safety net of ORC-177's later parts: a change of the workflow is a change of the journals, seen in their diff.

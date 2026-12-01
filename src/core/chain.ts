@@ -158,7 +158,7 @@ function edgeJob(wf: Workflow, edge: FailureEdge | undefined, cause?: FixCause):
 }
 
 /** The links of the preset the reactions of `decide` read their job on (ORC-417). */
-export const REACTION_LINKS = ['redCi', 'conflict', 'humanFeedback', 'review'] as const;
+export const REACTION_LINKS = ['redCi', 'conflict', 'humanFeedback', 'review', 'frozenConflict'] as const;
 export type ReactionLink = (typeof REACTION_LINKS)[number];
 
 /**
@@ -175,6 +175,8 @@ export function reactionJob(wf: Workflow, link: ReactionLink): JobSpec | null | 
       return edgeJob(wf, wf.preset.conflict);
     case 'humanFeedback':
       return edgeJob(wf, mergeGate(wf.preset)?.onFailure, 'human');
+    case 'frozenConflict':
+      return edgeJob(wf, wf.preset.frozenConflict);
     case 'review':
       return jobEntering(wf, 'ai_review');
   }

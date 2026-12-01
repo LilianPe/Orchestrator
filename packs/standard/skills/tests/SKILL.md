@@ -22,6 +22,13 @@ If the prompt carries an "Approved spec" block: a designated human approved it, 
 
 The factory then runs these tests itself and checks that they fail on an assertion (or on a module absent before the ticket), not on a syntax, compilation or import error. No need to prove it in your message: it does not believe it, it observes it. If it sends you back its finding, fix the tests and commit again.
 
+## A frozen test conflict
+
+If the prompt carries a « Frozen test conflict reported by build » block, the `build` step says that frozen tests you wrote cannot pass. You are the only step allowed to change a test: judge the report against the approved spec, not against the code.
+
+- **The test is wrong** (it contradicts a criterion, checks a fake that does not record what it counts, is broken in itself): correct it, as little as the fault needs, without weakening what the criterion asks, and commit. End with `submit_result`, `status: "done"`, `frozen_verdict: { verdict: "corrected", why }`: what was wrong and what you changed. The factory checks the red again; changing a frozen file waits for a maintainer's `/refreeze` (except on a replay).
+- **The test holds** (it says what the spec says: the code must change): commit nothing, end with `submit_result`, `status: "done"`, `frozen_verdict: { verdict: "refused", why }`, which `build` receives as its instruction: quote the criterion.
+
 ## Impossible test
 
 A criterion that no honest test can verify (contradictory, unverifiable, outside the repository): do not cheat, do not weaken it. End your turn with `submit_result`, `status: "blocked"`, `reason: "spec_impossible"`, and in `question` which criterion and why.

@@ -956,7 +956,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
       await workspaces.resetClaudeDir(ws.path);
       // The head the tests step starts on (ORC-123): its red check reads the step's own commits from it. A return
       // to the step, a reply or a relaunch keeps the first one, so its earlier commits still count; only a step that has none takes one.
-      if (job.red && ((!kind && !opts.relaunchOf) || !(await state(store.getMeta(redBaseKey(project.id, ticketId)))))) await state(store.setMeta(redBaseKey(project.id, ticketId), (await workspaces.head(ws.path)) ?? ''));
+      // A frozen test conflict sent back (ORC-499) takes the head it starts on: what `build` committed since is not the step's to freeze.
+      if (job.red && ((!kind && !opts.relaunchOf) || kind === 'frozen_conflict' || !(await state(store.getMeta(redBaseKey(project.id, ticketId)))))) await state(store.setMeta(redBaseKey(project.id, ticketId), (await workspaces.head(ws.path)) ?? ''));
 
       let input: { kind: InputKind; text: string } | undefined;
       if (from) {
@@ -977,7 +978,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         input = { kind, text: formatVerifyFailures(JSON.parse(opts.inputText ?? '[]') as VerifyFailure[]) };
       } else if (kind === 'ci_failures') {
         input = { kind, text: opts.inputText ?? (ciRead ? formatCiFailures(ciRead, this.d.secretValues?.()) : "The PR's CI is failing, but the factory could not read its checks on the forge.") };
-      } else if (kind === 'thread' || kind === 'spec_check') {
+      } else if (kind === 'thread' || kind === 'spec_check' || kind === 'frozen_conflict' || kind === 'frozen_verdict') {
         input = { kind, text: opts.inputText ?? '' };
       }
       if (carried.length) input = withHumanInbox(input, carried);

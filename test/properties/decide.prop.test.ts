@@ -327,6 +327,18 @@ describe('decide — properties over generated sequences (ORC-173)', () => {
       event: { ...(ext('command', { name: REFREEZE, body: '', linearSessionId: 's-q1', author: 'armand', frozen: B }).event as FactoryEvent), actor: 'u-dev', roles: ['team_member'] },
     };
     const refrozen = seq(...delegated('dev'), ...tests('r1', A), ...tests('r2', B), byMember);
+    // A frozen test conflict build reports (ORC-499), then tests corrects the frozen file: on factory/default its print stays.
+    const done = { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] };
+    const report = { ...done, status: 'blocked' as const, question: 'refreeze ?', reason: 'frozen_conflict' as const, frozen_conflict: { tests: ['a.test.ts'], why: 'faux', criterion: 'critère 1', fix: 'corriger' } };
+    const corrected = seq(
+      ...delegated('dev'),
+      ...tests('r1', A),
+      sh({ type: 'run.started', runId: 'r2', job: 'dev', queue: 'dev', claudeSessionId: 'claude-1' }),
+      ext('run.finished', { runId: 'r2', job: 'dev', outcome: 'success', costUsd: 0.5, turns: 3, lastText: 'fini', attempt: 'needs_input', output: report }),
+      sh({ type: 'run.started', runId: 'r3', job: 'tests', queue: 'dev', claudeSessionId: 'claude-1' }),
+      ext('run.finished', { runId: 'r3', job: 'tests', outcome: 'success', costUsd: 0.5, turns: 3, lastText: 'fini', attempt: 'succeeded', output: { ...done, frozen_verdict: { verdict: 'corrected', why: 'faux' } } }),
+      ext('verify.passed', { runId: 'r3', job: 'tests', red: 'assertion', frozen: B, frozenTouched: ['a.test.ts'] }),
+    );
     it(
       'a frozen file is dropped, or its fingerprint changes, only on a /refreeze signed by a designated maintainer',
       () => {
@@ -338,7 +350,7 @@ describe('decide — properties over generated sequences (ORC-173)', () => {
             const e = step.event;
             expect(e.type === 'command' && e.payload.name === REFREEZE && !!e.actor && !!e.roles?.includes('maintainer')).toBe(true);
           }
-        }, [refrozen]);
+        }, [refrozen, corrected]);
       },
       TIMEOUT,
     );

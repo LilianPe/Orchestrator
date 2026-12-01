@@ -95,7 +95,7 @@ export type Stagnation =
  * `diff`: the published commit's diff an AI review reads (ORC-183). `findings`: the blocking findings of the last AI review,
  * which the fix of the review loop reads, with the PR's unresolved threads (ORC-184).
  */
-export type InputKind = 'feedback' | 'ci_failures' | 'thread' | 'verify_failures' | 'spec_check' | 'diff' | 'findings';
+export type InputKind = 'feedback' | 'ci_failures' | 'thread' | 'verify_failures' | 'spec_check' | 'diff' | 'findings' | 'frozen_conflict' | 'frozen_verdict';
 export type QueueName = 'dev' | 'questions';
 
 /** A finding of the AI review the fix contests (ORC-184): its id in the fix's input (`correctness-1`), and why it does not apply. */
@@ -363,16 +363,17 @@ export interface EventPayloads {
   };
   /**
    * `red`: the cause of the `red` check's verdict (ORC-123), for a job checked by it instead of `verify`. `frozen`: the
-   * freeze read with it (ORC-131), on both verdicts, recorded once the run goes on to the build. `sha`: the commit it
+   * freeze read with it (ORC-131), on both verdicts, recorded once the run goes on to the build. `frozenTouched`: after a correction
+   * of a frozen test conflict (ORC-499), the frozen files and harness it changed or deleted. `sha`: the commit it
    * found green (ORC-151), the only one a merge may then carry; absent on the `red` check and on older rows.
    */
   /** `commands`: what `verify` ran on `sha`, for its check on the forge (ORC-151); absent when it ran nothing again. */
   /** `visualProof`: what `verify` decided and took of the visual proof (ORC-176), the captures by their hash. */
   /** `flaky`: the failing tests `verify` reran (ORC-164), with the cause of each attempt; on a pass, only indicative ones. */
   /** `diffClass`: the class of the diff of `sha` against the default branch (ORC-198); absent on a commit found green again, or before ORC-198. */
-  'verify.passed': { runId: string; job: string; output?: AgentOutput; red?: RedCause; frozen?: FrozenTests; sha?: string; commands?: readonly string[]; visualProof?: VisualProof; flaky?: FlakyTest[]; diffClass?: ClassifiedDiff; quality?: DiffQuality; properties?: PropertyRerun };
+  'verify.passed': { runId: string; job: string; output?: AgentOutput; red?: RedCause; frozen?: FrozenTests; frozenTouched?: readonly string[]; sha?: string; commands?: readonly string[]; visualProof?: VisualProof; flaky?: FlakyTest[]; diffClass?: ClassifiedDiff; quality?: DiffQuality; properties?: PropertyRerun };
   /** `tree`: fingerprint of the content checked when the check failed: the commit's tree in a clean check, absent outside git (ORC-187). */
-  'verify.failed': { runId: string; job: string; failures: VerifyFailure[]; tree?: string; red?: RedCause; frozen?: FrozenTests; flaky?: FlakyTest[]; properties?: PropertyRerun };
+  'verify.failed': { runId: string; job: string; failures: VerifyFailure[]; tree?: string; red?: RedCause; frozen?: FrozenTests; frozenTouched?: readonly string[]; flaky?: FlakyTest[]; properties?: PropertyRerun };
   /**
    * An attempt gone without a result (ORC-220): `restart`, cut by a restart of the factory, and no
    * container left to reattach to; `lease`, its lease expired under a living factory. `decide` starts
@@ -475,7 +476,7 @@ export type DecidedEvent =
   | { type: 'ticket.unblocked' }
   | {
       type: 'ticket.patched';
-      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
+      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
     }
   | { type: 'feedback.appended'; item: FeedbackItem }
   /** A question the answer agent relays to the agent that implements, into the run inbox (ORC-182). */
@@ -760,6 +761,12 @@ export interface TicketState {
   specCheckReturns?: number;
   /** The `/changes` rounds since the last approval (ORC-212): one past the preset's bound blocks. */
   specChanges?: number;
+  /**
+   * The frozen test conflicts `build` reported (ORC-499): the returns to `tests` and its refusals, bounded by the preset. `report`,
+   * the conflict as `tests` was given it, while that return is under way; `judgement`, what `tests` said of its correction, until
+   * the red check reads it.
+   */
+  frozenConflict?: { returns: number; refusals: number; report?: string; judgement?: string } | null;
   /** Hash of the workflow version the ticket was decided on first, read for all its later decisions (ORC-149). */
   workflowHash?: string;
 }

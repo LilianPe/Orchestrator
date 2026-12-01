@@ -52,6 +52,8 @@ const HEADINGS: Record<InputKind, string> = {
   thread: 'Message',
   diff: 'Diff to review',
   findings: 'Blocking findings to address',
+  frozen_conflict: 'Frozen test conflict reported by build',
+  frozen_verdict: 'Frozen test conflict: verdict of the tests step',
 };
 
 export function buildPrompt(p: PromptInput): string {
