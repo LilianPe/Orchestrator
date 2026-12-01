@@ -262,6 +262,9 @@ describe.skipIf(!enabled)(`egress proxy (${cli})`, () => {
   it('none: nothing passes, not even the Claude API', async () => {
     expect((await run('none', 'HOME=/tmp npm view is-number@7.0.0 version')).code).not.toBe(0);
     expect((await run('none', fetchIn('https://api.anthropic.com/'))).code).toBe(3);
+    // No tool is pointed at the relay there (ORC-501); one pointed at it all the same is refused, and journaled.
+    const toRelay = 'HTTPS_PROXY=http://127.0.0.1:3128 NODE_USE_ENV_PROXY=1';
+    expect((await run('none', `${toRelay} ${fetchIn('https://api.anthropic.com/')}`)).code).toBe(3);
     const entries = journal('none');
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.every((e) => !e.ok)).toBe(true);

@@ -1,3 +1,7 @@
+import { execFile } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { EgressPolicy } from '../../network/levels.js';
 import type { Exec, ExecResult } from '../exec.js';
@@ -88,6 +92,9 @@ const LIMITED_R1 = { 'factory.attempt': 'r1', 'factory.network': 'limited' };
 /** An engine with no container yet: `run` prints the new id. */
 const empty = () => engine((a) => (a[0] === 'run' ? ok('c1\n') : ok()));
 const runArgs = (calls: { args: string[] }[]) => calls.map((c) => sub(c.args)).find((a) => a[0] === 'run')!;
+/** The variables a `run` sets with a value: `-e NAME=value`. */
+const envOf = (a: string[]) => a.flatMap((x, i) => (a[i - 1] === '-e' && x.includes('=') ? [x] : []));
+const execFileP = promisify(execFile);
 
 describe('ContainerSandboxProvider.create', () => {
   it('looks the attempt up by label, then runs a locked-down container under the daemon uid', async () => {
@@ -204,6 +211,42 @@ describe('ContainerSandboxProvider.create', () => {
     expect(a.slice(-3, -1)).toEqual(['node', '-e']);
     expect(a.at(-1)).toMatch(/listen\(3128, *'127\.0\.0\.1'\)/);
     expect(a.at(-1)).toContain("net.connect('/run/factory/egress/egress.sock')");
+  });
+
+  it('at network none, the CA but no proxy: nothing would be let through it, and the commands run as on a CI (ORC-501)', async () => {
+    const e = empty();
+    const p = new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: e.exec, egress: fakeEgress() });
+    await p.create(req({ network: 'none' }));
+    const env = envOf(runArgs(e.calls));
+    expect(env).toContain('NODE_EXTRA_CA_CERTS=/run/factory/egress-ca.crt');
+    expect(env.filter((v) => /PROXY/i.test(v))).toEqual([]);
+    const a = runArgs(e.calls);
+    expect(a.slice(a.indexOf('--network'), a.indexOf('--network') + 2)).toEqual(['--network', 'none']);
+  });
+
+  it("sends no request of a repository's test to the relay at network none, its own server under any host name reached (ORC-501)", async () => {
+    // The relay at `none` refuses everything, as the egress proxy does: what reaches it is a 403 the test never gets on its CI.
+    const relay = createServer((_, res) => res.writeHead(403).end('relay'));
+    const own = createServer((_, res) => res.end('own'));
+    const port = async (s: Server) => (await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok)), (s.address() as AddressInfo).port);
+    const [relayPort, ownPort] = [await port(relay), await port(own)];
+    try {
+      const reached = async (network: SandboxRequest['network']) => {
+        const e = empty();
+        const p = new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: e.exec, egress: fakeEgress() });
+        await p.create(req({ network }));
+        const env = Object.fromEntries(envOf(runArgs(e.calls)).map((v) => [v.slice(0, v.indexOf('=')), v.slice(v.indexOf('=') + 1).replace(':3128', `:${relayPort}`)]));
+        // `docs.test`, a name of the test's own, resolved by the test to its server on the loopback, as `src/network/proxy.test.ts` does.
+        const script = `require('http').get({ host: 'docs.test', port: ${ownPort}, lookup: (h, o, cb) => (o && o.all ? cb(null, [{ address: '127.0.0.1', family: 4 }]) : cb(null, '127.0.0.1', 4)) }, (r) => { let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => process.stdout.write(r.statusCode + ' ' + b)); })`;
+        const { stdout } = await execFileP(process.execPath, ['-e', script], { env: { PATH: process.env.PATH ?? '', ...env } });
+        return stdout;
+      };
+      // The agent's level keeps the proxy for every tool: the same request goes to the relay.
+      expect(await reached('claude-api')).toBe('403 relay');
+      expect(await reached('none')).toBe('200 own');
+    } finally {
+      await Promise.all([relay, own].map((s) => new Promise((ok) => s.close(ok))));
+    }
   });
 
   it('closes the run’s egress when its container is destroyed, from the run it knows, or when it never runs', async () => {

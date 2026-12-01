@@ -126,15 +126,19 @@ const PROXY = `http://127.0.0.1:${EGRESS_RELAY_PORT}`;
 /** PID 1 of a sandbox with an egress: TCP on the loopback to the proxy's socket, so every tool can use HTTP(S)_PROXY. */
 const relay = (socket: string) => `const net=require('net');net.createServer((c)=>{const u=net.connect('${socket}');c.pipe(u).pipe(c);c.on('error',()=>u.destroy());u.on('error',()=>c.destroy())}).listen(${EGRESS_RELAY_PORT},'127.0.0.1')`;
 /**
- * The proxy's address for every tool, and the factory CA as its trust: Node (claude, npm, yarn),
- * OpenSSL (curl, Python), pip, git.
+ * The proxy's address for every tool: Node (claude, npm, yarn), OpenSSL (curl, Python), pip, git. Not at network `none`
+ * (ORC-501), where the proxy lets nothing through: the commands run there (`verify`, the dry run) as on a CI, a test's own
+ * server under a name of its own reached, not sent to the relay for a 403. Without them nothing gets out either.
  */
-const EGRESS_ENV = [
+const PROXY_ENV = [
   ...['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'YARN_HTTP_PROXY', 'YARN_HTTPS_PROXY'].map((k) => `${k}=${PROXY}`),
   'NO_PROXY=localhost,127.0.0.1',
   'no_proxy=localhost,127.0.0.1',
-  // Node's own fetch (claude's client of the factory MCP) reads the variables above only with it.
+  // Node's own fetch (claude's client of the factory MCP) reads the variables above only with it, and its http(s) agents too.
   'NODE_USE_ENV_PROXY=1',
+];
+/** The factory CA as the tools' trust, at every level. */
+const EGRESS_ENV = [
   ...['NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'CURL_CA_BUNDLE', 'REQUESTS_CA_BUNDLE', 'PIP_CERT', 'GIT_SSL_CAINFO', 'npm_config_cafile', 'YARN_HTTPS_CA_FILE_PATH'].map(
     (k) => `${k}=${EGRESS_CA}`,
   ),
@@ -380,7 +384,7 @@ export class ContainerSandboxProvider implements SandboxProvider {
         ? [
             '--mount', mountArg({ host: dirname(egress), target: EGRESS_DIR, readOnly: true }),
             '--mount', mountArg({ host: this.opts.egress!.caCertPath, target: EGRESS_CA, readOnly: true }),
-            ...EGRESS_ENV.flatMap((v) => ['-e', v]),
+            ...[...(req.network === 'none' ? [] : PROXY_ENV), ...EGRESS_ENV].flatMap((v) => ['-e', v]),
           ]
         : []),
       ...(service ? ['-e', 'DATABASE_URL'] : []),
