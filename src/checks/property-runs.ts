@@ -172,8 +172,9 @@ export function underFactorySettings(path: string, source: string, at: PropertyS
 
 /**
  * The pytest plugin of the factory (`-p factory_properties`): on each Hypothesis test once collected, its runs and seed, with no
- * database to replay, every phase and no `deadline` (ORC-500: as fast-check's time limits, it would end ten times the runs early), over what `@settings`, `@seed` or `@reproduce_failure` set. It writes the names of the files
- * it settled where `FACTORY_PROPERTY_SETTLED` says. Without Hypothesis installed, it settles nothing, and the tests run as written.
+ * database to replay, every phase and no `deadline` (ORC-500, as fast-check's time limits: ten times the examples, ten times the
+ * chances one runs past it on a passing slowdown), over what `@settings`, `@seed` or `@reproduce_failure` set. It writes the names
+ * of the files it settled where `FACTORY_PROPERTY_SETTLED` says. Without Hypothesis installed, it settles nothing, and the tests run as written.
  */
 export const HYPOTHESIS_PLUGIN = `import os
 
@@ -220,7 +221,7 @@ export interface RerunDeps {
 
 /** The first line of a failure of the rerun: what the agent needs to reproduce it. */
 const said = (at: PropertySettings): string =>
-  `Property tests rerun by the factory: ${at.runs} runs, seed ${at.seed}, each test within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s unless it or its harness sets its own (in Python, with pytest-timeout only), whatever the repository sets but its fast-check plugins. Reproduce with fast-check's \`{ numRuns: ${at.runs}, seed: ${at.seed} }\` or Hypothesis' \`@settings(max_examples=${at.runs})\` and \`@seed(${at.seed})\`.`;
+  `Property tests rerun by the factory: ${at.runs} runs, seed ${at.seed}, each test within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s unless it or its harness sets its own (in Python, with pytest-timeout only), whatever the repository sets but its fast-check plugins. Reproduce with fast-check's \`{ numRuns: ${at.runs}, seed: ${at.seed} }\` or Hypothesis' \`@settings(max_examples=${at.runs}, deadline=None)\` and \`@seed(${at.seed})\`.`;
 
 /** Whether a report names `file`: from the repository's root, or from a sub-root (pytest's rootdir). */
 const names = (tests: readonly ReadTest[], file: string): boolean => tests.some((t) => t.file === file || file.endsWith(`/${t.file}`));
