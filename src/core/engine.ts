@@ -590,10 +590,16 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
     return out;
   };
   if (rapide(workflow)) {
-    const files = { ...old.files, ...frozen.files };
-    for (const p of changed) if (!(p in frozen.files)) delete files[p];
-    out.trace.push(`frozen test conflict: ${FANTOME_APPROVER} refreezes ${changed.size} files at ${frozen.sha}`);
-    out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...old, sha: frozen.sha, files, ...frozenDecisions(ticket), ...frozenCriteria(ticket, old.criteria), refrozenBy: FANTOME_APPROVER } } });
+    // What the correction changed, and nothing else: a frozen file or harness the branch changed before it keeps its print, and the
+    // freeze its commit, so that `factory/tests-gelés` still reads every change since the first freeze.
+    const files = { ...newTestsOnly(frozen).files, ...old.files };
+    for (const p of changed) {
+      const print = frozen.files[p];
+      if (print === undefined) delete files[p];
+      else files[p] = print;
+    }
+    out.trace.push(`frozen test conflict: ${FANTOME_APPROVER} refreezes ${changed.size} files changed at ${frozen.sha}`);
+    out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...old, files, ...frozenDecisions(ticket), ...frozenCriteria(ticket, old.criteria), refrozenBy: FANTOME_APPROVER } } });
     return resume();
   }
   // The new tests alone: a frozen file or harness touched keeps its print, and no harness comes in without a refreeze.

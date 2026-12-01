@@ -114,13 +114,15 @@ export abstract class DaemonChecks extends DaemonBase {
       const tests = diff.changed.filter((f) => !f.deleted && isTestFile(f.path)).map((f) => f.path);
       // The property tests the red check took (ORC-261), this pass's or at the head already, and their generators, whoever wrote
       // them and whenever: what a property draws its inputs from. One frozen already keeps its first print (the freeze's merge).
-      const read = await freezeTests([...tests, ...properties, ...(await propertySupport(properties, view))], view);
-      // A correction of a frozen test conflict (ORC-499): the frozen files and harness it changed or deleted, which only a refreeze takes in.
+      const taken = [...tests, ...properties, ...(await propertySupport(properties, view))];
+      // A correction of a frozen test conflict (ORC-499): the frozen files and harness it changed or deleted, which only a refreeze
+      // takes in, read with the rest so that each one still there has its print.
       const old = t.frozenTests;
       if (old && t.frozenConflict?.report !== undefined) {
         const frozenTouched = (await frozenChanges(old, view)).map((c) => c.path);
-        return { ...red, frozen: read, frozenTouched };
+        return { ...red, frozen: await freezeTests([...taken, ...frozenTouched], view), frozenTouched };
       }
+      const read = await freezeTests(taken, view);
       return { ...red, frozen: old ? newTestsOnly(read) : read };
     } catch (err) {
       if (isRepoConfigFault(err)) return { verified: false, cause: 'repo_config', command: '', exitCode: null, detail: err.message };

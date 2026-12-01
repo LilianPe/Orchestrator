@@ -158,8 +158,9 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
 
   it('on the fantome, the preset refreezes the correction itself, as it approves its spec, and build resumes', () => {
     const judged = returned({ activeRunId: undefined, verifyingRunId: 'r1', frozenConflict: { returns: 1, refusals: 0, report: 'the report', judgement: 'j' } });
-    const out = decide(judged, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: CORRECTED }), ghost);
-    expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-2', files: { 'src/core/orchestrator.test.ts': 'f9', 'src/new.test.ts': 'f3', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
+    const out = decide(judged, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: CORRECTED, frozenTouched: ['src/core/orchestrator.test.ts'] }), ghost);
+    // The freeze keeps its commit: `factory/tests-gelés` goes on reading every change since the first freeze.
+    expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/core/orchestrator.test.ts': 'f9', 'src/new.test.ts': 'f3', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
     expect(blocks(out)).toEqual([]);
     expect(starts(out)).toEqual([expect.objectContaining({ job: 'dev', input: 'frozen_verdict', resume: true })]);
     expect(patched(out, 'frozenConflict')).toEqual([{ returns: 1, refusals: 0 }]);
@@ -169,7 +170,15 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     const judged = returned({ activeRunId: undefined, verifyingRunId: 'r1', frozenConflict: { returns: 1, refusals: 0, report: 'the report', judgement: 'j' } });
     const read: FrozenTests = { sha: 'sha-2', files: { 'src/new.test.ts': 'f3' } };
     const out = decide(judged, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: read, frozenTouched: ['src/core/orchestrator.test.ts'] }), ghost);
-    expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-2', files: { 'src/new.test.ts': 'f3', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
+    expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/new.test.ts': 'f3', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
+  });
+
+  it('on the fantome, what build changed before its report is not refrozen with the correction: a frozen harness, a harness it added', () => {
+    const judged = returned({ activeRunId: undefined, verifyingRunId: 'r1', frozenConflict: { returns: 1, refusals: 0, report: 'the report', judgement: 'j' } });
+    // The red check reads every harness file at the head: build's change to `vitest.config.ts` and its new setup file among them.
+    const read: FrozenTests = { sha: 'sha-2', files: { 'src/core/orchestrator.test.ts': 'f9', 'vitest.config.ts': 'f8', 'vitest.setup.ts': 'f7' } };
+    const out = decide(judged, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: read, frozenTouched: ['src/core/orchestrator.test.ts'] }), ghost);
+    expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/core/orchestrator.test.ts': 'f9', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
   });
 
   it('a human relaunch gives the returns back, as it does the other bounds, and drops a return under way', () => {
