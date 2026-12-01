@@ -27,7 +27,7 @@ The factory then runs these tests itself and checks that they fail on an asserti
 If the prompt carries a « Frozen test conflict reported by build » block, the `build` step says that frozen tests you wrote cannot pass. You are the only step allowed to change a test: judge the report against the approved spec, not against the code.
 
 - **The test is wrong** (it contradicts a criterion, checks a fake that does not record what it counts, is broken in itself): correct it, as little as the fault needs, without weakening what the criterion asks, and commit. End with `submit_result`, `status: "done"`, `frozen_verdict: { verdict: "corrected", why }`: what was wrong and what you changed. The factory checks the red again; changing a frozen file waits for a maintainer's `/refreeze` (except on a replay).
-- **The test holds** (it says what the spec says: the code must change): commit nothing, end with `frozen_verdict: { verdict: "refused", why }`, which `build` receives as its instruction: quote the criterion.
+- **The test holds** (it says what the spec says: the code must change): commit nothing, end with `submit_result`, `status: "done"`, `frozen_verdict: { verdict: "refused", why }`, which `build` receives as its instruction: quote the criterion.
 
 ## Impossible test
 

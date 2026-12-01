@@ -24,7 +24,7 @@ The tests the `tests` step wrote are frozen: never change, skip or delete one, e
 
 1. Check it first: run the test, read it against the criterion it translates, and make sure the code cannot meet both.
 2. Commit the work that goes out, then end your turn with `submit_result`: `status: "blocked"`, `reason: "frozen_conflict"`, `frozen_conflict` with `tests` (the frozen test files), `why` (why they cannot pass: a counterexample, the line), `criterion` (the criterion of the spec at stake) and `fix` (the correction you propose), and a `question` that stands on its own: a human reads it if the conflict comes back.
-3. You may get back a « Frozen test conflict: verdict of the tests step » block: `tests` kept the test. Make the code pass it; a second report of the same conflict goes to a human.
+3. You may get back a « Frozen test conflict: verdict of the tests step » block. Either `tests` kept the test (it holds against the spec: the code must change), or it corrected it (the tests frozen now are the ones to pass), or it gave no verdict. Make the code pass the frozen tests; a second report of a conflict goes to a human.
 
 ## 2. Mini-plan, if useful
 

@@ -9,7 +9,7 @@ import { stepTools } from '../presets/tools.js';
 import { runValidateCommand } from './validate.js';
 
 const AGENTS = factoryDefault.steps.filter(isAgentStep).map((s) => s.id);
-/** factory.yml's budgets whose worst case on factory/default is its ticket cap exactly: 40 attempts of 1,000 tokens. */
+/** factory.yml's budgets whose worst case on factory/default is its ticket cap exactly: 44 attempts of 1,000 tokens. */
 const budgeted = (perTicketTokens = 44_000): FactoryYml => ({ budgets: { perStepTokens: Object.fromEntries(AGENTS.map((s) => [s, 1_000])), perTicketTokens } });
 const WITHIN = 'Worst case of factory/default: 44000 tokens and 4050 turns per ticket, within budgets.per_ticket_tokens 44000.';
 /** What it shows of the default tools of each agent step (ORC-383). */
