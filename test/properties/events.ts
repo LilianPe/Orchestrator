@@ -182,8 +182,8 @@ const PAYLOADS: { [K in EventType]: fc.Arbitrary<EventPayloads[K]> } = {
               ...(attempt === 'needs_input' || attempt === 'spec_impossible'
                 ? { output: { status: 'blocked' as const, summary: 's', question: 'pourquoi ?', ...(attempt === 'spec_impossible' ? { reason: attempt } : p.costUsd ? FROZEN_CONFLICT : {}), tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] } }
                 : {}),
-              // The verdict of `tests` on a frozen test conflict sent back to it (ORC-499), a refusal or a correction.
-              ...(attempt === 'succeeded' && p.job === 'tests' ? { output: { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [], frozen_verdict: { verdict: p.costUsd ? ('refused' as const) : ('corrected' as const), why: 'parce que' } } } : {}),
+              // The verdict of `tests` on a frozen test conflict sent back to it (ORC-499), a refusal or a correction, or none.
+              ...(attempt === 'succeeded' && p.job === 'tests' && !blocked ? { output: { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [], frozen_verdict: { verdict: p.costUsd ? ('refused' as const) : ('corrected' as const), why: 'parce que' } } } : {}),
               ...(attempt === 'succeeded' && intake ? { output: { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [], intake } } : {}),
               // A spec run's spec, passing `spec_check` or not (ORC-212).
               ...(attempt === 'succeeded' && p.job === 'spec' ? { output: { status: 'done' as const, summary: 's', tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [], spec: SPECS[p.costUsd ? 0 : 1]! } } : {}),
@@ -300,11 +300,13 @@ const attempt: fc.Arbitrary<DraftEntry[]> = fc
     outcome: fc.constantFrom('success' as const, 'success' as const, 'failure' as const, 'limit' as const),
     verdict: fc.constantFrom('verify.failed' as const, 'verify.failed' as const, 'verify.passed' as const),
     frozen,
+    // What a correction of a frozen test conflict changed of the freeze (ORC-499), as the red check names it.
+    touched: fc.constantFrom<string[] | undefined>(undefined, [], ['a.test.ts'], ['vitest.config.ts', 'b.test.ts']),
   })
-  .map(({ runId: id, job: j, outcome, verdict, frozen: f }): DraftEntry[] => {
+  .map(({ runId: id, job: j, outcome, verdict, frozen: f, touched }): DraftEntry[] => {
     const finished: Draft = { type: 'run.finished', payload: { runId: id, job: j, outcome, costUsd: 0.5, turns: 3, lastText: 'fini' } };
     // The red check of the tests step reads a freeze with its verdict (ORC-131).
-    const freeze = j === 'tests' && f ? { frozen: f } : {};
+    const freeze = j === 'tests' && f ? { frozen: f, ...(touched ? { frozenTouched: touched } : {}) } : {};
     const report: Draft =
       verdict === 'verify.passed'
         ? { type: 'verify.passed', payload: { runId: id, job: j, ...freeze } }
