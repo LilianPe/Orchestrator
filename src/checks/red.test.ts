@@ -401,6 +401,8 @@ describe('checkRed reads the runner report (ORC-342)', () => {
     expect(await of('vitest run --testTimeout=10000')).toEqual({ line: 'npm test --', runner: 'vitest', ownTimeout: true });
     expect(await of('vitest run --test-timeout 10000')).toMatchObject({ ownTimeout: true });
     expect(await of('vitest run')).toEqual({ line: 'npm test --', runner: 'vitest' });
+    // Only the last command's: the one the files reach.
+    expect(await of('jest --testTimeout=60000 legacy && vitest run')).toEqual({ line: 'npm test --', runner: 'vitest' });
   });
 
   it('reads the script of the last command, through yarn too, past its variables (ORC-412)', async () => {

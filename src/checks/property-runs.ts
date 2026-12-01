@@ -23,8 +23,17 @@ const TIMEOUT_FLAG = `--testTimeout=${PROPERTY_TEST_TIMEOUT_MS}`;
 /** One the repository's command sets already, in either spelling: vitest refuses the flag twice. */
 const SET_TIMEOUT = /\s*--test(?:Timeout|-timeout)(?:=|\s+)\S+/;
 
-/** Whether `script`, the body of the npm script a command runs, sets the per-test timeout: the rerun cannot replace that one. */
-export const setsTimeout = (script: string): boolean => SET_TIMEOUT.test(script);
+/** Where the last command of a shell line starts: the one the appended files and flags reach, the runner's. */
+const lastStart = (line: string): number => {
+  const sep = [...line.matchAll(/&&|\|\||[;|]/g)].at(-1);
+  return sep ? sep.index + sep[0].length : 0;
+};
+
+/** `line` without the timeout its last command sets: another command's is not the runner's. */
+const withoutTimeout = (line: string): string => line.slice(0, lastStart(line)) + line.slice(lastStart(line)).replace(SET_TIMEOUT, '');
+
+/** Whether the last command of `script`, the body of the npm script a command runs, sets the per-test timeout: the rerun cannot replace that one. */
+export const setsTimeout = (script: string): boolean => SET_TIMEOUT.test(script.slice(lastStart(script)));
 
 /** A runner's timeout in a test's failure message, with its value: vitest's (a test's or a hook's), jest's, pytest-timeout's. */
 const TIMEOUT = /(?:Test|Hook) timed out in (\d+) ?ms|Exceeded timeout of (\d+) ?ms|Timeout \(?>([\d.]+)s/;
@@ -266,7 +275,7 @@ export async function rerunProperties(
         await deps.write(file, settled.source);
       }
       // jest reads its files as patterns. A file the command's configuration leaves out is no failure: its report says it did not run.
-      await run(`${line.replace(SET_TIMEOUT, '')} --passWithNoTests${timeout} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
+      await run(`${withoutTimeout(line)} --passWithNoTests${timeout} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
     };
     const ran = await rewriteAndRun().then(() => undefined, (err: unknown) => ({ err }));
     // Both failed: the files not put back, and what broke the run, which is the cause.

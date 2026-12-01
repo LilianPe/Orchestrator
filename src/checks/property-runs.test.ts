@@ -259,6 +259,9 @@ describe('the rerun of the property tests (ORC-261)', () => {
     expect(lines[0]!.line).toBe(vitestLine);
     await rerunProperties(js, { js: { line: 'npm test --', runner: 'vitest', ownTimeout: true } }, deps, at);
     expect(lines[1]!.line).toBe("npm test -- --passWithNoTests 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'");
+    // Another command's timeout is not the runner's: it stays, and the runner's is replaced.
+    await rerunProperties(js, { js: { line: 'npx jest --testTimeout=60000 legacy && npx vitest run --testTimeout=3000', runner: 'vitest' } }, deps, at);
+    expect(lines[2]!.line).toMatch(/^npx jest --testTimeout=60000 legacy && npx vitest run --passWithNoTests --testTimeout=120000 '/);
   });
 
   it('when the run and the put back both fail, says both: what broke the run is the cause (ORC-500)', async () => {
