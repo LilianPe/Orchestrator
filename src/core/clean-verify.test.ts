@@ -1489,6 +1489,15 @@ describe('flaky tests in verify (ORC-164)', () => {
     expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
   });
 
+  it('a run without its tests that breaks down leaves the verdict the agent’s, not an infrastructure failure (ORC-501)', async () => {
+    // A setup that cannot run twice on the same checkout: the run without the tests sets it up a second time.
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { setup: ['mkdir generated'] });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
+    expect(sandboxes.created.map((c) => c.runId)).toContain('r1-verify-without-setup');
+  });
+
   it('a test that passes on its rerun on the commit is flaky there, not the environment’s, even failing on the base (ORC-501)', async () => {
     const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed', 'passed'] }, base: { 'cart total': ['failed'] } });
     const res = await runCleanVerify(req);

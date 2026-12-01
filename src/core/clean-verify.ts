@@ -312,12 +312,15 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     const environment = properties?.failures.length ? undefined : failingOnBase(ran, standing);
     if (environment) {
       // Set up as the commit's was, its services new: each command run once more without its tests failing on the base.
-      await setUp('verify-without', cloneDir, config.services);
-      const passed = await inBox('verify-without', cloneDir, [], async (id) => {
-        const run = reportRun(sandboxes, id, env);
-        for (const { run: r, tests } of environment) if ((await exitWithout(run, r.line, r.runner!, tests.map((t) => ({ id: t.test, name: t.name })))) !== 0) return false;
-        return true;
-      }, withServices);
+      // A breakdown there (a setup that cannot run twice on the checkout, a sandbox) leaves the verdict, already known, the agent's.
+      const passed = await (async () => {
+        await setUp('verify-without', cloneDir, config.services);
+        return inBox('verify-without', cloneDir, [], async (id) => {
+          const run = reportRun(sandboxes, id, env);
+          for (const { run: r, tests } of environment) if ((await exitWithout(run, r.line, r.runner!, tests.map((t) => ({ id: t.test, name: t.name })))) !== 0) return false;
+          return true;
+        }, withServices);
+      })().catch(() => false);
       if (passed) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in the same sandbox: ${environment.flatMap(({ tests }) => tests.map((t) => `\`${t.test}\` (\`${t.command}\`)`)).join(', ')}`);
     }
     failures.push(...settled.failures, ...(properties?.failures ?? []));
