@@ -214,11 +214,4 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     const out = decide(blocked, reply, workflow as Workflow);
     expect(patched(out, 'frozenConflict')).toEqual([null]);
   });
-
-  it('a reply to tests blocked during the return resumes that return: the report stays, the bounds come back', () => {
-    const blocked = ticket({ blocked: true, blockKind: 'question', blockedJob: 'tests', frozenConflict: { returns: 1, refusals: 0, report: 'a return under way' } });
-    const reply = { ...ev('session.prompted', { linearSessionId: 's-dev', body: 'criterion 3 stands', author: 'Lilian' }), actor: 'u-lead', roles: ['team_member', 'repo_writer'] } as FactoryEvent;
-    const out = decide(blocked, reply, workflow as Workflow);
-    expect(patched(out, 'frozenConflict')).toEqual([{ returns: 0, refusals: 0, report: 'a return under way' }]);
-  });
 });

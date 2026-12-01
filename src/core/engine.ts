@@ -874,13 +874,13 @@ function resetRedCi(out: Decision, ticket: TicketState | undefined): void {
  * red-CI count and the « Loop » guard reset; by a machine event (a timer, red CI itself), it does not, or a timer armed before
  * the block would undo it.
  */
-function unblock(out: Decision, event: FactoryEvent, ticket: TicketState, workflow: Workflow): void {
+function unblock(out: Decision, event: FactoryEvent, ticket: TicketState): void {
   out.events.push({ type: 'ticket.unblocked' });
-  if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket, workflow);
+  if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket);
 }
 
 /** What a human relaunch of a blocked ticket gives back (`unblock`), even when the lift waits on blockers (ORC-432, `startReaction`). */
-function giveBoundsBack(out: Decision, ticket: TicketState, workflow: Workflow): void {
+function giveBoundsBack(out: Decision, ticket: TicketState): void {
   resetRedCi(out, ticket);
   // The human review rounds too (ORC-190): the reply to their own bound relaunches on the feedback it kept.
   resetHumanRounds(out, ticket);
@@ -896,13 +896,9 @@ function giveBoundsBack(out: Decision, ticket: TicketState, workflow: Workflow):
   // And the spec's bounds (ORC-212): the draft a reply relaunches gets its return and its rounds back.
   if (ticket.specCheckReturns) out.events.push({ type: 'ticket.patched', patch: { specCheckReturns: 0 } });
   if (ticket.specChanges) out.events.push({ type: 'ticket.patched', patch: { specChanges: 0 } });
-  // And the returns to the tests after a frozen test conflict (ORC-499). A return under way is dropped with them, a step the human
-  // relaunches being no verdict on it; but a reply to the step the conflict went back to resumes that step, on the same report.
-  const c = ticket.frozenConflict;
-  if (c) {
-    const resumesReturn = c.report !== undefined && ticket.blockedJob !== undefined && ticket.blockedJob === reactionJob(workflow, 'frozenConflict')?.name;
-    out.events.push({ type: 'ticket.patched', patch: { frozenConflict: resumesReturn ? { returns: 0, refusals: 0, report: c.report, ...(c.judgement ? { judgement: c.judgement } : {}) } : null } });
-  }
+  // And the returns to the tests after a frozen test conflict (ORC-499).
+  // A return under way is dropped with them: a step the human relaunches is no verdict on it.
+  if (ticket.frozenConflict) out.events.push({ type: 'ticket.patched', patch: { frozenConflict: null } });
 }
 
 /** The relaunches still in the window at the time of the event: never the clock, so that a replay decides the same. */
@@ -1689,11 +1685,11 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
   if (refused(ticket, job)) return out;
   const waits = heldByWait(ticket, job);
   if (waits) {
-    liftOnWait(out, event, ticket, workflow, pending);
+    liftOnWait(out, event, ticket, pending);
     out.trace.push(`${pending.job} not started, ${waits}`);
     return out;
   }
-  unblock(out, event, ticket, workflow);
+  unblock(out, event, ticket);
   // Off the ticket with this decision: the start it makes is the outbox's now, at least once.
   out.events.push({ type: 'pending.cleared', job: pending });
   // A round was counted when it was decided; a human reply gave the rounds back (`unblock`): this start is the first of the new ones (ORC-190).
@@ -1706,8 +1702,8 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
  * A blocked ticket relaunched while it waits on its blockers keeps its block (ORC-432): `lift`, the step the relaunch resumes, is
  * made in place of the wait's start once they are done, with the block's lift (`blockersDone`); a human gives the bounds back now.
  */
-function liftOnWait(out: Decision, event: FactoryEvent, ticket: TicketState, workflow: Workflow, lift: PendingJob): void {
-  if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket, workflow);
+function liftOnWait(out: Decision, event: FactoryEvent, ticket: TicketState, lift: PendingJob): void {
+  if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket);
   out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift } } });
   out.trace.push(`${LIFT_ON_WAIT}: ${lift.job}`);
 }
@@ -1743,11 +1739,11 @@ function startReaction(out: Decision, event: FactoryEvent, ticket: TicketState |
   // blocked one keeps its block, the step it resumes the wait's lift (`liftOnWait`, ORC-432).
   const waits = heldByWait(ticket, job);
   if (waits) {
-    if (lifts) liftOnWait(out, event, ticket!, workflow, { job: job.name, ...(input ? { input } : {}) });
+    if (lifts) liftOnWait(out, event, ticket!, { job: job.name, ...(input ? { input } : {}) });
     out.trace.push(`${job.name} not started, ${waits}`);
     return out;
   }
-  if (lifts) unblock(out, event, ticket!, workflow);
+  if (lifts) unblock(out, event, ticket!);
   if (r.debounceMs && !merged) {
     const inbox = ((event.type === 'session.prompted' || event.type === 'session.mentioned') && !!event.payload.kind) || event.type === 'pr.reviewed';
     out.timers.push({ kind: 'debounce', slot: job.name, ms: r.debounceMs, payload: { job: job.name, ...(inbox ? { inbox: true as const } : {}) } });
@@ -2653,7 +2649,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
         out.trace.push(`timer.fired debounce: ${job.name} not started, the ticket left Human Review`);
         return out;
       }
-      if (ticket?.blocked && !refused(ticket, job)) unblock(out, event, ticket, workflow);
+      if (ticket?.blocked && !refused(ticket, job)) unblock(out, event, ticket);
       humanRound(out, ticket, workflow, job, () => startRun(out, event, ticket, job, { input: job.input }));
       return out;
     }
@@ -2739,7 +2735,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       cancelWork(out, 'built-in pr.merged: work cancelled');
       dropRelayed(out, ticket);
       // And its block lifted.
-      if (ticket?.blocked) unblock(out, event, ticket, workflow);
+      if (ticket?.blocked) unblock(out, event, ticket);
       break;
     case 'pr.closed': {
       // Closed without merge (ORC-134): the run is cancelled as by a stop, then the reactions apply. The close
