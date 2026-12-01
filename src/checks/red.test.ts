@@ -557,6 +557,16 @@ describe('checkRed reruns the property tests of the step under the factory setti
     expect(files[PROPERTY]).toBe(ORIGINAL);
   });
 
+  it('a rerun with no report of its tests is no red: a property stuck in a loop, a run past the cap, a command its flags break (ORC-500)', async () => {
+    const { d, files } = stepWithProperty('');
+    const run = d.run;
+    const stuck = { ...d, run: async (command: string) => (command.includes('--testTimeout=') ? (d.commands.push(command), { exitCode: null, output: 'killed at the cap' }) : run(command)) };
+    const red = await checkRed('npx vitest run', stuck);
+    expect(red).toMatchObject({ verified: false, cause: 'error' });
+    expect(red.detail).toMatch(/no report of their tests[^\n]*\(exit none: stopped\)\n[\s\S]*killed at the cap/);
+    expect(files[PROPERTY]).toBe(ORIGINAL);
+  });
+
   it('a property test that fails fast at the factory runs keeps its red: failing is what a red test does', async () => {
     const { d, files } = stepWithProperty(jsonReport([{ name: PROPERTY, tests: [{ fullName: 'p', status: 'failed', failureMessages: [ASSERTION_FAILURE] }] }]));
     expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: true, cause: 'assertion' });

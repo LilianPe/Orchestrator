@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { isRecord } from '../adapters/graphql-pages.js';
 import { ANSI } from './log-excerpt.js';
+import { readTests } from './flaky.js';
 import { rerunProperties, setsTimeout, timeoutNote } from './property-runs.js';
 import { missingProperties, propertyTestFiles, propertyTests } from './properties.js';
 import { isTestFile, isTestSpec, normalizePath } from './test-files.js';
@@ -363,9 +364,12 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
   if (red.cause !== 'assertion' || !own.length || !runner || !deps.files) return red;
-  const slow = await timedOutProperties(own, { line, runner, ...(ownTimeout ? { ownTimeout } : {}) }, deps, deps.files);
-  if (!slow.length) return red;
-  return verdict('error', `${timeoutNote(slow)} verify reruns the property tests so once they are frozen: make the property faster now.\n${tail}`, ran, exitCode);
+  const rerun = await rerunAtRed(own, { line, runner, ...(ownTimeout ? { ownTimeout } : {}) }, deps, deps.files);
+  // A rerun with no report of its tests is what verify's would be once they are frozen: a test that never yields to its timeout
+  // (a synchronous property stuck in a loop), a run past the cap, a command its flags break.
+  if (rerun.unread) return verdict('error', `${UNREAD} (exit ${rerun.unread.exitCode ?? 'none: stopped'})\n${rerun.unread.output.slice(-4000)}`, ran, exitCode);
+  if (!rerun.timedOut.length) return red;
+  return verdict('error', `${timeoutNote(rerun.timedOut)} verify reruns the property tests so once they are frozen: make the property faster now.\n${tail}`, ran, exitCode);
 }
 
 /** The verdict a reading of the run gives: a missing module or symbol is judged against the base. */
@@ -382,22 +386,30 @@ async function redOf(reading: TestRunReading, tests: readonly string[], deps: Re
   return verdict(cause, `${DETAIL[cause]} (${reading.missing.map((m) => m.symbol ?? m.module).join(', ')})`);
 }
 
+const UNREAD = 'The property tests of the step, run as verify reruns them once they are frozen, gave no report of their tests: verify would fail on them so.';
+
 /**
  * The step's property tests run as `verify` reruns them (ORC-500): the factory's runs and timeout, over the repository's, each
- * rewritten file put back as the step left it. Failing is what a red test does; only the tests that ran out of time are returned. A
- * file the run did not write (the pytest plugin's list of the files it settled) reads empty.
+ * rewritten file put back as the step left it. Failing is what a red test does: returned are the tests that ran out of time, and
+ * the first run that exited red with no readable report (`unread`). A file the run did not write (the pytest plugin's list of the
+ * files it settled) reads empty.
  */
-async function timedOutProperties(files: readonly string[], test: { line: string; runner: Runner; ownTimeout?: true }, deps: RedDeps, io: NonNullable<RedDeps['files']>): Promise<string[]> {
+async function rerunAtRed(files: readonly string[], test: { line: string; runner: Runner; ownTimeout?: true }, deps: RedDeps, io: NonNullable<RedDeps['files']>): Promise<{ timedOut: string[]; unread?: { exitCode: number | null; output: string } }> {
   const sources = new Map(await Promise.all(files.map(async (f) => [f, isPython(f) ? undefined : await io.read(f)] as const)));
   const env = (vars: Record<string, string>) => Object.entries(vars).map(([k, v]) => `export ${k}=${quote(v)}; `).join('');
+  let unread: { exitCode: number | null; output: string } | undefined;
   const { timedOut } = await rerunProperties(sources, test.runner === 'pytest' ? { py: test.line } : { js: test }, {
     write: io.write,
     read: (p) => io.read(p).catch(() => ''),
-    run: (l, runner, vars) => runWithReport(`${env(vars)}${l}`, runner, deps),
+    run: async (l, runner, vars) => {
+      const r = await runWithReport(`${env(vars)}${l}`, runner, deps);
+      if (r.exitCode !== 0 && !readTests(r.report)) unread ??= r;
+      return r;
+    },
     counts: () => true,
     restore: true,
   });
-  return timedOut;
+  return { timedOut, ...(unread ? { unread } : {}) };
 }
 
 /**
