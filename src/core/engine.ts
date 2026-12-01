@@ -586,7 +586,9 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
   // `build` resumes its session with what became of its report: the tests it must pass now. On a ticket blocked meanwhile, the
   // block keeps it for its lift (`startNext`), as any end of the red check.
   const resume = (): Decision => {
-    const text = `${c.report}\n\nThe \`${job.name}\` step corrected the tests${c.judgement ? `: ${c.judgement}` : '.'}\nThe tests frozen now are the ones to pass.`;
+    // No judgement: `tests` ended without a `frozen_verdict`, so nothing says it corrected anything.
+    const what = c.judgement ? `corrected the tests: ${c.judgement}` : 'gave no verdict on the report.';
+    const text = `${c.report}\n\nThe \`${job.name}\` step ${what}\nThe tests frozen now are the ones to pass.`;
     if (build && ticket?.blocked) startNext(out, at.event, ticket, build);
     else if (build) startRun(out, at.event, ticket, build, { input: 'frozen_verdict', inputText: text, resume: true });
     return out;

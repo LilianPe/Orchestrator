@@ -183,6 +183,14 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/core/orchestrator.test.ts': 'f9', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
   });
 
+  it('tests ending without a verdict is not told to build as a correction', () => {
+    const silent = returned({ activeRunId: undefined, verifyingRunId: 'r1', frozenConflict: { returns: 1, refusals: 0, report: 'the report' } });
+    const out = decide(silent, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: { sha: 'sha-2', files: {} }, frozenTouched: [] }), workflow);
+    const [start] = starts(out) as { inputText: string }[];
+    expect(start!.inputText).toContain('gave no verdict');
+    expect(start!.inputText).not.toContain('corrected the tests');
+  });
+
   it('a ticket blocked while the red check of a correction ran keeps its block: build waits for its lift, no second block', () => {
     const stopped = returned({ activeRunId: undefined, verifyingRunId: 'r1', blocked: true, blockKind: 'stuck', blockReason: 'Stopped by a human.', frozenConflict: { returns: 1, refusals: 0, report: 'the report', judgement: 'j' } });
     const added: FrozenTests = { sha: 'sha-2', files: { 'src/new.test.ts': 'f3' } };
