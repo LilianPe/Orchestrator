@@ -212,6 +212,12 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/new.test.ts': 'f3', 'src/core/orchestrator.test.ts': 'f1', 'vitest.config.ts': 'f2' } }]);
   });
 
+  it('a red check row with no frozenTouched, an older one, is replayed as it was decided: its read is frozen as given', () => {
+    const read: FrozenTests = { sha: 'sha-2', files: { 'src/new.test.ts': 'f3', 'vitest.setup.ts': 'f7' } };
+    const out = decide(returned({ activeRunId: undefined, verifyingRunId: 'r1', frozenConflict: null }), ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: read }), workflow);
+    expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/new.test.ts': 'f3', 'vitest.setup.ts': 'f7', 'src/core/orchestrator.test.ts': 'f1', 'vitest.config.ts': 'f2' } }]);
+  });
+
   it('a new delegation starts the ticket afresh: a return left under way by a stopped run is dropped, its count with it', () => {
     const stopped = ticket({ delegated: false, frozenConflict: { returns: 1, refusals: 0, report: 'a return under way' } });
     const out = decide(stopped, ev('ticket.delegated', { linearSessionId: 's-2' }), workflow);
