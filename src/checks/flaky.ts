@@ -246,6 +246,19 @@ export async function rerunOnBase(runs: readonly CommandRun[], run: Run, at: Sta
   }
 }
 
+/**
+ * The failing tests of `runs` when every failure is theirs and each fails on the base commit too (ORC-501): the commit changed
+ * nothing of the verdict, the environment did. Undefined when a failed command has no test to blame, a failing test that
+ * counts was not rerun on the base or passed there, or nothing failed.
+ */
+export function failingOnBase(runs: readonly CommandRun[], at: Standing): FlakyTest[] | undefined {
+  const failed = runs.filter((r) => settle([r], at).failures.length);
+  const tests = failed.flatMap((r) => r.tests.filter((t) => standing(t, at) !== 'indicative'));
+  const unexplained = failed.some((r) => r.notRerun || r.notOnBase || !r.tests.some((t) => standing(t, at) !== 'indicative'));
+  const onBase = (t: FlakyTest) => t.attempts.some((a) => a.on === 'base' && a.outcome === 'failed');
+  return tests.length && !unexplained && tests.every(onBase) ? tests : undefined;
+}
+
 /** What the reruns of a counted test found, for the agent: not caused by its work, or flaky. */
 function found(t: FlakyTest): string {
   const again = t.attempts.find((a) => a.on === 'head' && a.attempt === 2)?.outcome;

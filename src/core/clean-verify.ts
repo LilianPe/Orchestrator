@@ -9,7 +9,7 @@ import { ANTI_CHEAT_CHECK, antiCheatCheck, justifiedRemovals } from '../checks/a
 import { checkDependencies, DEPENDENCY_CHECK, manifestKind, type ManifestChange } from '../checks/deps.js';
 import { parseDiff, type DiffFile } from '../checks/diff.js';
 import { DIFF_SIZE_CHECK, diffSizeCheck } from '../checks/diff-size.js';
-import { counts, needsBase, readTests, rerunOnBase, runAndRerun, settle, type CommandRun, type FlakyTest, type KnownFlaky, type Run, type Standing } from '../checks/flaky.js';
+import { counts, failingOnBase, needsBase, readTests, rerunOnBase, runAndRerun, settle, type CommandRun, type FlakyTest, type KnownFlaky, type Run, type Standing } from '../checks/flaky.js';
 import { checkFrozen, FREEZE_CHECK, isFrozenHarness, type FrozenTests } from '../checks/freeze.js';
 import { checkForbiddenPaths, FORBIDDEN_CHECK, type ForbiddenView } from '../checks/forbidden-paths.js';
 import { coverageOf, QUALITY_MAX_FILES, qualityArgv, readQuality, unmeasured, type CoverageAsk, type DiffQuality } from '../checks/diff-quality.js';
@@ -29,7 +29,7 @@ import { recipeStart, type PreviewRecipe } from './agent-output.js';
 import { classifyBranch, type ClassifiedDiff } from './diff-class.js';
 import { runSealedSetup } from './sealed-setup.js';
 import type { VerifyFailure } from './types.js';
-import { cappedExit, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
+import { cappedExit, EnvironmentFailure, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
 
 /** Its coreutils' grace after the cap: a command that ignores the signal is killed. */
 const KILL_AFTER_S = 10;
@@ -309,6 +309,8 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       await inBox('verify-base', beforeDir, [], (id) => rerunOnBase(ran, reportRun(sandboxes, id, env), standing), withServices);
     }
     const settled = settle(ran, standing);
+    const environment = properties?.failures.length ? undefined : failingOnBase(ran, standing);
+    if (environment) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in the same sandbox: ${environment.map((t) => `\`${t.test}\` (\`${t.command}\`)`).join(', ')}`);
     failures.push(...settled.failures, ...(properties?.failures ?? []));
     flaky = settled.flaky;
     if (failures.length) return verdict();

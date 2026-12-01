@@ -22,7 +22,7 @@ import { RepoConfigRefusal } from '../config/repo-config.js';
 import { BUNDLE_TARGET } from '../publish/extract.js';
 import { OutputPolicy, type Capture } from '../publish/output-policy.js';
 import { runCleanVerify, verifyCommand, type CleanVerifyRequest } from './clean-verify.js';
-import { VERIFY_TIMEOUT_MS } from './verify.js';
+import { EnvironmentFailure, VERIFY_TIMEOUT_MS } from './verify.js';
 
 const BRANCH = 'factory/orc-1-x';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -1447,7 +1447,8 @@ describe('flaky tests in verify (ORC-164)', () => {
   };
 
   it('criteria 1 and 2: reruns a failing test once on the commit and once on the base, each in its sandbox, the cause of each attempt recorded', async () => {
-    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } });
+    // `cart sum` passes on the base: the commit broke it, so the failure is the agent's (ORC-501).
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart sum': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'], 'cart sum': ['passed'] } });
     const res = await runCleanVerify(req);
     expect(res.ok).toBe(false);
     expect(res.flaky).toEqual([
@@ -1459,14 +1460,30 @@ describe('flaky tests in verify (ORC-164)', () => {
           { on: 'base', attempt: 1, outcome: 'failed', durationMs: expect.any(Number), output: 'AssertionError: cart total broke' },
         ],
       },
+      expect.objectContaining({ test: 'src/a.test.ts > cart sum', attempts: [expect.objectContaining({ on: 'head' }), expect.objectContaining({ on: 'head' }), expect.objectContaining({ on: 'base', outcome: 'passed' })] }),
     ]);
     expect(res.failures).toHaveLength(1);
     expect(res.failures[0]!.output).toContain('`src/a.test.ts > cart total`: failed again on its rerun; fails on the base commit too: not caused by this ticket');
+    expect(res.failures[0]!.output).toContain('`src/a.test.ts > cart sum`: failed again on its rerun; passes on the base commit');
     // Each run, then the read of its report.
     expect(sandboxes.ran.map((r) => r.box)).toEqual(['r1-verify', 'r1-verify', 'r1-verify', 'r1-verify', 'r1-verify-base', 'r1-verify-base']);
     const baseBox = sandboxes.created.find((c) => c.runId === 'r1-verify-base')!;
     expect(baseBox).toMatchObject({ network: 'none', mounts: [] });
     expect(baseBox.workspacePath).toBe(join(req.workDir, 'before'));
+  });
+
+  it('every failing test fails on the base commit too: a failure of the environment, no verdict the agent is sent (ORC-501)', async () => {
+    const { req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } });
+    const err = await runCleanVerify(req).then(() => undefined, (e: unknown) => e);
+    expect(err).toBeInstanceOf(EnvironmentFailure);
+    expect((err as Error).message).toBe('the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`node bin/vitest run`)');
+  });
+
+  it('a command that fails with no test to rerun is the agent’s, whatever its other tests do on the base (ORC-501)', async () => {
+    const { req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { commands: ['node bin/vitest run', 'exit 2'] });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run', 'exit 2']);
   });
 
   it('a test that passes on its rerun is said flaky to the agent, still counted: only a known flaky test is indicative', async () => {
