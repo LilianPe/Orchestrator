@@ -269,7 +269,8 @@ export async function rerunProperties(
       await run(`${line.replace(SET_TIMEOUT, '')} --passWithNoTests${timeout} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
     };
     const ran = await rewriteAndRun().then(() => undefined, (err: unknown) => ({ err }));
-    if (deps.restore) await putBack(rewritten, sources, deps);
+    // Both failed: the files not put back, and what broke the run, which is the cause.
+    if (deps.restore) await putBack(rewritten, sources, deps).catch((err: Error) => Promise.reject(ran ? new Error(`${err.message}, after the rerun failed: ${(ran.err as Error).message}`) : err));
     if (ran) throw ran.err;
   }
   if (py.length && lines.py) {

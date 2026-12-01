@@ -261,6 +261,22 @@ describe('the rerun of the property tests (ORC-261)', () => {
     expect(lines[1]!.line).toBe("npm test -- --passWithNoTests 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'");
   });
 
+  it('when the run and the put back both fail, says both: what broke the run is the cause (ORC-500)', async () => {
+    const { deps } = fake();
+    let wrote = 0;
+    const broken: RerunDeps = {
+      ...deps,
+      restore: true,
+      write: async () => {
+        if (wrote++) throw new Error('sandbox gone');
+      },
+      run: async () => {
+        throw new Error('exec lost');
+      },
+    };
+    await expect(rerunProperties(js, { js: vitest }, broken, at)).rejects.toThrow(/not put back[^\n]*sandbox gone, after the rerun failed: exec lost/);
+  });
+
   it('gives jest its files as patterns, escaped', async () => {
     const { deps, lines } = fake();
     await rerunProperties(new Map([['app/[id]/orc-1.property-1.test.ts', "import fc from 'fast-check';\nfc.assert(p);"]]), { js: { line: 'npx jest', runner: 'jest' } }, deps, at);
