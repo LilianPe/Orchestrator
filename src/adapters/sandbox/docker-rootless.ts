@@ -127,7 +127,7 @@ const PROXY = `http://127.0.0.1:${EGRESS_RELAY_PORT}`;
 const relay = (socket: string) => `const net=require('net');net.createServer((c)=>{const u=net.connect('${socket}');c.pipe(u).pipe(c);c.on('error',()=>u.destroy());u.on('error',()=>c.destroy())}).listen(${EGRESS_RELAY_PORT},'127.0.0.1')`;
 /**
  * The proxy's address for every tool: Node (claude, npm, yarn), OpenSSL (curl, Python), pip, git. Not at network `none`
- * (ORC-501), where the proxy lets nothing through: the commands run there (`verify`, the dry run, the red check, a take-over) as on a CI, a test's own
+ * (ORC-501), where the proxy lets nothing through: the commands run there (`verify`, the dry run, the red check, a take-over) with no proxy, as on a CI, a test's own
  * server under a name of its own reached, not sent to the relay for a 403. Without them nothing gets out either.
  */
 const PROXY_ENV = [

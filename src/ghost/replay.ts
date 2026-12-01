@@ -89,9 +89,9 @@ function draw(seed: string, key: string): number {
   return createHash('sha256').update(`${seed}\0${key}`).digest().readUInt32BE(0) / 2 ** 32;
 }
 
-/** A ticket with two PRs to compare: its environment did not fail, and the factory opened one. */
 /** Counted apart, out of the comparison: its environment not rebuilt, or its run blocked on a failure of the environment (ORC-501). */
 const envFailed = (t: GhostTicket) => t.env === 'failed' || t.envBlock !== undefined;
+/** A ticket with two PRs to compare: not counted apart (`envFailed`), and the factory opened one. */
 const comparable = (t: GhostTicket) => !envFailed(t) && t.outcome === 'pr' && t.factoryPr !== undefined;
 
 /**

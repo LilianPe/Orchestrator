@@ -1476,7 +1476,7 @@ describe('flaky tests in verify (ORC-164)', () => {
     const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } });
     const err = await runCleanVerify(req).then(() => undefined, (e: unknown) => e);
     expect(err).toBeInstanceOf(EnvironmentFailure);
-    expect((err as Error).message).toBe('the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`node bin/vitest run`)');
+    expect((err as Error).message).toBe('the failing tests fail on the base commit too, in a sandbox set up as the commit\'s: `src/a.test.ts > cart total` (`node bin/vitest run`)');
     // Without them the command passes, in a sandbox of its own set up as the commit's: no other cause failed it.
     expect(sandboxes.ran.filter((r) => r.box === 'r1-verify-without').map((r) => r.command)).toContainEqual(expect.stringContaining("node bin/vitest run -t '^(?!(?:.* )?(?:cart total)$)'"));
   });

@@ -126,7 +126,7 @@ describe('a human push on the agent branch (ORC-159)', () => {
 
     it('a check whose failing tests fail on the base too says so, not a breakdown, and stays the push\'s block (ORC-501)', () => {
       const t = after(ticket(), push(), decide(ticket(), push(), workflow));
-      const error = 'the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`npm test`)';
+      const error = 'the failing tests fail on the base commit too, in a sandbox set up as the commit\'s: `src/a.test.ts > cart total` (`npm test`)';
       const out = decide(t, verdict('verify.errored', { error, cause: 'environment' }), workflow);
       const blocked = out.events.find((e) => e.type === 'ticket.blocked') as { kind: string; reason: string };
       expect(blocked.kind).toBe('human_push');

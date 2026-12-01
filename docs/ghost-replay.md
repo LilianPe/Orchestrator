@@ -130,7 +130,7 @@ GitHub login (`--judge`, required): the tickets whose human PR they wrote are le
 
 **Report**: ticket by ticket (grades, assumptions, cost, start commit), the environment failures apart and out of the comparison,
 the total cost, both shares (mergeable, and mergeable as is) each against its threshold, and the verdict: `met` when both reach
-their thresholds, `below` otherwise, or `incomplete` while a ticket has not run (`pending`) or a pair waits for its grades. A ticket the factory left without a PR, or blocked, counts as not mergeable.
+their thresholds, `below` otherwise, or `incomplete` while a ticket has not run (`pending`) or a pair waits for its grades. A ticket the factory left without a PR, or blocked, counts as not mergeable; one blocked on a failure of the environment (`envBlock`, ORC-501) is counted apart instead, with the environment failures, while that block holds.
 
 ## Commands
 
@@ -155,5 +155,5 @@ when judged, by git in the project's checkout: from the ticket's start to its PR
 - **The dry run on each start commit** (criterion 3): the dry run exists and runs on a given commit
   ([dry-run.md](dry-run.md), ORC-408), but `factory ghost start` does not call it yet. Every ticket's environment is
   `unchecked` until then, and the report says how many: the hook is `GhostTicket.env` (`ok`, `failed`, `unchecked`), which the
-  report already keeps out of the comparison when `failed`.
+  report already keeps out of the comparison when `failed`, as it does a ticket blocked on a failure of the environment (`envBlock`, ORC-501).
 - The pilot repository (ORC-137) is a decision still to take.

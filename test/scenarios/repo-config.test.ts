@@ -254,7 +254,7 @@ describe("verify's refusals of the repository's config", () => {
   });
 
   it('ORC-501: failing tests that fail on the base commit too block as the environment’s, under infra, nothing sent to the agent', async () => {
-    const error = 'the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`npm test`)';
+    const error = 'the failing tests fail on the base commit too, in a sandbox set up as the commit\'s: `src/a.test.ts > cart total` (`npm test`)';
     const h = createHarness({ sandboxed: true, cleanVerify: async () => Promise.reject(new EnvironmentFailure(error)) });
     await delegate(h);
     const t = await h.ticket();

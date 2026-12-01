@@ -401,7 +401,7 @@ describe('decide — verify.errored (ORC-151)', () => {
   });
 
   it('failures the base commit has too block as the environment’s, under infra, and the agent is not sent them (ORC-501)', () => {
-    const error = 'the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`npm test`)';
+    const error = 'the failing tests fail on the base commit too, in a sandbox set up as the commit\'s: `src/a.test.ts > cart total` (`npm test`)';
     const out = decide(checking(), { ...errored(), payload: { runId: 'r1', job: 'dev', error, cause: 'environment' } } as FactoryEvent, workflow);
     expect(out.effects.some((e) => e.kind === 'start_run')).toBe(false);
     const reason = `The checks of dev fail on the base commit too: a failure of the environment, not of the agent's work. ${error[0]!.toUpperCase()}${error.slice(1)}.`;

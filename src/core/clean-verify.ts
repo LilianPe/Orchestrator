@@ -40,7 +40,7 @@ const DEADLINE_GRACE_MS = 60_000;
 
 export interface CleanVerifyRequest {
   sandboxes: SandboxProvider;
-  /** The attempt's: its sandboxes are `<runId>-bundle`, `<runId>-prepare`, `<runId>-verify-setup` and `<runId>-verify`, so `recover()` finds them among the dead. */
+  /** The attempt's: its sandboxes are `<runId>-bundle`, `<runId>-prepare`, `<runId>-verify-setup`, `<runId>-verify`, `<runId>-verify-base` and `<runId>-verify-without` (each with its `-setup`), so `recover()` finds them among the dead. */
   runId: string;
   ticketId: string;
   branch: string;
@@ -322,7 +322,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
           return true;
         }, withServices);
       })().catch(() => false);
-      if (passed) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in the same sandbox: ${environment.flatMap(({ tests }) => tests.map((t) => `\`${t.test}\` (\`${t.command}\`)`)).join(', ')}`);
+      if (passed) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in a sandbox set up as the commit's: ${environment.flatMap(({ tests }) => tests.map((t) => `\`${t.test}\` (\`${t.command}\`)`)).join(', ')}`);
     }
     failures.push(...settled.failures, ...(properties?.failures ?? []));
     flaky = settled.flaky;
