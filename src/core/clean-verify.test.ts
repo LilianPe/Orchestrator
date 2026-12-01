@@ -1473,10 +1473,28 @@ describe('flaky tests in verify (ORC-164)', () => {
   });
 
   it('every failing test fails on the base commit too: a failure of the environment, no verdict the agent is sent (ORC-501)', async () => {
-    const { req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } });
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } });
     const err = await runCleanVerify(req).then(() => undefined, (e: unknown) => e);
     expect(err).toBeInstanceOf(EnvironmentFailure);
     expect((err as Error).message).toBe('the failing tests fail on the base commit too, in the same sandbox: `src/a.test.ts > cart total` (`node bin/vitest run`)');
+    // Without them the command passes, in a sandbox of its own set up as the commit's: no other cause failed it.
+    expect(sandboxes.ran.filter((r) => r.box === 'r1-verify-without').map((r) => r.command)).toContainEqual(expect.stringContaining("node bin/vitest run -t '^(?!(?:.* )?(?:cart total)$)'"));
+  });
+
+  it('a command that still fails without its tests failing on the base is the agent’s: an exit no test carries (ORC-501)', async () => {
+    // `cart ok` passes in the first run, fails in the run without `cart total`: something else broke the command.
+    const { req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed', 'failed'] }, base: { 'cart total': ['failed'] } });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
+  });
+
+  it('a test that passes on its rerun on the commit is flaky there, not the environment’s, even failing on the base (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed', 'passed'] }, base: { 'cart total': ['failed'] } });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures[0]!.output).toContain('flaky on this commit; fails on the base commit too');
+    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without');
   });
 
   it('a command that fails with no test to rerun is the agent’s, whatever its other tests do on the base (ORC-501)', async () => {

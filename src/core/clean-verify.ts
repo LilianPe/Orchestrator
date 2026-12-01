@@ -9,7 +9,7 @@ import { ANTI_CHEAT_CHECK, antiCheatCheck, justifiedRemovals } from '../checks/a
 import { checkDependencies, DEPENDENCY_CHECK, manifestKind, type ManifestChange } from '../checks/deps.js';
 import { parseDiff, type DiffFile } from '../checks/diff.js';
 import { DIFF_SIZE_CHECK, diffSizeCheck } from '../checks/diff-size.js';
-import { counts, failingOnBase, needsBase, readTests, rerunOnBase, runAndRerun, settle, type CommandRun, type FlakyTest, type KnownFlaky, type Run, type Standing } from '../checks/flaky.js';
+import { counts, failingOnBase, needsBase, readTests, rerunOnBase, runAndRerun, settle, withoutLine, type CommandRun, type FlakyTest, type KnownFlaky, type Run, type Standing } from '../checks/flaky.js';
 import { checkFrozen, FREEZE_CHECK, isFrozenHarness, type FrozenTests } from '../checks/freeze.js';
 import { checkForbiddenPaths, FORBIDDEN_CHECK, type ForbiddenView } from '../checks/forbidden-paths.js';
 import { coverageOf, QUALITY_MAX_FILES, qualityArgv, readQuality, unmeasured, type CoverageAsk, type DiffQuality } from '../checks/diff-quality.js';
@@ -310,7 +310,17 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     }
     const settled = settle(ran, standing);
     const environment = properties?.failures.length ? undefined : failingOnBase(ran, standing);
-    if (environment) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in the same sandbox: ${environment.map((t) => `\`${t.test}\` (\`${t.command}\`)`).join(', ')}`);
+    if (environment) {
+      // Set up as the commit's was, its services new: each command run once more without its tests failing on the base.
+      await setUp('verify-without', cloneDir, config.services);
+      const passed = await inBox('verify-without', cloneDir, [], async (id) => {
+        const run = reportRun(sandboxes, id, env);
+        for (const { run: r, tests } of environment) if ((await run(withoutLine(r.line, r.runner!, tests.map((t) => ({ id: t.test, name: t.name }))), r.runner)).exitCode !== 0) return false;
+        return true;
+      }, withServices);
+      const named = environment.flatMap(({ tests }) => tests.map((t) => `\`${t.test}\` (\`${t.command}\`)`));
+      if (passed) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in the same sandbox: ${named.join(', ')}`);
+    }
     failures.push(...settled.failures, ...(properties?.failures ?? []));
     flaky = settled.flaky;
     if (failures.length) return verdict();

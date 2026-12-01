@@ -247,16 +247,16 @@ export async function rerunOnBase(runs: readonly CommandRun[], run: Run, at: Sta
 }
 
 /**
- * The failing tests of `runs` when every failure is theirs and each fails on the base commit too (ORC-501): the commit changed
- * nothing of the verdict, the environment did. Undefined when a failed command has no test to blame, a failing test that
- * counts was not rerun on the base or passed there, or nothing failed.
+ * The failed commands of `runs`, each with its failing tests, when every failure is theirs and each failed again on its rerun
+ * and on the base commit (ORC-501): the commit changed nothing of the verdict, the environment did, once each command also
+ * passes without them (`withoutLine`: an exit can have a cause no test carries). Undefined when a failed command has no test
+ * to blame, a failing test that counts was not rerun on the base, passed on its rerun or on the base, or nothing failed.
  */
-export function failingOnBase(runs: readonly CommandRun[], at: Standing): FlakyTest[] | undefined {
-  const failed = runs.filter((r) => settle([r], at).failures.length);
-  const tests = failed.flatMap((r) => r.tests.filter((t) => standing(t, at) !== 'indicative'));
-  const unexplained = failed.some((r) => r.notRerun || r.notOnBase || !r.tests.some((t) => standing(t, at) !== 'indicative'));
-  const onBase = (t: FlakyTest) => t.attempts.some((a) => a.on === 'base' && a.outcome === 'failed');
-  return tests.length && !unexplained && tests.every(onBase) ? tests : undefined;
+export function failingOnBase(runs: readonly CommandRun[], at: Standing): { run: CommandRun; tests: FlakyTest[] }[] | undefined {
+  const failed = runs.filter((r) => settle([r], at).failures.length).map((run) => ({ run, tests: run.tests.filter((t) => standing(t, at) !== 'indicative') }));
+  const failedOn = (t: FlakyTest, on: TestAttempt['on'], attempt: number) => t.attempts.some((a) => a.on === on && a.attempt === attempt && a.outcome === 'failed');
+  const explained = ({ run, tests }: (typeof failed)[number]) => !run.notRerun && !run.notOnBase && tests.length > 0 && tests.every((t) => failedOn(t, 'head', 2) && failedOn(t, 'base', 1));
+  return failed.length && failed.every(explained) ? failed : undefined;
 }
 
 /** What the reruns of a counted test found, for the agent: not caused by its work, or flaky. */
