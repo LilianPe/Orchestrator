@@ -11,6 +11,49 @@ import { isPython, parse, stringValue, ts } from './ts-ast.js';
 /** The factory's number of runs of each property, `numRuns` in fast-check, `max_examples` in Hypothesis. */
 export const PROPERTY_RUNS = 1000;
 
+/**
+ * The timeout of each test the factory reruns (ORC-500), over the repository's, which is set for its own runs: ten times as many
+ * runs can take ten times as long. Bounded, so a slow test fails as a timeout well within `verify`'s cap; one that never hands back
+ * to the runner (a synchronous loop) is stopped by the cap alone.
+ */
+export const PROPERTY_TEST_TIMEOUT_MS = 120_000;
+
+/** Each runner's flag for it: vitest and jest take the same, and win over the configuration's. pytest's goes through the plugin. */
+const TIMEOUT_FLAG = `--testTimeout=${PROPERTY_TEST_TIMEOUT_MS}`;
+/** One the repository's command sets already, in either spelling: vitest refuses the flag twice. */
+const SET_TIMEOUT = /\s*--test(?:Timeout|-timeout)(?:=|\s+)\S+/;
+
+/** Where the last command of a shell line starts: the one the appended files and flags reach, the runner's. */
+const lastStart = (line: string): number => {
+  const sep = [...line.matchAll(/&&|\|\||[;|]/g)].at(-1);
+  return sep ? sep.index + sep[0].length : 0;
+};
+
+/** `line` without the timeout its last command sets: another command's is not the runner's. */
+const withoutTimeout = (line: string): string => line.slice(0, lastStart(line)) + line.slice(lastStart(line)).replace(SET_TIMEOUT, '');
+
+/** Whether the last command of `script`, the body of the npm script a command runs, sets the per-test timeout: the rerun cannot replace that one. */
+export const setsTimeout = (script: string): boolean => SET_TIMEOUT.test(script.slice(lastStart(script)));
+
+/** A runner's timeout in a test's failure message, with its value: vitest's (a test's or a hook's), jest's, pytest-timeout's. */
+const TIMEOUT = /(?:Test|Hook) timed out in (\d+) ?ms|Exceeded timeout of (\d+) ?ms|Timeout \(?>([\d.]+)s/;
+
+/**
+ * The seconds a test had when its failure message is a runner's timeout: the factory's, or one its test or its harness set, which
+ * wins over it. Not Hypothesis' `deadline`, which the rerun turns off.
+ */
+function timeoutSeconds(message: string): number | undefined {
+  const m = TIMEOUT.exec(message);
+  if (!m) return undefined;
+  return m[3] !== undefined ? Number(m[3]) : Number(m[1] ?? m[2]) / 1000;
+}
+
+export const isTimeout = (message: string): boolean => timeoutSeconds(message) !== undefined;
+
+/** What a failure says of the tests that ran out of time, each with the time it had. */
+export const timeoutNote = (tests: readonly string[]): string =>
+  `A property test ran out of time: a timeout, not a counterexample. The factory gives each test ${PROPERTY_TEST_TIMEOUT_MS / 1000} s at ${PROPERTY_RUNS} runs, unless the test or its harness sets its own: ${tests.join(', ')}.`;
+
 /** A seed both take: a positive 32-bit integer. */
 export const drawSeed = (): number => randomInt(1, 2 ** 31);
 
@@ -129,10 +172,13 @@ export function underFactorySettings(path: string, source: string, at: PropertyS
 
 /**
  * The pytest plugin of the factory (`-p factory_properties`): on each Hypothesis test once collected, its runs and seed, with no
- * database to replay and every phase, over what `@settings`, `@seed` or `@reproduce_failure` set. It writes the names of the files
- * it settled where `FACTORY_PROPERTY_SETTLED` says. Without Hypothesis installed, it settles nothing, and the tests run as written.
+ * database to replay, every phase and no `deadline` (ORC-500, as fast-check's time limits: ten times the examples, ten times the
+ * chances one runs past it on a passing slowdown), over what `@settings`, `@seed` or `@reproduce_failure` set. It writes the names
+ * of the files it settled where `FACTORY_PROPERTY_SETTLED` says. Without Hypothesis installed, it settles nothing, and the tests run as written.
  */
 export const HYPOTHESIS_PLUGIN = `import os
+
+import pytest
 
 try:
     from hypothesis import Phase, settings
@@ -143,15 +189,18 @@ except ImportError:
 def pytest_collection_modifyitems(items):
     runs = int(os.environ["FACTORY_PROPERTY_RUNS"])
     seed = int(os.environ["FACTORY_PROPERTY_SEED"])
+    timeout = ${PROPERTY_TEST_TIMEOUT_MS / 1000}
     settled = set()
     for item in items if settings else []:
         obj = getattr(item, "obj", None)
         test = getattr(obj, "__func__", obj)
         if not getattr(test, "is_hypothesis_test", False):
             continue
-        test._hypothesis_internal_use_settings = settings(test._hypothesis_internal_use_settings, max_examples=runs, derandomize=False, database=None, phases=tuple(Phase))
+        test._hypothesis_internal_use_settings = settings(test._hypothesis_internal_use_settings, max_examples=runs, derandomize=False, database=None, deadline=None, phases=tuple(Phase))
         test._hypothesis_internal_use_seed = seed
         test._hypothesis_internal_use_reproduce_failure = None
+        if item.config.pluginmanager.hasplugin("timeout"):
+            item.add_marker(pytest.mark.timeout(timeout), append=False)
         settled.add(os.path.basename(str(getattr(item, "path", None) or item.fspath)))
     with open(os.environ["FACTORY_PROPERTY_SETTLED"], "w") as out:
         out.write("\\n".join(sorted(settled)))
@@ -166,11 +215,13 @@ export interface RerunDeps {
   read(path: string): Promise<string>;
   /** Whether a failing test counts: a known flaky one does not (ORC-164). */
   counts(test: ReadTest): boolean;
+  /** Each JS or TS file rewritten put back as it was once its run is over (the red check, on the step's worktree), not left rewritten. */
+  restore?: true;
 }
 
 /** The first line of a failure of the rerun: what the agent needs to reproduce it. */
 const said = (at: PropertySettings): string =>
-  `Property tests rerun by the factory: ${at.runs} runs, seed ${at.seed}, whatever the repository sets but its fast-check plugins. Reproduce with fast-check's \`{ numRuns: ${at.runs}, seed: ${at.seed} }\` or Hypothesis' \`@settings(max_examples=${at.runs})\` and \`@seed(${at.seed})\`.`;
+  `Property tests rerun by the factory: ${at.runs} runs, seed ${at.seed}, each test within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s unless it or its harness sets its own (in Python, with pytest-timeout only), whatever the repository sets but its fast-check plugins. Reproduce with fast-check's \`{ numRuns: ${at.runs}, seed: ${at.seed} }\` or Hypothesis' \`@settings(max_examples=${at.runs}, deadline=None)\` and \`@seed(${at.seed})\`.`;
 
 /** Whether a report names `file`: from the repository's root, or from a sub-root (pytest's rootdir). */
 const names = (tests: readonly ReadTest[], file: string): boolean => tests.some((t) => t.file === file || file.endsWith(`/${t.file}`));
@@ -181,16 +232,19 @@ const names = (tests: readonly ReadTest[], file: string): boolean => tests.some(
  * TS files are rewritten where they are checked out. Each run is judged by its report: a failing test that counts fails it, a
  * run without a readable report (it did not load, a hook failed) fails it on any exit but 0, and an exit
  * no test carries (a coverage threshold missed on these few files) does not; a file its report does not name is not run again.
- * No rerun when no file ran again and none failed.
+ * No rerun when no file ran again and none failed. Each test has `PROPERTY_TEST_TIMEOUT_MS`, the repository's other tests keep theirs;
+ * `timedOut`: the tests that ran out of time, each with the time it had. With `restore`, each file rewritten is put back, each on its
+ * own: one that cannot be is thrown once they all were tried.
  */
 export async function rerunProperties(
   sources: ReadonlyMap<string, string | undefined>,
-  lines: { js?: { line: string; runner: Runner }; py?: string },
+  lines: { js?: { line: string; runner: Runner; ownTimeout?: true }; py?: string },
   deps: RerunDeps,
   at: PropertySettings = { runs: PROPERTY_RUNS, seed: drawSeed() },
-): Promise<{ rerun?: PropertyRerun; failures: VerifyFailure[] }> {
+): Promise<{ rerun?: PropertyRerun; failures: VerifyFailure[]; timedOut: string[] }> {
   const files = [...sources.keys()];
   const failures: VerifyFailure[] = [];
+  const timedOut: string[] = [];
   const [py, js] = [files.filter(isPython), files.filter((f) => !isPython(f))];
   const notRun = [...(lines.js ? [] : js), ...(lines.py ? [] : py)];
   const run = async (line: string, runner: Runner, of: readonly string[], env: Record<string, string> = {}) => {
@@ -198,18 +252,36 @@ export async function rerunProperties(
     const tests = readTests(r.report);
     const failed = tests?.filter((t) => t.status === 'failed' && deps.counts(t));
     if (tests) notRun.push(...of.filter((f) => !names(tests, f)));
-    if (failed ? failed.length : r.exitCode !== 0) failures.push({ command: line, exitCode: r.exitCode, output: `${said(at)}\n${r.output}` });
+    const late = (failed ?? []).flatMap((t) => {
+      const s = timeoutSeconds(t.message);
+      return s === undefined ? [] : [`${t.id} (${s} s)`];
+    });
+    timedOut.push(...late);
+    if (failed ? failed.length : r.exitCode !== 0) failures.push({ command: line, exitCode: r.exitCode, output: `${said(at)}\n${late.length ? `${timeoutNote(late)}\n` : ''}${r.output}` });
   };
   const unsettled: string[] = [];
   if (js.length && lines.js) {
-    for (const file of js) {
-      const settled = underFactorySettings(file, sources.get(file) ?? '', at);
-      if (settled.calls) await deps.write(file, settled.source);
-      else unsettled.push(file);
-    }
-    // jest reads its files as patterns. A file the command's configuration leaves out is no failure: its report says it did not run.
-    const runner = lines.js.runner;
-    await run(`${lines.js.line} --passWithNoTests ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
+    const { line, runner, ownTimeout } = lines.js;
+    // The npm script's own timeout (`ownTimeout`) wins, as the harness's does: a second flag would make vitest refuse the run.
+    const timeout = ownTimeout ? '' : ` ${TIMEOUT_FLAG}`;
+    const rewritten: string[] = [];
+    const rewriteAndRun = async () => {
+      for (const file of js) {
+        const settled = underFactorySettings(file, sources.get(file) ?? '', at);
+        if (!settled.calls) {
+          unsettled.push(file);
+          continue;
+        }
+        rewritten.push(file);
+        await deps.write(file, settled.source);
+      }
+      // jest reads its files as patterns. A file the command's configuration leaves out is no failure: its report says it did not run.
+      await run(`${withoutTimeout(line)} --passWithNoTests${timeout} ${js.map((f) => quote(runner === 'jest' ? escape(f) : f)).join(' ')}`, runner, js);
+    };
+    const ran = await rewriteAndRun().then(() => undefined, (err: unknown) => ({ err }));
+    // Both failed: the files not put back, and what broke the run, which is the cause.
+    if (deps.restore) await putBack(rewritten, sources, deps).catch((err: Error) => Promise.reject(ran ? new Error(`${err.message}, after the rerun failed: ${(ran.err as Error).message}`) : err));
+    if (ran) throw ran.err;
   }
   if (py.length && lines.py) {
     const dir = `/tmp/factory-properties-${randomUUID()}`;
@@ -220,6 +292,13 @@ export async function rerunProperties(
     const settled = new Set((await deps.read(report)).split('\n'));
     unsettled.push(...py.filter((f) => !settled.has(posix.basename(f))));
   }
-  if (!failures.length && files.every((f) => notRun.includes(f))) return { failures };
-  return { rerun: { ...at, files, unsettled, notRun, found: failures.length > 0 }, failures };
+  if (!failures.length && files.every((f) => notRun.includes(f))) return { failures, timedOut };
+  return { rerun: { ...at, files, unsettled, notRun, found: failures.length > 0 }, failures, timedOut };
+}
+
+/** `files` written back as `sources` has them, each on its own; those that could not be, thrown once all were tried. */
+async function putBack(files: readonly string[], sources: ReadonlyMap<string, string | undefined>, deps: Pick<RerunDeps, 'write'>): Promise<void> {
+  const failed: string[] = [];
+  for (const f of files) await deps.write(f, sources.get(f) ?? '').catch((err: Error) => failed.push(`${f}: ${err.message}`));
+  if (failed.length) throw new Error(`property tests not put back after their rerun: ${failed.join('; ')}`);
 }

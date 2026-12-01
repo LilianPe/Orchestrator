@@ -417,7 +417,7 @@ async function measureQuality(sandboxes: Boxes, id: string, added: ReadonlyMap<s
  * Each command as the red check runs it (`testCommand`, ORC-420): the line its files and flags are appended to, and the runner
  * it names, from the commit's `package.json` for a script npm, pnpm or yarn runs. Read before any of its code runs, each file once.
  */
-export async function testCommands(git: CloneGit, sha: string, commands: readonly string[], measured = false): Promise<Map<string, { line: string; runner?: Runner; coverage?: CoverageAsk }>> {
+export async function testCommands(git: CloneGit, sha: string, commands: readonly string[], measured = false): Promise<Map<string, { line: string; runner?: Runner; ownTimeout?: true; coverage?: CoverageAsk }>> {
   const read = new Map<string, Promise<string | undefined>>();
   const showAtHead = (p: string) => read.get(p) ?? read.set(p, show(git, sha, p)).get(p)!;
   return new Map(
@@ -439,11 +439,14 @@ async function propertySourcesAt(git: CloneGit, sha: string, ticketId: string, c
 }
 
 /** The first command that runs each language's tests, the files to append: vitest or jest, pytest. */
-function linesOf(tests: ReadonlyMap<string, { line: string; runner?: Runner }>): { js?: { line: string; runner: Runner }; py?: string } {
-  const of = (runners: readonly Runner[]) => [...tests.values()].find((t): t is { line: string; runner: Runner } => !!t.runner && runners.includes(t.runner));
+function linesOf(tests: ReadonlyMap<string, { line: string; runner?: Runner; ownTimeout?: true }>): { js?: { line: string; runner: Runner; ownTimeout?: true }; py?: string } {
+  const of = (runners: readonly Runner[]) => [...tests.values()].find((t): t is { line: string; runner: Runner; ownTimeout?: true } => !!t.runner && runners.includes(t.runner));
   const [js, py] = [of(['vitest', 'jest']), of(['pytest'])];
-  return { ...(js ? { js: { line: js.line, runner: js.runner } } : {}), ...(py ? { py: py.line } : {}) };
+  return { ...(js ? { js: { line: js.line, runner: js.runner, ...(js.ownTimeout ? { ownTimeout: js.ownTimeout } : {}) } } : {}), ...(py ? { py: py.line } : {}) };
 }
+
+/** The suffix of a file being written into a sandbox, until it is whole. */
+export const WRITING = '.factory-writing';
 
 /** What one write of a file into a sandbox carries, in base64: well under the 128 KiB a single argument may weigh on Linux. */
 const WRITE_CHUNK = 64 * 1024;
@@ -452,25 +455,43 @@ const WRITE_CHUNK = 64 * 1024;
 const MAX_SETTLED_BYTES = 64 * 1024;
 
 /**
- * The rerun of the property tests in sandbox `id`, where the commands ran: what it writes goes in base64, whose letters no shell
- * reads, a chunk per exec.
+ * `content` written to `path` in sandbox `id`, in base64, whose letters no shell reads, a chunk per exec, beside it first
+ * (`WRITING`) and moved over it by the last: a write cut short leaves the file as it was.
+ */
+export async function writeInSandbox(sandboxes: Pick<Boxes, 'exec'>, id: string, path: string, content: string): Promise<void> {
+  const b64 = Buffer.from(content).toString('base64');
+  const at = quote(path);
+  const part = quote(`${path}${WRITING}`);
+  const chunks = Array.from({ length: Math.max(1, Math.ceil(b64.length / WRITE_CHUNK)) }, (_, i) => b64.slice(i * WRITE_CHUNK, (i + 1) * WRITE_CHUNK));
+  const steps = chunks.map((c, i) => `${i ? '' : `mkdir -p -- "$(dirname -- ${at})" && `}printf %s ${c} | base64 -d ${i ? '>>' : '>'} ${part}${i === chunks.length - 1 ? ` && mv -f -- ${part} ${at}` : ''}`);
+  for (const step of steps) {
+    const out = await sandboxes.exec(id, ['bash', '--norc', '-c', step]);
+    if (out.code !== 0) throw new Error(`${path} not written (sandbox): ${out.stderr.trim()}`);
+  }
+}
+
+/**
+ * The text of the regular file `path` in sandbox `id`, read within `REPORT_READ_S`, its first `maxBytes` when given; rejects when it
+ * is no regular file or cannot be read. A regular file only: the agent's code, still running, could have put a pipe in its place.
+ */
+export async function readInSandbox(sandboxes: Pick<Boxes, 'exec'>, id: string, path: string, maxBytes?: number): Promise<string> {
+  const at = quote(path);
+  const read = maxBytes === undefined ? `cat -- ${at}` : `head -c ${maxBytes} -- ${at}`;
+  const r = await sandboxes.exec(id, ['bash', '--norc', '-c', `[ -f ${at} ] && timeout ${REPORT_READ_S} ${read}`]);
+  if (r.code !== 0) throw new Error(`${path} not read (sandbox): ${r.stderr.trim() || 'no regular file'}`);
+  return r.stdout;
+}
+
+/**
+ * The rerun of the property tests in sandbox `id`, where the commands ran.
  */
 function sandboxRerun(sandboxes: Boxes, id: string, env: Record<string, string>, standing: Standing): RerunDeps {
   return {
-    write: async (path: string, content: string) => {
-      const b64 = Buffer.from(content).toString('base64');
-      const at = quote(path);
-      const chunks = Array.from({ length: Math.max(1, Math.ceil(b64.length / WRITE_CHUNK)) }, (_, i) => b64.slice(i * WRITE_CHUNK, (i + 1) * WRITE_CHUNK));
-      const steps = chunks.map((c, i) => `${i ? '' : `mkdir -p -- "$(dirname -- ${at})" && `}printf %s ${c} | base64 -d ${i ? '>>' : '>'} ${at}`);
-      for (const step of steps) {
-        const out = await sandboxes.exec(id, ['bash', '--norc', '-c', step]);
-        if (out.code !== 0) throw new Error(`${path} not written (sandbox): ${out.stderr.trim()}`);
-      }
-    },
+    write: (path: string, content: string) => writeInSandbox(sandboxes, id, path, content),
     run: (line: string, runner: Runner, extra: Record<string, string>) => reportRun(sandboxes, id, { ...env, ...extra })(line, runner),
     counts: (t) => counts(t, standing),
     // A regular file only: the agent's code, still running, could have put a pipe in its place.
-    read: async (path: string) => (await sandboxes.exec(id, ['bash', '--norc', '-c', `[ -f ${quote(path)} ] && timeout ${REPORT_READ_S} head -c ${MAX_SETTLED_BYTES} ${quote(path)}`])).stdout,
+    read: (path: string) => readInSandbox(sandboxes, id, path, MAX_SETTLED_BYTES).catch(() => ''),
   };
 }
 

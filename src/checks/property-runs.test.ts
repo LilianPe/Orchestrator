@@ -1,10 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { HYPOTHESIS_PLUGIN, PROPERTY_RUNS, UNCUT, drawSeed, rerunProperties, underFactorySettings, type RerunDeps } from './property-runs.js';
+import { stripAnsi } from './red.js';
+import { HYPOTHESIS_PLUGIN, PROPERTY_RUNS, PROPERTY_TEST_TIMEOUT_MS, UNCUT, drawSeed, isTimeout, rerunProperties, underFactorySettings, type RerunDeps } from './property-runs.js';
 
 const at = { runs: 50, seed: 42 };
 const SET = `numRuns: 50, seed: 42, ${UNCUT}`;
@@ -60,6 +62,23 @@ describe('the factory settings written into a property test (ORC-261)', () => {
     expect(HYPOTHESIS_PLUGIN).toContain('for item in items if settings else []:');
   });
 
+  it('lifts the per-test timeout of pytest-timeout on the tests it settles, in front of their own marker, and turns off the per-example deadline of Hypothesis, as the time limits of fast-check (ORC-500)', () => {
+    expect(HYPOTHESIS_PLUGIN).toContain('    timeout = 120\n');
+    expect(HYPOTHESIS_PLUGIN).toMatch(/if item\.config\.pluginmanager\.hasplugin\("timeout"\):\n {12}item\.add_marker\(pytest\.mark\.timeout\(timeout\), append=False\)/);
+    expect(HYPOTHESIS_PLUGIN).toContain('database=None, deadline=None, phases=tuple(Phase))');
+  });
+
+  it('reads the timeout of each runner: vitest, jest, pytest-timeout (ORC-500)', () => {
+    expect(PROPERTY_TEST_TIMEOUT_MS).toBe(120_000);
+    expect(isTimeout('Error: Test timed out in 120000ms.\nIf this is a long-running test, pass a timeout value')).toBe(true);
+    expect(isTimeout('thrown: "Exceeded timeout of 120000 ms for a test.\nAdd a timeout value to this test')).toBe(true);
+    expect(isTimeout('Failed: Timeout (>120.0s) from pytest-timeout.')).toBe(true);
+    expect(isTimeout('Failed: Timeout >120.0s')).toBe(true);
+    expect(isTimeout('Error: Hook timed out in 10000ms.')).toBe(true);
+    expect(isTimeout('AssertionError: expected the timeout to be 3')).toBe(false);
+    expect(isTimeout('hypothesis.errors.DeadlineExceeded: Test took 412.00ms, which exceeds the deadline of 200.00ms')).toBe(false);
+  });
+
   it('names a settled file by the path pytest 7 gives its items, or by the fspath of earlier ones, which have no path', () => {
     expect(HYPOTHESIS_PLUGIN).toContain('settled.add(os.path.basename(str(getattr(item, "path", None) or item.fspath)))');
   });
@@ -104,6 +123,44 @@ describe('a rewritten fast-check test runs under the factory settings, whatever 
   });
 });
 
+describe('a property slower than the repository timeout passes its rerun (ORC-500)', () => {
+  let dir: string | undefined;
+  afterEach(() => dir && rmSync(dir, { recursive: true, force: true }));
+
+  it('runs vitest with the factory timeout over the one its configuration sets, for the files rerun only', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orc-500-'));
+    const modules = join(dirname(createRequire(import.meta.url).resolve('vitest/package.json')), '..');
+    // The repository's packages, as a checkout has them installed.
+    symlinkSync(modules, join(dir, 'node_modules'));
+    // The repository's timeout, which its own 100 runs fit in: ORC-277's at a smaller scale.
+    writeFileSync(join(dir, 'vitest.config.mjs'), 'export default { test: { testTimeout: 300 } };');
+    const property = 'orc-1.property-1.test.mjs';
+    const source = [
+      "import fc from 'fast-check';",
+      "import { test } from 'vitest';",
+      'const busy = () => { const end = Date.now() + 2; while (Date.now() < end); };',
+      "test('p', () => fc.assert(fc.property(fc.integer(), (n) => { busy(); return n === n; }), { numRuns: 100 }));",
+    ].join('\n');
+    writeFileSync(join(dir, property), source);
+    const outputs: string[] = [];
+    const deps: RerunDeps = {
+      write: async (p, content) => writeFileSync(join(dir!, p), content),
+      run: async (line) => {
+        // Out of this run's vitest: its variables would make the child one of its workers.
+        const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VITEST') && k !== 'NODE_OPTIONS'));
+        const r = spawnSync('bash', ['-c', line], { cwd: dir, encoding: 'utf8', env });
+        outputs.push(r.stdout + r.stderr);
+        return { exitCode: r.status, output: r.stdout + r.stderr };
+      },
+      read: async () => '',
+      counts: () => true,
+    };
+    const out = await rerunProperties(new Map([[property, source]]), { js: { line: `node ${join(modules, 'vitest', 'vitest.mjs')} run`, runner: 'vitest' } }, deps, { runs: PROPERTY_RUNS, seed: 7 });
+    expect(stripAnsi(outputs.join('\n'))).toMatch(/Tests\s+1 passed \(1\)/);
+    expect(out.failures).toEqual([]);
+  });
+});
+
 describe('the rerun of the property tests (ORC-261)', () => {
   /** A vitest JSON report: each file with its tests, `failed` those named. */
   const vitestReport = (tests: Record<string, Record<string, 'passed' | 'failed'>>) =>
@@ -135,7 +192,7 @@ describe('the rerun of the property tests (ORC-261)', () => {
   const sources = new Map(Object.entries(files));
   const js = new Map([...sources].filter(([f]) => f.endsWith('.ts')));
   const vitest = { line: 'npx vitest run', runner: 'vitest' as const };
-  const vitestLine = "npx vitest run --passWithNoTests 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'";
+  const vitestLine = "npx vitest run --passWithNoTests --testTimeout=120000 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'";
 
   it('writes the settled files, runs each language with its command and its report, and says the runs and the seed', async () => {
     const { deps, written, lines } = fake();
@@ -146,7 +203,7 @@ describe('the rerun of the property tests (ORC-261)', () => {
     expect(lines[1]!.line).toMatch(/^export PYTHONPATH=\S+; pytest -p factory_properties 'tests\/test_orc_1_property_2.py'$/);
     expect(lines[1]).toMatchObject({ runner: 'pytest', env: { FACTORY_PROPERTY_RUNS: '50', FACTORY_PROPERTY_SEED: '42' } });
     expect(Object.values(written).some((c) => c.includes('_hypothesis_internal_use_seed'))).toBe(true);
-    expect(out).toEqual({ rerun: { runs: 50, seed: 42, files: paths, unsettled: ['src/orc-1.property-3.test.ts'], notRun: [], found: false }, failures: [] });
+    expect(out).toEqual({ rerun: { runs: 50, seed: 42, files: paths, unsettled: ['src/orc-1.property-3.test.ts'], notRun: [], found: false }, failures: [], timedOut: [] });
   });
 
   it('gives the code under test no sign of the rerun in JS and TS: the settings are in the files, not in its environment', async () => {
@@ -178,7 +235,7 @@ describe('the rerun of the property tests (ORC-261)', () => {
     const some = fake(() => ({ exitCode: 0, report: vitestReport({ 'src/orc-1.property-1.test.ts': { p: 'passed' } }) }));
     expect((await rerunProperties(js, { js: vitest }, some.deps, at)).rerun!.notRun).toEqual(['src/orc-1.property-3.test.ts']);
     const none = fake(() => ({ exitCode: 1, report: vitestReport({}) }));
-    expect(await rerunProperties(js, { js: vitest }, none.deps, at)).toEqual({ failures: [] });
+    expect(await rerunProperties(js, { js: vitest }, none.deps, at)).toEqual({ failures: [], timedOut: [] });
   });
 
   it('a failing test its report names under another file still fails it, and the rerun is said and measured', async () => {
@@ -188,10 +245,67 @@ describe('the rerun of the property tests (ORC-261)', () => {
     expect(out.rerun).toMatchObject({ found: true, notRun: [...js.keys()] });
   });
 
+  it('replaces a timeout the command sets already, which vitest refuses twice (ORC-500)', async () => {
+    const { deps, lines } = fake();
+    await rerunProperties(js, { js: { line: 'npx vitest run --testTimeout=30000', runner: 'vitest' } }, deps, at);
+    expect(lines[0]!.line).toBe(vitestLine);
+    await rerunProperties(js, { js: { line: 'npx jest --testTimeout 30000', runner: 'jest' } }, deps, at);
+    expect(lines[1]!.line).toMatch(/^npx jest --passWithNoTests --testTimeout=120000 '/);
+  });
+
+  it('replaces the kebab spelling too, and adds none when the npm script sets its own, which wins as the harness does (ORC-500)', async () => {
+    const { deps, lines } = fake();
+    await rerunProperties(js, { js: { line: 'npx vitest run --test-timeout=30000', runner: 'vitest' } }, deps, at);
+    expect(lines[0]!.line).toBe(vitestLine);
+    await rerunProperties(js, { js: { line: 'npm test --', runner: 'vitest', ownTimeout: true } }, deps, at);
+    expect(lines[1]!.line).toBe("npm test -- --passWithNoTests 'src/orc-1.property-1.test.ts' 'src/orc-1.property-3.test.ts'");
+    // Another command's timeout is not the runner's: it stays, and the runner's is replaced.
+    await rerunProperties(js, { js: { line: 'npx jest --testTimeout=60000 legacy && npx vitest run --testTimeout=3000', runner: 'vitest' } }, deps, at);
+    expect(lines[2]!.line).toMatch(/^npx jest --testTimeout=60000 legacy && npx vitest run --passWithNoTests --testTimeout=120000 '/);
+  });
+
+  it('when the run and the put back both fail, says both: what broke the run is the cause (ORC-500)', async () => {
+    const { deps } = fake();
+    let wrote = 0;
+    const broken: RerunDeps = {
+      ...deps,
+      restore: true,
+      write: async () => {
+        if (wrote++) throw new Error('sandbox gone');
+      },
+      run: async () => {
+        throw new Error('exec lost');
+      },
+    };
+    await expect(rerunProperties(js, { js: vitest }, broken, at)).rejects.toThrow(/not put back[^\n]*sandbox gone, after the rerun failed: exec lost/);
+  });
+
   it('gives jest its files as patterns, escaped', async () => {
     const { deps, lines } = fake();
     await rerunProperties(new Map([['app/[id]/orc-1.property-1.test.ts', "import fc from 'fast-check';\nfc.assert(p);"]]), { js: { line: 'npx jest', runner: 'jest' } }, deps, at);
-    expect(lines[0]!.line).toBe("npx jest --passWithNoTests 'app/\\[id\\]/orc-1\\.property-1\\.test\\.ts'");
+    expect(lines[0]!.line).toBe("npx jest --passWithNoTests --testTimeout=120000 'app/\\[id\\]/orc-1\\.property-1\\.test\\.ts'");
+  });
+
+  it('a test that ran past the bound fails as a timeout, not a counterexample, and is named (ORC-500)', async () => {
+    const report = JSON.stringify({
+      testResults: [
+        { name: 'src/orc-1.property-1.test.ts', assertionResults: [{ fullName: 'p', status: 'failed', failureMessages: ['Error: Test timed out in 120000ms.'] }] },
+        { name: 'src/orc-1.property-3.test.ts', assertionResults: [{ fullName: 'x', status: 'failed', failureMessages: ['AssertionError: expected 1 to be 2'] }] },
+      ],
+    });
+    const { deps } = fake(() => ({ exitCode: 1, report }));
+    const out = await rerunProperties(js, { js: vitest }, deps, at);
+    expect(out.timedOut).toEqual(['src/orc-1.property-1.test.ts > p (120 s)']);
+    expect(out.failures[0]!.output).toMatch(/^Property tests rerun by the factory: [^\n]*\nA property test ran out of time: a timeout, not a counterexample[^\n]*src\/orc-1\.property-1\.test\.ts > p \(120 s\)/);
+    const passing = await rerunProperties(js, { js: vitest }, fake().deps, at);
+    expect(passing.timedOut).toEqual([]);
+    expect(passing.failures).toEqual([]);
+  });
+
+  it('names the time a test had: one its test or its harness sets wins over the factory one (ORC-500)', async () => {
+    const report = JSON.stringify({ testResults: [{ name: 'src/orc-1.property-1.test.ts', assertionResults: [{ fullName: 'p', status: 'failed', failureMessages: ['Error: Test timed out in 15000ms.'] }] }] });
+    const out = await rerunProperties(js, { js: vitest }, fake(() => ({ exitCode: 1, report })).deps, at);
+    expect(out.failures[0]!.output).toContain('src/orc-1.property-1.test.ts > p (15 s)');
   });
 
   it('runs nothing of a language no test command runs, and says so; with nothing run again, no rerun', async () => {
@@ -199,6 +313,6 @@ describe('the rerun of the property tests (ORC-261)', () => {
     const out = await rerunProperties(sources, { js: vitest }, deps, at);
     expect(lines).toHaveLength(1);
     expect(out.rerun!.notRun).toEqual(['tests/test_orc_1_property_2.py']);
-    expect(await rerunProperties(sources, {}, fake().deps, at)).toEqual({ failures: [] });
+    expect(await rerunProperties(sources, {}, fake().deps, at)).toEqual({ failures: [], timedOut: [] });
   });
 });

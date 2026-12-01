@@ -396,6 +396,15 @@ describe('checkRed reads the runner report (ORC-342)', () => {
     expect(await ran('{', 'yarn jest')).toContain("yarn jest -- 'src/export.test.ts' --json");
   });
 
+  it('says when the npm script sets the per-test timeout, in either spelling: the property rerun cannot replace it (ORC-500)', async () => {
+    const of = (test: string) => testCommand('npm test', { showAtHead: async (p) => (p === 'package.json' ? JSON.stringify({ scripts: { test } }) : undefined) });
+    expect(await of('vitest run --testTimeout=10000')).toEqual({ line: 'npm test --', runner: 'vitest', ownTimeout: true });
+    expect(await of('vitest run --test-timeout 10000')).toMatchObject({ ownTimeout: true });
+    expect(await of('vitest run')).toEqual({ line: 'npm test --', runner: 'vitest' });
+    // Only the last command's: the one the files reach.
+    expect(await of('jest --testTimeout=60000 legacy && vitest run')).toEqual({ line: 'npm test --', runner: 'vitest' });
+  });
+
   it('reads the script of the last command, through yarn too, past its variables (ORC-412)', async () => {
     const runner = async (command: string) => (await testCommand(command, { showAtHead: async (p) => (p === 'package.json' ? JSON.stringify({ scripts: { test: 'vitest run' } }) : undefined) })).runner;
     expect(await runner('cd web && CI=1 npm test --')).toBe('vitest');
@@ -505,5 +514,113 @@ describe('checkRed reads symbols on the AST (ORC-342)', () => {
     expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: true, cause: 'missing_export' });
     const withIt = deps(['src/export.test.ts'], 1, VITEST_NOT_A_FUNCTION, { base: { 'src/export.ts': 'export function exportCsv() {}\n' }, head });
     expect(await checkRed('npx vitest run', withIt)).toMatchObject({ verified: false, cause: 'compile' });
+  });
+});
+
+describe('checkRed reruns the property tests of the step under the factory settings (ORC-500)', () => {
+  const PROPERTY = 'src/orc-12.property-1.test.ts';
+  const ORIGINAL = "import fc from 'fast-check';\nimport { test } from 'vitest';\ntest('p', () => fc.assert(fc.property(fc.integer(), (n) => f(n) > 0)));";
+  const properties = { ticketId: 'ORC-12', count: 1, atHead: [] };
+  /** A step that committed a red property test; the factory's rerun of it writes `rerun` as its report. */
+  function stepWithProperty(rerun: string) {
+    const files: Record<string, string> = { [PROPERTY]: ORIGINAL };
+    const writes: { path: string; content: string }[] = [];
+    const d = reporting([PROPERTY], 1, VITEST_ASSERTION, jsonReport([{ name: PROPERTY, tests: [{ fullName: 'p', status: 'failed', failureMessages: [ASSERTION_FAILURE] }] }]));
+    const run = d.run;
+    const dep: RedDeps & { commands: string[]; files: NonNullable<RedDeps['files']> } = {
+      ...d,
+      properties,
+      files: {
+        read: async (p) => files[p] ?? '',
+        write: async (p, content) => {
+          writes.push({ path: p, content });
+          files[p] = content;
+        },
+      },
+      run: async (command) => {
+        if (!command.includes('--testTimeout=')) return run(command);
+        d.commands.push(command);
+        const id = /'@@factory-report-([\w-]+)@@'/.exec(command)![1];
+        return { exitCode: 1, output: `out\n@@factory-report-${id}@@\n${rerun}\n@@factory-report-end-${id}@@\n` };
+      },
+    };
+    return { d: dep, files, writes };
+  }
+
+  it('a property test that runs past the bound at the factory runs is no red: the detail says it is a timeout, caught before the freeze', async () => {
+    const { d, files, writes } = stepWithProperty(jsonReport([{ name: PROPERTY, tests: [{ fullName: 'p', status: 'failed', failureMessages: ['Error: Test timed out in 120000ms.'] }] }]));
+    const red = await checkRed('npx vitest run', d);
+    expect(red).toMatchObject({ verified: false, cause: 'error' });
+    expect(red.detail).toMatch(/ran out of time[^\n]*timeout[^\n]*p \(120 s\)/);
+    expect(red.detail).toContain('1000 runs');
+    expect(d.commands[1]).toContain("--passWithNoTests --testTimeout=120000 'src/orc-12.property-1.test.ts'");
+    // Rewritten for the rerun, then put back as the step left it: the freeze reads the step's own file.
+    expect(writes[0]!.content).toContain('numRuns: 1000');
+    expect(files[PROPERTY]).toBe(ORIGINAL);
+  });
+
+  it('a rerun with no report of its tests is no red: a property stuck in a loop, a run past the cap, a command its flags break (ORC-500)', async () => {
+    const { d, files } = stepWithProperty('');
+    const run = d.run;
+    const stuck = { ...d, run: async (command: string) => (command.includes('--testTimeout=') ? (d.commands.push(command), { exitCode: null, output: 'killed at the cap' }) : run(command)) };
+    const red = await checkRed('npx vitest run', stuck);
+    expect(red).toMatchObject({ verified: false, cause: 'error' });
+    expect(red.detail).toMatch(/no report of their tests[^\n]*\(exit none: stopped\)\n[\s\S]*killed at the cap/);
+    expect(files[PROPERTY]).toBe(ORIGINAL);
+  });
+
+  it('a property test that fails fast at the factory runs keeps its red: failing is what a red test does', async () => {
+    const { d, files } = stepWithProperty(jsonReport([{ name: PROPERTY, tests: [{ fullName: 'p', status: 'failed', failureMessages: [ASSERTION_FAILURE] }] }]));
+    expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: true, cause: 'assertion' });
+    expect(d.commands).toHaveLength(2);
+    expect(files[PROPERTY]).toBe(ORIGINAL);
+  });
+
+  it('puts back every file it rewrote even when one write fails, and says which (ORC-500)', async () => {
+    const OTHER = 'src/orc-12.property-2.test.ts';
+    const { d, files } = stepWithProperty(jsonReport([{ name: PROPERTY, tests: [{ fullName: 'p', status: 'failed', failureMessages: [ASSERTION_FAILURE] }] }]));
+    files[OTHER] = ORIGINAL;
+    const two = { ...d, changed: [PROPERTY, OTHER].map((path) => ({ path, deleted: false })), properties: { ...properties, count: 2 } };
+    let refused = false;
+    two.files = {
+      read: d.files.read,
+      write: async (p, content) => {
+        // The first restore of PROPERTY fails: OTHER is put back all the same.
+        if (p === PROPERTY && content === ORIGINAL && !refused) {
+          refused = true;
+          throw new Error('disk full');
+        }
+        files[p] = content;
+      },
+    };
+    await expect(checkRed('npx vitest run', two)).rejects.toThrow(/src\/orc-12\.property-1\.test\.ts.*disk full/);
+    expect(files[OTHER]).toBe(ORIGINAL);
+  });
+
+  it('keeps a Python red whose run never wrote the list of settled files: only the timeouts count (ORC-500)', async () => {
+    const PY = 'tests/test_orc_12_property_1.py';
+    const junit = `<testsuite><testcase classname="tests.test_orc_12_property_1" name="test_p" file="${PY}"><failure message="AssertionError: assert 1 == 2"/></testcase></testsuite>`;
+    const d = reporting([PY], 1, 'E   AssertionError', junit);
+    const red = await checkRed('pytest', { ...d, properties, files: { read: async () => { throw new Error('no such file'); }, write: async () => {} } });
+    expect(red).toMatchObject({ verified: true, cause: 'assertion' });
+    expect(d.commands).toHaveLength(2);
+  });
+
+  it('reruns nothing for a red on a missing module: a test that does not load cannot run out of time (ORC-500)', async () => {
+    const { d } = stepWithProperty('');
+    const output = VITEST_MISSING.replaceAll('src/export.test.ts', PROPERTY);
+    const missing = { ...d, run: async (command: string) => (d.commands.push(command), { exitCode: 1, output }) };
+    expect(await checkRed('npx vitest run', missing)).toMatchObject({ verified: true, cause: 'missing_module' });
+    expect(d.commands).toHaveLength(1);
+  });
+
+  it('reruns nothing when the red is refused already, or when the step committed no property test', async () => {
+    const refused = stepWithProperty('');
+    const compile = { ...refused.d, run: async (command: string) => (refused.d.commands.push(command), { exitCode: 1, output: VITEST_SYNTAX }) };
+    expect(await checkRed('npx vitest run', compile)).toMatchObject({ verified: false, cause: 'compile' });
+    expect(refused.d.commands).toHaveLength(1);
+    const plain = { ...reporting(['src/export.test.ts'], 1, VITEST_ASSERTION, undefined), properties: { ...properties, atHead: [PROPERTY] }, files: refused.d.files };
+    expect(await checkRed('npx vitest run', plain)).toMatchObject({ verified: true });
+    expect(plain.commands).toHaveLength(1);
   });
 });

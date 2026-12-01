@@ -22,8 +22,9 @@ const AT_FREEZE = { 'src/export.test.ts': ACCEPTANCE, 'test/rel-1.property-1.tes
 type Harness = ReturnType<typeof createHarness>;
 
 /** A ticket whose spec, with `properties`, is approved; the tests step committed `changed`, the build held. */
-async function approved(properties: (typeof PROPERTY)[], changed: string[], head: Record<string, string> = AT_FREEZE, over: Parameters<typeof createHarness>[0] = {}): Promise<Harness> {
-  const h = createHarness({ ...over, authz: { maintainers: [LEAD], validators: [MEMBER], githubLogins: { [LEAD]: 'lilian-gh', [MEMBER]: 'armand-gh' } }, repoConfig: withTestCommand(), fullChain: true });
+async function approved(properties: (typeof PROPERTY)[], changed: string[], head: Record<string, string> = AT_FREEZE, over: Parameters<typeof createHarness>[0] = {}, prepare?: (h: Harness) => void): Promise<Harness> {
+  const h = createHarness({ ...over, authz: { maintainers: [LEAD], validators: [MEMBER], githubLogins: { [LEAD]: 'lilian-gh', [MEMBER]: 'armand-gh' } }, repoConfig: over.repoConfig ?? withTestCommand(), fullChain: true });
+  prepare?.(h);
   h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: 'Exporter les audits en CSV depuis la liste des audits.' });
   h.tracker.setTeamMembers('REL', [LEAD, MEMBER]);
   h.forge.setRepoPermission('lilian-gh', 'write');
@@ -92,6 +93,31 @@ describe('the property tests of the approved spec (ORC-261)', () => {
     const check = h.forge.checkRuns.find((c) => c.name === 'factory/verify');
     expect(check?.summary).toContain('1000 runs, seed 1234567');
     expect(check?.summary).toContain('`test/rel-1.property-1.test.ts`');
+  });
+
+  it('ORC-500: the red check reruns the property test in its sandbox as verify will, and a timeout there is no red, the file put back', async () => {
+    const reported = (argv: readonly string[], report: string, code: number) => {
+      const id = /'@@factory-report-([\w-]+)@@'/.exec(argv.join(' '))?.[1];
+      return { stdout: `out\n@@factory-report-${id}@@\n${report}\n@@factory-report-end-${id}@@\n`, stderr: '', code };
+    };
+    const failing = (message: string) => JSON.stringify({ testResults: [{ name: '/work/test/rel-1.property-1.test.ts', assertionResults: [{ title: 'rows', fullName: 'rows', status: 'failed', failureMessages: [message] }] }] });
+    const script = (h: Harness) => {
+      h.sandboxes.execResult = (argv) => {
+        const line = argv.join(' ');
+        if (line.includes("cat -- 'test/rel-1.property-1.test.ts'")) return { stdout: PROPERTY_TEST, stderr: '', code: 0 };
+        if (line.includes('--testTimeout=120000')) return reported(argv, failing('Error: Test timed out in 120000ms.'), 1);
+        if (line.includes('@@factory-report-')) return reported(argv, failing('AssertionError: expected 1 to be 2'), 1);
+        return { stdout: '', stderr: '', code: 0 };
+      };
+    };
+    const h = await approved([PROPERTY], ['src/export.test.ts', 'test/rel-1.property-1.test.ts'], AT_FREEZE, { sandboxed: true, repoConfig: withTestCommand('npx vitest run') }, script);
+    const red = (await verdicts(h)).find((v) => v.red !== undefined)!;
+    expect(red.red).toBe('error');
+    expect(red.failures[0]!.output).toContain('ran out of time');
+    // The last write to the property file puts back what the step left there.
+    const writes = h.sandboxes.execs.map((e) => e.argv.at(-1)!).filter((c) => c.includes("mv -f -- 'test/rel-1.property-1.test.ts.factory-writing' 'test/rel-1.property-1.test.ts'"));
+    expect(writes).toHaveLength(2);
+    expect(Buffer.from(/printf %s (\S+)/.exec(writes[1]!)![1]!, 'base64').toString()).toBe(PROPERTY_TEST);
   });
 
   it('criterion 5: a spec without properties asks for none, and the run goes on to the build', async () => {
