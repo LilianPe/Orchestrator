@@ -188,7 +188,8 @@ export function describe(e: FactoryEvent): string {
     case 'verify.failed':
       return `${e.payload.red ? 'Red check' : 'Check'} of ${e.payload.job} failed: ${e.payload.red ?? unique(e.payload.failures.map((f) => f.command)).join(', ')}`;
     case 'verify.errored':
-      return `Check of ${e.payload.job} could not run`;
+      // Run, with no verdict: its failing tests fail on the base commit too (ORC-501).
+      return e.payload.cause === 'environment' ? `Check of ${e.payload.job}: a failure of the environment` : `Check of ${e.payload.job} could not run`;
     case 'verify.lost':
       return `Check of ${e.payload.job} lost`;
     case 'effect.done':

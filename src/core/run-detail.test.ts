@@ -3,7 +3,7 @@ import type { AgentOutput } from './agent-output.js';
 import type { MeasureFacts, OutboxRow, RunRecord } from '../store/types.js';
 import { LABELS } from '../../test/helpers/store-suite.js';
 import { pendingLabels } from './attempt-labels.js';
-import { runDetail } from './run-detail.js';
+import { describe as describeEvent, runDetail } from './run-detail.js';
 import { TRUSTED, type EventPayloads, type EventType, type FactoryEvent } from './types.js';
 
 const ev = <T extends EventType>(id: string, type: T, at: number, payload: EventPayloads[T], signed: { actor?: string } = {}): FactoryEvent =>
@@ -210,6 +210,11 @@ describe('runDetail (ORC-298)', () => {
       { id: 'cf', at: 5, check: 'ci', result: 'failed', runId: null, job: null, names: ['build'], red: null },
       { id: 'cp', at: 6, check: 'ci', result: 'passed', runId: null, job: null, names: [], red: null },
     ]);
+  });
+
+  it('a check whose failing tests fail on the base commit too ran: told as a failure of the environment, not as one that could not run (ORC-501)', () => {
+    expect(describeEvent(ev('ve', 'verify.errored', 3, { runId: 'r2', job: 'dev', error: 'engine down' }))).toBe('Check of dev could not run');
+    expect(describeEvent(ev('ve', 'verify.errored', 3, { runId: 'r2', job: 'dev', error: 'the failing tests fail on the base commit too', cause: 'environment' }))).toBe('Check of dev: a failure of the environment');
   });
 
   it('the cost per step: each job of the ticket in the order it first ran, its attempts, tokens, turns and time', () => {
