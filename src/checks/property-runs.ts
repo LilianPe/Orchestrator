@@ -13,7 +13,8 @@ export const PROPERTY_RUNS = 1000;
 
 /**
  * The timeout of each test the factory reruns (ORC-500), over the repository's, which is set for its own runs: ten times as many
- * runs can take ten times as long. Bounded, so a test stuck in a loop still fails, well within `verify`'s cap.
+ * runs can take ten times as long. Bounded, so a slow test fails as a timeout well within `verify`'s cap; one that never hands back
+ * to the runner (a synchronous loop) is stopped by the cap alone.
  */
 export const PROPERTY_TEST_TIMEOUT_MS = 120_000;
 
@@ -210,7 +211,7 @@ export interface RerunDeps {
 
 /** The first line of a failure of the rerun: what the agent needs to reproduce it. */
 const said = (at: PropertySettings): string =>
-  `Property tests rerun by the factory: ${at.runs} runs, seed ${at.seed}, each test within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s, whatever the repository sets but its fast-check plugins. Reproduce with fast-check's \`{ numRuns: ${at.runs}, seed: ${at.seed} }\` or Hypothesis' \`@settings(max_examples=${at.runs})\` and \`@seed(${at.seed})\`.`;
+  `Property tests rerun by the factory: ${at.runs} runs, seed ${at.seed}, each test within ${PROPERTY_TEST_TIMEOUT_MS / 1000} s unless it or its harness sets its own (in Python, with pytest-timeout only), whatever the repository sets but its fast-check plugins. Reproduce with fast-check's \`{ numRuns: ${at.runs}, seed: ${at.seed} }\` or Hypothesis' \`@settings(max_examples=${at.runs})\` and \`@seed(${at.seed})\`.`;
 
 /** Whether a report names `file`: from the repository's root, or from a sub-root (pytest's rootdir). */
 const names = (tests: readonly ReadTest[], file: string): boolean => tests.some((t) => t.file === file || file.endsWith(`/${t.file}`));
