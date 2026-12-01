@@ -317,7 +317,8 @@ export const runCleanVerify: CleanVerifier = async (req) => {
         await setUp('verify-without', cloneDir, config.services);
         return inBox('verify-without', cloneDir, [], async (id) => {
           const run = reportRun(sandboxes, id, env);
-          for (const { run: r, tests } of environment) if ((await exitWithout(run, r.line, r.runner!, tests.map((t) => ({ id: t.test, name: t.name })))) !== 0) return false;
+          // Its known flaky failing tests left out too, as `settle` leaves them out of the verdict.
+          for (const { run: r } of environment) if ((await exitWithout(run, r.line, r.runner!, r.tests.map((t) => ({ id: t.test, name: t.name })))) !== 0) return false;
           return true;
         }, withServices);
       })().catch(() => false);

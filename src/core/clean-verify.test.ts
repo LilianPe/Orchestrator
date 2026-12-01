@@ -1489,6 +1489,14 @@ describe('flaky tests in verify (ORC-164)', () => {
     expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
   });
 
+  it('a known flaky test failing beside one that fails on the base too is left out of the run without them as well (ORC-501)', async () => {
+    const { req } = withVitest(
+      { head: { 'cart total': ['failed'], 'cart flaky': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } },
+      { knownFlaky: [{ test: 'src/a.test.ts > cart flaky', coversFrozen: false }] },
+    );
+    await expect(runCleanVerify(req)).rejects.toBeInstanceOf(EnvironmentFailure);
+  });
+
   it('a run without its tests that breaks down leaves the verdict the agent’s, not an infrastructure failure (ORC-501)', async () => {
     // A setup that cannot run twice on the same checkout: the run without the tests sets it up a second time.
     const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { setup: ['mkdir generated'] });
