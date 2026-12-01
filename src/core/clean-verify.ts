@@ -249,7 +249,8 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     if (shooting || onBase) await checkoutBase(req, cloneDir, { dir: beforeDir, index: beforeIndex }, from);
     // The commit once more, for a run without the tests that fail on the base too (ORC-501): untouched by what its commands
     // write, and checked out now, as the clone's git is no longer to be trusted once they have run.
-    if (onBase) await checkoutBase(req, cloneDir, { dir: withoutDir, index: withoutIndex }, sha);
+    // Not there (a disk full, say), that run does not happen: the verdict stays the agent's.
+    const withoutReady = onBase && (await checkoutBase(req, cloneDir, { dir: withoutDir, index: withoutIndex }, sha).then(() => true, () => false));
     let flaky: FlakyTest[] = [];
     let preview: PreviewOutcome | undefined;
     let quality: DiffQuality | undefined;
@@ -318,7 +319,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     if (environment) {
       // In a checkout of the commit of its own, set up as the commit's was, its services new: each command run once more without
       // its tests failing on the base. A breakdown there (a setup, a sandbox) leaves the verdict, already known, the agent's.
-      const passed = await (async () => {
+      const passed = withoutReady && (await (async () => {
         await setUp('verify-without', withoutDir, config.services);
         return inBox('verify-without', withoutDir, [], async (id) => {
           const run = reportRun(sandboxes, id, env);
@@ -326,7 +327,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
           for (const { run: r } of environment) if ((await exitWithout(run, r.line, r.runner!, r.tests.map((t) => ({ id: t.test, name: t.name })))) !== 0) return false;
           return true;
         }, withServices);
-      })().catch(() => false);
+      })().catch(() => false));
       if (passed) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in a sandbox set up as the commit's: ${environment.flatMap(({ tests }) => tests.map((t) => `\`${t.test}\` (\`${t.command}\`)`)).join(', ')}`);
     }
     failures.push(...settled.failures, ...(properties?.failures ?? []));

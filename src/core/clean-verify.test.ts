@@ -1505,6 +1505,15 @@ describe('flaky tests in verify (ORC-164)', () => {
     expect(box('r1-verify-without')).not.toBe(box('r1-verify'));
   });
 
+  it('a second checkout of the commit that cannot be taken leaves the verdict the agent’s, never a breakdown of the check (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } });
+    // Its place already taken: the checkout throws, as a full disk would make it.
+    mkdirSync(join(req.workDir, 'without'));
+    const res = await runCleanVerify(req);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
+    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without-setup');
+  });
+
   it('a run without its tests that breaks down leaves the verdict the agent’s, not an infrastructure failure (ORC-501)', async () => {
     const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { setup: ['true setup'] });
     sandboxes.answer = (command, box) => (box.endsWith('-verify-without-setup') && command.includes('true setup') ? { stdout: '', stderr: 'registry down', code: 1 } : undefined);
