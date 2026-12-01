@@ -624,8 +624,9 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
 function frozenThenSuccess(out: Decision, at: { event: FactoryEvent; ticket: TicketState | undefined; workflow: Workflow }, job: JobSpec, runId: string, output: AgentOutput | undefined, frozen: FrozenTests | undefined, touched?: readonly string[]): Decision {
   const held = frozenCorrection(out, at, job, frozen, touched);
   if (held) return held;
-  // A freeze already there takes the new tests alone: a correction's read, whose return was dropped meanwhile, holds every harness.
-  freeze(out, at.ticket, frozen && at.ticket?.frozenTests ? newTestsOnly(frozen) : frozen);
+  // A correction's read (`touched` given, ORC-499) holds every harness: whose return was dropped meanwhile, a freeze already there
+  // takes its new tests alone. Only that read: an older row is replayed as it was decided.
+  freeze(out, at.ticket, frozen && touched !== undefined && at.ticket?.frozenTests ? newTestsOnly(frozen) : frozen);
   return success(out, at, job, runId, output);
 }
 
