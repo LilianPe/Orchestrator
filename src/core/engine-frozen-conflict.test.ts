@@ -183,6 +183,17 @@ describe('decide — a frozen test build cannot pass (ORC-499)', () => {
     expect(patched(out, 'frozenTests')).toEqual([{ sha: 'sha-1', files: { 'src/core/orchestrator.test.ts': 'f9', 'vitest.config.ts': 'f2' }, refrozenBy: FANTOME_APPROVER }]);
   });
 
+  it('a ticket blocked while the red check of a correction ran keeps its block: build waits for its lift, no second block', () => {
+    const stopped = returned({ activeRunId: undefined, verifyingRunId: 'r1', blocked: true, blockKind: 'stuck', blockReason: 'Stopped by a human.', frozenConflict: { returns: 1, refusals: 0, report: 'the report', judgement: 'j' } });
+    const added: FrozenTests = { sha: 'sha-2', files: { 'src/new.test.ts': 'f3' } };
+    const clean = decide(stopped, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: added, frozenTouched: [] }), workflow);
+    expect(starts(clean)).toEqual([]);
+    expect(patched(clean, 'nextJob')).toEqual(['dev']);
+    const touched = decide(stopped, ev('verify.passed', { runId: 'r1', job: 'tests', red: 'assertion', frozen: CORRECTED, frozenTouched: ['src/core/orchestrator.test.ts'] }), workflow);
+    expect(blocks(touched)).toEqual([]);
+    expect(starts(touched)).toEqual([]);
+  });
+
   it('a new delegation starts the ticket afresh: a return left under way by a stopped run is dropped, its count with it', () => {
     const stopped = ticket({ delegated: false, frozenConflict: { returns: 1, refusals: 0, report: 'a return under way' } });
     const out = decide(stopped, ev('ticket.delegated', { linearSessionId: 's-2' }), workflow);

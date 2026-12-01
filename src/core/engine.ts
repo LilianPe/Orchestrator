@@ -583,10 +583,12 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
   if (!old || !frozen) return undefined;
   const changed = new Set(touched);
   const build = nextOf(workflow, job).run;
-  // `build` resumes its session with what became of its report: the tests it must pass now.
+  // `build` resumes its session with what became of its report: the tests it must pass now. On a ticket blocked meanwhile, the
+  // block keeps it for its lift (`startNext`), as any end of the red check.
   const resume = (): Decision => {
     const text = `${c.report}\n\nThe \`${job.name}\` step corrected the tests${c.judgement ? `: ${c.judgement}` : '.'}\nThe tests frozen now are the ones to pass.`;
-    if (build) startRun(out, at.event, ticket, build, { input: 'frozen_verdict', inputText: text, resume: true });
+    if (build && ticket?.blocked) startNext(out, at.event, ticket, build);
+    else if (build) startRun(out, at.event, ticket, build, { input: 'frozen_verdict', inputText: text, resume: true });
     return out;
   };
   if (rapide(workflow)) {
@@ -605,6 +607,8 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
   // The new tests alone: a frozen file or harness touched keeps its print, and no harness comes in without a refreeze.
   freeze(out, ticket, newTestsOnly({ ...frozen, files: Object.fromEntries(Object.entries(frozen.files).filter(([p]) => !changed.has(p))) }));
   if (changed.size === 0) return resume();
+  // Already blocked: it keeps its reason and gets no second notice.
+  if (ticket?.blocked) return out;
   const name = build?.name ?? job.name;
   const files = [...changed].map(mdCode).join(', ');
   const reason = `A frozen test ${name} could not pass: the ${job.name} step corrected it.${c.judgement ? ` Its judgement: ${c.judgement}` : ''} The freeze changes only with a designated maintainer's ${REFREEZE}.`;
