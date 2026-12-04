@@ -303,6 +303,13 @@ describe('factory ghost collect, judge and report (ORC-231)', () => {
       expect(await collected(g)).toMatchObject({ outcome: 'pending' });
     });
 
+    it('a wait on blockers the engine would no longer start from (the ticket cancelled meanwhile) does not hold it: no PR', async () => {
+      const g = await ranOnce();
+      const ticket = newTicketState('ghost', 'REL-1', 'Export CSV', 'cancelled', 0);
+      await g.store.putTicket({ ...ticket, waitingOn: { blockers: ['REL-9'], start: { job: 'dev' } } });
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+    });
+
     it('a start armed on a timer (a message debounced): pending', async () => {
       const g = await ranOnce();
       await g.store.putTimer({ kind: 'debounce', key: 'REL-1:dev', projectId: 'ghost', ticketId: 'REL-1', fireAt: NOW + 60_000, payload: { job: 'dev' } } as TimerRecord);
