@@ -361,8 +361,8 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
     return verdict('missing_property', `The tests step committed no test for an approved property, in the file the factory names: ${named.join('; ')}.`);
   }
   const c = deps.criteria;
-  const unmapped = c ? await unmappedCriteria(c.count, c.tests, tests, deps.showAtHead) : [];
-  if (unmapped.length) return verdict('criteria', `${CRITERIA}\n${unmapped.join('\n')}`);
+  const mapped = c ? await unmappedCriteria(c.count, c.tests, tests, deps.showAtHead) : undefined;
+  if (mapped?.problems.length) return verdict('criteria', `${CRITERIA}\n${mapped.problems.join('\n')}`);
 
   const { line, runner, ownTimeout } = await testCommand(repoCommand, deps);
   const ran = `${line} ${tests.map(quote).join(' ')}`;
@@ -372,8 +372,8 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const tail = output.slice(-4000);
   const red = await redOf(reading, tests, deps, { ran, exitCode, tail });
   // Per test, only from a report: a run read on its text output names no test.
-  const isRed = c && red.verified ? namedRedOf(report) : undefined;
-  const green = c && isRed ? notRedCriteria(c.count, c.tests, isRed) : [];
+  const isRed = mapped && red.verified ? namedRedOf(report) : undefined;
+  const green = mapped && isRed ? notRedCriteria(c!.count, mapped.resolved, isRed) : [];
   if (green.length) return verdict('criteria', `${CRITERIA}\n${green.join('\n')}\n${tail}`, ran, exitCode);
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
@@ -400,7 +400,7 @@ async function redOf(reading: TestRunReading, tests: readonly string[], deps: Re
   return verdict(cause, `${DETAIL[cause]} (${reading.missing.map((m) => m.symbol ?? m.module).join(', ')})`);
 }
 
-const CRITERIA = 'Each acceptance criterion of the approved spec needs at least one test in `criteria_tests`, committed by the step, that fails before the code exists.';
+const CRITERIA = 'Each acceptance criterion of the approved spec needs at least one test in `criteria_tests`, committed by the step, that fails before the code exists. Hand back the whole mapping, every criterion, the ones already right included.';
 
 const UNREAD = 'The property tests of the step, run as verify reruns them once they are frozen, gave no report of their tests: verify would fail on them so.';
 

@@ -242,6 +242,8 @@ describe('checkRed', () => {
 // ORC-342: the runner's machine report, not its text output.
 interface ReportTest {
   fullName: string;
+  /** Its own title, past its describe blocks: its full name by default. */
+  title?: string;
   status: 'passed' | 'failed' | 'pending';
   failureMessages?: string[];
 }
@@ -682,8 +684,8 @@ describe('checkRed checks the criteria → tests mapping of the step (ORC-502)',
       {
         name: 'src/export.test.ts',
         tests: [
-          { fullName: 'exportCsv writes a header', status: 'failed', failureMessages: [ASSERTION_FAILURE] },
-          { fullName: 'exportCsv writes one line per audit', status: 'failed', failureMessages: [ASSERTION_FAILURE] },
+          { fullName: 'exportCsv writes a header', title: 'writes a header', status: 'failed', failureMessages: [ASSERTION_FAILURE] },
+          { fullName: 'exportCsv writes one line per audit', title: 'writes one line per audit', status: 'failed', failureMessages: [ASSERTION_FAILURE] },
         ],
       },
     ]);
@@ -712,5 +714,32 @@ describe('checkRed checks the criteria → tests mapping of the step (ORC-502)',
     const report = jsonReport([{ name: 'src/export.test.ts', tests: [{ fullName: 'writes a header', status: 'passed' }] }]);
     const d = withCriteria(reporting(['src/export.test.ts'], 0, '', report, { head }), 1, [{ criterion: 1, tests: [test('writes a header')] }]);
     expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: false, cause: 'passing' });
+  });
+});
+
+describe('the criteria mapping read against the report as runners write it (ORC-502)', () => {
+  const head = { 'src/export.test.ts': "describe('exportCsv', () => {\n  it('writes a header', () => {});\n});\n" };
+  const criteria = (tests: { file: string; name: string }[]) => ({ count: 1, tests: [{ criterion: 1, tests }] });
+  const report = (name: string, fullName: string, title: string) =>
+    JSON.stringify({ testResults: [{ name, message: '', assertionResults: [{ fullName, title, ancestorTitles: ['exportCsv'], status: 'failed', failureMessages: [ASSERTION_FAILURE] }] }] });
+
+  it('a test the agent names by an absolute path is matched to the report on the file of the diff', async () => {
+    const d = { ...reporting(['src/export.test.ts'], 1, '', report('/work/src/export.test.ts', 'exportCsv writes a header', 'writes a header'), { head }), criteria: criteria([{ file: '/home/me/wt/src/export.test.ts', name: 'writes a header' }]) };
+    expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: true, cause: 'assertion' });
+  });
+
+  it('a fragment of a name is no test: neither in the file nor in the report', async () => {
+    const d = { ...reporting(['src/export.test.ts'], 1, '', report('/work/src/export.test.ts', 'exportCsv writes a header', 'writes a header'), { head }), criteria: criteria([{ file: 'src/export.test.ts', name: 'header' }]) };
+    expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: false, cause: 'criteria' });
+    // Its full name, describe blocks included, is one.
+    const full = { ...reporting(['src/export.test.ts'], 1, '', report('/work/src/export.test.ts', 'exportCsv writes a header', 'writes a header'), { head: { 'src/export.test.ts': "it('exportCsv writes a header', () => {});\n" } }), criteria: criteria([{ file: 'src/export.test.ts', name: 'exportCsv writes a header' }]) };
+    expect(await checkRed('npx vitest run', full)).toMatchObject({ verified: true, cause: 'assertion' });
+  });
+
+  it('a pytest module that did not load makes its tests red, its file read from the JUnit report', async () => {
+    const py = { 'tests/test_export.py': 'from app.export import export_csv\n\ndef test_header():\n    assert export_csv([]) == "id"\n' };
+    const junit = '<testsuites><testsuite name="pytest"><testcase classname="" name="tests.test_export" time="0.00"><error message="collection failure">E   ModuleNotFoundError: No module named &apos;app.export&apos;</error></testcase></testsuite></testsuites>';
+    const d = { ...reporting(['tests/test_export.py'], 2, '', junit, { base: { 'app/__init__.py': '' }, head: py }), criteria: criteria([{ file: 'tests/test_export.py', name: 'test_header' }]) };
+    expect(await checkRed('pytest', d)).toMatchObject({ verified: true, cause: 'missing_module' });
   });
 });
