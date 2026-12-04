@@ -89,7 +89,7 @@ interface JsonReport {
 
 /**
  * The tests a report names, and the files with an error no failed test carries: a file that did not load (none of its tests
- * ran), or one whose hook threw (its tests are in `tests`).
+ * ran), or one whose hook threw (those of its tests that passed or failed are in `tests`).
  */
 export interface ReportTests {
   /** `title`, vitest's or jest's: a test's own title, past its describe blocks. */
@@ -150,7 +150,7 @@ function fromJUnit(xml: string): ReportTests | undefined {
   return read;
 }
 
-/** The tests a runner's report names, JSON or JUnit, and the files that did not load; undefined when it is unreadable. */
+/** The tests a runner's report names, JSON or JUnit, and the files with an error no failed test carries; undefined when it is unreadable. */
 export function readReportTests(report: string | undefined): ReportTests | undefined {
   if (!report) return undefined;
   if (report.trimStart().startsWith('<')) return fromJUnit(report);
@@ -162,7 +162,7 @@ export function readReportTests(report: string | undefined): ReportTests | undef
   }
 }
 
-/** The tests a runner's report names; undefined when it names them not all (a file did not load), or is unreadable. */
+/** The tests a runner's report names; undefined when a file has an error no failed test carries (it did not load, a hook threw), or it is unreadable. */
 export function readTests(report: string | undefined): ReadTest[] | undefined {
   const read = readReportTests(report);
   return read && !read.unloaded.length ? read.tests.map(({ title: _, ...t }) => t) : undefined;
