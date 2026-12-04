@@ -742,4 +742,40 @@ describe('the criteria mapping read against the report as runners write it (ORC-
     const d = { ...reporting(['tests/test_export.py'], 2, '', junit, { base: { 'app/__init__.py': '' }, head: py }), criteria: criteria([{ file: 'tests/test_export.py', name: 'test_header' }]) };
     expect(await checkRed('pytest', d)).toMatchObject({ verified: true, cause: 'missing_module' });
   });
+
+  it('a string of a file that did not load is no test: an import, a describe title, a helper function', async () => {
+    const source = "import { exportCsv } from './export.js';\ndescribe('exportCsv', () => {\n  it('writes a header', () => {});\n});\n";
+    const unloaded = jsonReport([{ name: 'src/export.test.ts', message: "Cannot find module './export.js' imported from /work/src/export.test.ts", tests: [] }]);
+    for (const name of ['./export.js', 'exportCsv']) {
+      const d = { ...reporting(['src/export.test.ts'], 1, '', unloaded, { head: { 'src/export.test.ts': source } }), criteria: criteria([{ file: 'src/export.test.ts', name }]) };
+      expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: false, cause: 'criteria' });
+    }
+    const named = { ...reporting(['src/export.test.ts'], 1, '', unloaded, { head: { 'src/export.test.ts': source } }), criteria: criteria([{ file: 'src/export.test.ts', name: 'writes a header' }]) };
+    expect(await checkRed('npx vitest run', named)).toMatchObject({ verified: true, cause: 'missing_module' });
+    const py = { 'tests/test_export.py': 'from app.export import export_csv\n\ndef make_rows():\n    return []\n\ndef test_header():\n    assert export_csv(make_rows()) == "id"\n' };
+    const junit = '<testsuites><testsuite name="pytest"><testcase classname="" name="tests.test_export" time="0.00"><error message="collection failure">E   ModuleNotFoundError: No module named &apos;app.export&apos;</error></testcase></testsuite></testsuites>';
+    const helper = { ...reporting(['tests/test_export.py'], 2, '', junit, { base: { 'app/__init__.py': '' }, head: py }), criteria: criteria([{ file: 'tests/test_export.py', name: 'make_rows' }]) };
+    expect(await checkRed('pytest', helper)).toMatchObject({ verified: false, cause: 'criteria' });
+  });
+
+  it('a title two describe blocks share is red only if every test of that title fails', async () => {
+    const source = "describe('csv', () => {\n  it('writes a header', () => {});\n});\ndescribe('json', () => {\n  it('writes a header', () => {});\n});\n";
+    const both = JSON.stringify({ testResults: [{ name: '/work/src/export.test.ts', message: '', assertionResults: [
+      { fullName: 'csv writes a header', title: 'writes a header', ancestorTitles: ['csv'], status: 'failed', failureMessages: [ASSERTION_FAILURE] },
+      { fullName: 'json writes a header', title: 'writes a header', ancestorTitles: ['json'], status: 'passed' },
+    ] }] });
+    const shared = { ...reporting(['src/export.test.ts'], 1, '', both, { head: { 'src/export.test.ts': source } }), criteria: criteria([{ file: 'src/export.test.ts', name: 'writes a header' }]) };
+    expect(await checkRed('npx vitest run', shared)).toMatchObject({ verified: false, cause: 'criteria' });
+  });
+
+  it('a mapped file is the diff file of that path, not another one that ends like it', async () => {
+    const files = ['packages/api/test/export.test.ts', 'test/export.test.ts'];
+    const head = { 'packages/api/test/export.test.ts': "it('writes csv', () => {});\n", 'test/export.test.ts': "it('writes json', () => {});\n" };
+    const report = jsonReport([
+      { name: 'packages/api/test/export.test.ts', tests: [{ fullName: 'writes csv', status: 'failed', failureMessages: [ASSERTION_FAILURE] }] },
+      { name: 'test/export.test.ts', tests: [{ fullName: 'writes json', status: 'failed', failureMessages: [ASSERTION_FAILURE] }] },
+    ]);
+    const d = { ...reporting(files, 1, '', report, { head }), criteria: criteria([{ file: 'test/export.test.ts', name: 'writes json' }]) };
+    expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: true, cause: 'assertion' });
+  });
 });

@@ -371,7 +371,7 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const tail = output.slice(-4000);
   const red = await redOf(reading, tests, deps, { ran, exitCode, tail });
   // Per test, only from a report: a run read on its text output names no test.
-  const isRed = mapped && red.verified ? namedRedOf(report) : undefined;
+  const isRed = mapped && red.verified ? namedRedOf(report, tests) : undefined;
   const green = isRed ? notRedCriteria(mapped!.resolved, isRed) : [];
   if (green.length) return verdict('criteria', `${CRITERIA}\n${green.join('\n')}\n${tail}`, ran, exitCode);
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];

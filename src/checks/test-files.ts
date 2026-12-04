@@ -24,6 +24,19 @@ export function samePath(printed: string, file: string): boolean {
   return p === file || p.endsWith(`/${file}`) || file.endsWith(`/${p}`);
 }
 
+/**
+ * The file of `files` a printed path names: the same path; else the longest file it ends with (a runner's absolute path, the
+ * sandbox's `/work/…`); else the one file that ends with it, none when several do.
+ */
+export function fileIn(printed: string, files: readonly string[]): string | undefined {
+  const p = normalizePath(printed);
+  if (files.includes(p)) return p;
+  const under = files.filter((f) => p.endsWith(`/${f}`)).sort((a, b) => b.length - a.length);
+  if (under.length) return under[0];
+  const within = files.filter((f) => f.endsWith(`/${p}`));
+  return within.length === 1 ? within[0] : undefined;
+}
+
 /** The last segment of a repository path. */
 export const fileName = (path: string): string => normalizePath(path).split('/').at(-1) ?? '';
 
