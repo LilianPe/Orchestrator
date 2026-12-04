@@ -19,7 +19,7 @@ import { KnowledgeBase } from '../knowledge/kb.js';
 import { isFantome } from '../presets/fantome.js';
 import { openStore } from '../store/open.js';
 import { cliGithubForge } from './github.js';
-import { KEPT_PR, type Store } from '../store/types.js';
+import { KEPT_PR, queueHolds, type Store } from '../store/types.js';
 import { heldByOther } from '../core/reduce.js';
 import type { TicketState } from '../core/types.js';
 
@@ -227,14 +227,14 @@ async function replayOf(o: GhostOptions, id: string): Promise<GhostReplay | unde
 /**
  * Whether the factory still has work to come on the ticket (ORC-505), read where the factory keeps it: a run in flight, a step held
  * on the ticket or until its blockers are done, a dev launch's hold not over at `now`, a timer armed for it (`armed`: a start
- * debounced), an effect of its decisions not executed yet (a start decided), an item in the runner's queue (a start waiting for a
- * slot, a relaunch held until a usage reset).
+ * debounced), an effect of its decisions not executed yet (a start decided), an item still the runner's queue's to start (`queueHolds`: a
+ * start waiting for a slot, a relaunch held until a usage reset; not a leftover whose run is written).
  */
 async function workToCome(store: Store, state: TicketState | undefined, armed: ReadonlySet<string>, now: number): Promise<boolean> {
   if (!state) return false;
   if (state.activeRunId || state.verifyingRunId || state.pendingJob || state.waitingOn || heldByOther(state, now) || armed.has(state.ticketId)) return true;
-  const [effects, queued] = await Promise.all([store.listEffects(state.projectId, state.ticketId), store.queuedItems(state.projectId, state.ticketId)]);
-  return queued.length > 0 || effects.some((e) => e.status === 'pending' || e.status === 'running');
+  const [effects, queued] = await Promise.all([store.listEffects(state.projectId, state.ticketId), queueHolds(store, state.projectId, state.ticketId)]);
+  return queued || effects.some((e) => e.status === 'pending' || e.status === 'running');
 }
 
 /**

@@ -118,6 +118,30 @@ export type TimerRecord = TimerFired & {
   armedBy?: string;
 };
 
+/**
+ * Whether the start a mark (`QueueItem.startMark`, an outbox effect's) names was handled (ORC-277). A launch writes the
+ * mark with its run's id before it puts the run on the ticket and writes it; an outbox effect sets it to `1` once its
+ * start is handled. A run id whose run was never written is a launch cut before it, which nothing launched: the start
+ * runs again. A written run, even never started by the runner, is recover()'s (`run.lost`: its step started again by a
+ * start of its own, a question to ask again): this start never launches it again.
+ */
+export async function startHandled(store: Pick<Store, 'getMeta' | 'getRun'>, mark: string): Promise<boolean> {
+  const value = await store.getMeta(mark);
+  if (value === undefined) return false;
+  return value === '1' || (await store.getRun(value)) !== undefined;
+}
+
+/**
+ * Whether a queue item of the ticket that `matches` is still the queue's to start (ORC-339): handed out or not, but
+ * not one whose start is handled already (its run written), a leftover the next drain drops.
+ */
+export async function queueHolds(store: Pick<Store, 'queuedItems' | 'getMeta' | 'getRun'>, projectId: string, ticketId: string, matches: (q: QueueItem) => boolean = () => true): Promise<boolean> {
+  for (const q of await store.queuedItems(projectId, ticketId)) {
+    if (matches(q) && !(q.startMark !== undefined && (await startHandled(store, q.startMark)))) return true;
+  }
+  return false;
+}
+
 /** A queue item's place by priority: 1 (urgent) first, 0 (none) after 4 (low). */
 export const queueRank = (priority: number): number => (priority === 0 ? 5 : priority);
 

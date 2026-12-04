@@ -11,7 +11,7 @@ import type { RepoVariables } from '../config/repo-variables.js';
 import { isRepoConfigFault, RepoConfigRefusal, setupOf, ticketTokenCap } from '../config/repo-config.js';
 import type { JobSpec } from '../core/workflow.js';
 import { attemptsFor, backoff, isTransient, TRANSIENT_WINDOW_MS, type RetryPolicy } from './transient.js';
-import { LEASE_MS, PAUSE_ACCEPTED, RUN_LEASE_MS, type QueueItem, type RunRecord, type SessionRole } from '../store/types.js';
+import { LEASE_MS, PAUSE_ACCEPTED, queueHolds, RUN_LEASE_MS, startHandled, type QueueItem, type RunRecord, type SessionRole } from '../store/types.js';
 import { attemptOutcome, type AgentOutput } from '../core/agent-output.js';
 import { blockFacts } from '../core/block-comment.js';
 import { isAnswerer, refusesDevWork, SENSITIVE_PATHS, sensitivePathsAtLaunch, staleRelaunch, stepOf, waitingBody, waitingOn } from '../core/engine.js';
@@ -379,15 +379,9 @@ export abstract class DaemonLaunch extends DaemonEffects {
     await this.drain('questions');
   }
 
-  /**
-   * Whether a queue item of the ticket that `matches` is still the queue's to start (ORC-339): handed out or not, but
-   * not one whose start is handled already (its run written), a leftover the next drain drops.
-   */
-  protected async queueHolds(projectId: string, ticketId: string, matches: (q: QueueItem) => boolean): Promise<boolean> {
-    for (const q of await this.d.store.queuedItems(projectId, ticketId)) {
-      if (matches(q) && !(q.startMark !== undefined && (await this.startHandled(q.startMark)))) return true;
-    }
-    return false;
+  /** Whether a queue item of the ticket that `matches` is still the queue's to start (`queueHolds`, ORC-339). */
+  protected queueHolds(projectId: string, ticketId: string, matches: (q: QueueItem) => boolean): Promise<boolean> {
+    return queueHolds(this.d.store, projectId, ticketId, matches);
   }
 
   /** Starts queued items while slots are free, one drain at a time. */
@@ -609,18 +603,9 @@ export abstract class DaemonLaunch extends DaemonEffects {
     }
   }
 
-  /**
-   * Whether the start a mark (`StartOpts.startMark`) names was handled (ORC-277). A launch writes the
-   * mark with its run's id before it puts the run on the ticket and writes it; an outbox effect sets
-   * it to `1` once its start is handled. A run id whose run was never written is a launch cut before
-   * it, which nothing launched: the start runs again. A written run, even never started by the
-   * runner, is recover()'s (`run.lost`: its step started again by a start of its own, a question
-   * to ask again): this start never launches it again.
-   */
-  protected async startHandled(mark: string): Promise<boolean> {
-    const value = await this.d.store.getMeta(mark);
-    if (value === undefined) return false;
-    return value === '1' || (await this.d.store.getRun(value)) !== undefined;
+  /** Whether the start a mark (`StartOpts.startMark`) names was handled (`startHandled`, ORC-277). */
+  protected startHandled(mark: string): Promise<boolean> {
+    return startHandled(this.d.store, mark);
   }
 
   /** Tokens the ticket's code runs spent (`budgets.per_ticket_tokens`, ORC-340), cache reads left out: its questions (`ask`) do not count. */

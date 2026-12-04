@@ -283,6 +283,26 @@ describe('factory ghost collect, judge and report (ORC-231)', () => {
       expect(await collected(g)).toMatchObject({ outcome: 'pending' });
     });
 
+    it('an effect of its decisions already executed does not hold it: no PR', async () => {
+      const g = await ranOnce();
+      const event = { id: 'e1', type: 'run.finished', at: NOW, projectId: 'ghost', ticketId: 'REL-1', payload: {} } as unknown as FactoryEvent;
+      await g.store.appendInbox(event);
+      await g.store.decide({ event, workflow: { hash: '', definition: {} }, decide: () => ({ effects: [{ kind: 'start_run', job: 'dev', relaunchOf: 'run-1' }], timers: [], clearTimers: false }) });
+      const claimed = await g.store.claimEffect('ghost', 'REL-1', 60_000);
+      if (!claimed || claimed === 'busy') throw new Error('no effect to claim');
+      expect(await g.store.completeEffect(claimed.id, claimed.lease)).toBe(true);
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+    });
+
+    it('a queue item whose start was handled already (its run written, a leftover the next drain drops) does not hold it: no PR', async () => {
+      const g = await ranOnce();
+      await g.store.setMeta('mark:REL-1', 'run-1');
+      await g.store.enqueue({ ...queued, job: 'tests', startMark: 'mark:REL-1' });
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+      await g.store.setMeta('mark:REL-1', 'run-9');
+      expect(await collected(g)).toMatchObject({ outcome: 'pending' });
+    });
+
     it('a start armed on a timer (a message debounced): pending', async () => {
       const g = await ranOnce();
       await g.store.putTimer({ kind: 'debounce', key: 'REL-1:dev', projectId: 'ghost', ticketId: 'REL-1', fireAt: NOW + 60_000, payload: { job: 'dev' } } as TimerRecord);
