@@ -87,55 +87,71 @@ interface JsonReport {
   testResults: { name?: string; message?: string; assertionResults?: { fullName?: string; ancestorTitles?: string[]; title?: string; status?: string; duration?: number; failureMessages?: string[] }[] }[];
 }
 
-/** vitest's or jest's: a file whose failure no test carries (it did not load, a hook failed) names nothing. */
-function fromJson(json: JsonReport): ReadTest[] | undefined {
-  const tests: ReadTest[] = [];
+/**
+ * The tests a report names, and the files with an error no failed test carries: a file that did not load (none of its tests
+ * ran), or one whose hook threw (those of its tests that passed or failed are in `tests`).
+ */
+export interface ReportTests {
+  /** `title`, vitest's or jest's: a test's own title, past its describe blocks. */
+  tests: (ReadTest & { title?: string })[];
+  unloaded: string[];
+}
+
+/** vitest's or jest's: a file whose failure no test carries (it did not load, a hook failed) is unloaded. */
+function fromJson(json: JsonReport): ReportTests {
+  const read: ReportTests = { tests: [], unloaded: [] };
   for (const file of json.testResults) {
     const results = file.assertionResults ?? [];
-    if (file.message && !results.some((t) => t.status === 'failed')) return undefined;
+    // Its tests are kept, none failed: a hook that threw after them is not a file that did not load.
+    if (file.message && !results.some((t) => t.status === 'failed')) read.unloaded.push(fromRoot(file.name ?? ''));
     for (const t of results) {
       if (t.status !== 'passed' && t.status !== 'failed') continue;
       const name = t.fullName ?? [...(t.ancestorTitles ?? []), t.title ?? ''].join(' ');
       const path = fromRoot(file.name ?? '');
-      tests.push({
-        id: `${path} > ${name}`, file: path, name, status: t.status,
+      read.tests.push({
+        id: `${path} > ${name}`, file: path, name, ...(t.title ? { title: t.title } : {}), status: t.status,
         ...(typeof t.duration === 'number' ? { durationMs: Math.round(t.duration) } : {}),
         message: stripAnsi((t.failureMessages ?? []).join('\n')),
       });
     }
   }
-  return tests;
+  return read;
 }
 
 /**
  * pytest's JUnit, `xunit1`: each test named by its node id, `<file>::<class>::<name>`, its class what its `classname` holds
- * past its module. A test without its file, or a module that did not load, names nothing.
+ * past its module. A module that did not load is unloaded, its file read from its dotted name when it has none; a test without
+ * its file names nothing.
  */
-function fromJUnit(xml: string): ReadTest[] | undefined {
-  const tests: ReadTest[] = [];
+function fromJUnit(xml: string): ReportTests | undefined {
+  const read: ReportTests = { tests: [], unloaded: [] };
   for (const tc of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
     const attrs = tc[1]!;
     const outcome = /<(failure|error|skipped)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/.exec(tc[2] ?? '');
     if (outcome?.[1] === 'skipped') continue;
     const message = outcome ? `${attribute(outcome[2]!, 'message')}\n${unescapeXml(outcome[3] ?? '')}`.trim() : '';
     const file = attribute(attrs, 'file');
-    if (!file || (outcome?.[1] === 'error' && /collection failure/.test(message))) return undefined;
     const name = attribute(attrs, 'name');
+    if (outcome?.[1] === 'error' && /collection failure/.test(message)) {
+      read.unloaded.push(file || (name.endsWith('.py') ? name : `${name.replaceAll('.', '/')}.py`));
+      continue;
+    }
+    if (!file) return undefined;
     const module = file.replace(/\.py$/, '').replaceAll('/', '.');
     const classname = attribute(attrs, 'classname');
     const inClass = classname.startsWith(`${module}.`) ? classname.slice(module.length + 1).replaceAll('.', '::') : '';
     const time = Number(attribute(attrs, 'time'));
-    tests.push({
+    read.tests.push({
       id: [file, inClass, name].filter(Boolean).join('::'), file, name, status: outcome ? 'failed' : 'passed',
       ...(attribute(attrs, 'time') && Number.isFinite(time) ? { durationMs: Math.round(time * 1000) } : {}),
       message,
     });
   }
-  return tests;
+  return read;
 }
 
-/** The tests a runner's report names, JSON or JUnit; undefined when it names them not all, or is unreadable. */
-export function readTests(report: string | undefined): ReadTest[] | undefined {
+/** The tests a runner's report names, JSON or JUnit, and the files with an error no failed test carries; undefined when it is unreadable. */
+export function readReportTests(report: string | undefined): ReportTests | undefined {
   if (!report) return undefined;
   if (report.trimStart().startsWith('<')) return fromJUnit(report);
   try {
@@ -144,6 +160,12 @@ export function readTests(report: string | undefined): ReadTest[] | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The tests a runner's report names; undefined when a file has an error no failed test carries (it did not load, a hook threw), or it is unreadable. */
+export function readTests(report: string | undefined): ReadTest[] | undefined {
+  const read = readReportTests(report);
+  return read && !read.unloaded.length ? read.tests.map(({ title: _, ...t }) => t) : undefined;
 }
 
 /**

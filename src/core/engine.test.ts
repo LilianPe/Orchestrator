@@ -1199,6 +1199,20 @@ describe('decide — the tests step and the red check (ORC-123)', () => {
     expect(out.trace).toContain('red: would have blocked (scope), measure mode: the run goes on');
   });
 
+  it('a criterion without its red test goes back to the tests step in measure mode too, on the red counter; once spent the run goes on (ORC-502)', () => {
+    const missing = (runId: string) => ev('verify.failed', { runId, job: 'tests', failures: [{ command: 'factory/red', exitCode: null, output: 'Criterion 2 has no test in `criteria_tests`.', notRun: true }], red: 'criteria' });
+    const first = decide(ticket({ verifyingRunId: 'r1' }), missing('r1'), workflow);
+    expect(first.events).toEqual([{ type: 'ticket.patched', patch: { redAttempts: 1 } }]);
+    expect(first.effects[0]).toMatchObject({ kind: 'start_run', job: 'tests', input: 'verify_failures', inputText: expect.stringContaining('Criterion 2'), resume: true });
+    const second = decide(ticket({ verifyingRunId: 'r2', redAttempts: 1 }), missing('r2'), workflow);
+    expect(second.effects[0]).toMatchObject({ kind: 'start_run', job: 'tests', input: 'verify_failures' });
+    const spent = decide(ticket({ verifyingRunId: 'r3', redAttempts: 2 }), missing('r3'), workflow);
+    expect(spent.effects).toEqual([{ kind: 'move', to: 'dev' }, { kind: 'start_run', job: 'dev', input: undefined }]);
+    expect(spent.trace).toContain('red: would have blocked (criteria), measure mode: the run goes on');
+    // Blocking mode: as any unverified red, the 3rd blocks.
+    expect(kinds(decide(ticket({ verifyingRunId: 'r3', redAttempts: 2 }), missing('r3'), blocking)).events).toEqual(['ticket.blocked']);
+  });
+
   it('a red check that could not run blocks in both modes, and never resumes the agent', () => {
     for (const wf of [workflow, blocking]) {
       const out = decide(ticket({ verifyingRunId: 'r1' }), unverified('r1', 'infra'), wf);

@@ -3,7 +3,7 @@ import { FREEZE_CHECK } from '../../src/checks/freeze.js';
 import type { CleanVerifier } from '../../src/core/clean-verify.js';
 import type { EventPayloads } from '../../src/core/types.js';
 import { exportJournal } from '../../src/runtime/replay.js';
-import { assessment, drafted, SPEC, toBuild } from '../helpers/chain.js';
+import { assessment, CRITERION_TEST, drafted, SPEC, toBuild } from '../helpers/chain.js';
 import { createHarness, withTestCommand } from '../helpers/harness.js';
 
 /**
@@ -100,7 +100,9 @@ describe('the property tests of the approved spec (ORC-261)', () => {
       const id = /'@@factory-report-([\w-]+)@@'/.exec(argv.join(' '))?.[1];
       return { stdout: `out\n@@factory-report-${id}@@\n${report}\n@@factory-report-end-${id}@@\n`, stderr: '', code };
     };
-    const failing = (message: string) => JSON.stringify({ testResults: [{ name: '/work/test/rel-1.property-1.test.ts', assertionResults: [{ title: 'rows', fullName: 'rows', status: 'failed', failureMessages: [message] }] }] });
+    // The acceptance test fails as the red needs it (ORC-502), the property test as each run makes it.
+    const acceptance = { name: `/work/${CRITERION_TEST.file}`, assertionResults: [{ title: CRITERION_TEST.name, fullName: CRITERION_TEST.name, status: 'failed', failureMessages: ['AssertionError: expected 1 to be 2'] }] };
+    const failing = (message: string) => JSON.stringify({ testResults: [acceptance, { name: '/work/test/rel-1.property-1.test.ts', assertionResults: [{ title: 'rows', fullName: 'rows', status: 'failed', failureMessages: [message] }] }] });
     const script = (h: Harness) => {
       h.sandboxes.execResult = (argv) => {
         const line = argv.join(' ');

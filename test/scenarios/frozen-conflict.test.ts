@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fingerprint, REFREEZE } from '../../src/checks/freeze.js';
 import type { AgentOutput } from '../../src/core/agent-output.js';
 import { FANTOME_APPROVER } from '../../src/presets/fantome.js';
-import { assessment, chainHarness, delegate, drafted, result, toBuild, VALIDATOR, WORKTREE } from '../helpers/chain.js';
+import { assessment, chainHarness, delegate, drafted, result, tested, toBuild, VALIDATOR, WORKTREE } from '../helpers/chain.js';
 import { createHarness, withTestCommand } from '../helpers/harness.js';
 
 /**
@@ -37,8 +37,8 @@ const ORC_302 = {
  */
 const ORC_341 = {
   test: 'src/adapters/workspace/orc-341.property-1.test.ts',
-  frozen: 'const FILTER = /^filter\\.[^.]+\\.(clean|smudge|process|required)$/i;\n',
-  corrected: 'const FILTER = /^filter\\.lfs\\.(clean|smudge|process|required)$/i;\n',
+  frozen: "const FILTER = /^filter\\.[^.]+\\.(clean|smudge|process|required)$/i;\nit('copies only filter.lfs.*', () => {});\n",
+  corrected: "const FILTER = /^filter\\.lfs\\.(clean|smudge|process|required)$/i;\nit('copies only filter.lfs.*', () => {});\n",
   report: {
     tests: ['src/adapters/workspace/orc-341.property-1.test.ts'],
     why: 'Its oracle allows any `filter.<name>.*`; counterexample `[["filter.other.clean",""]]`.',
@@ -46,6 +46,10 @@ const ORC_341 = {
     fix: 'Use `FILTER = /^filter\\.lfs\\.(clean|smudge|process|required)$/i` in the test.',
   },
 };
+
+/** The tests step's mapping (ORC-502): the spec's criterion checked by the case's test. */
+const TESTED_302 = tested(1, { file: ORC_302.test, name: 'reads the ticket once' });
+const TESTED_341 = tested(1, { file: ORC_341.test, name: 'copies only filter.lfs.*' });
 
 /** The step's diff shows `test` with `content` at the head: what the red check reads and freezes. */
 const branchHolds = (h: Harness, test: string, content: string) => h.workspaces.steps.set(WORKTREE, { changed: [{ path: test, deleted: false }], head: { [test]: content } });
@@ -65,7 +69,7 @@ describe('a frozen test build cannot pass (ORC-499)', () => {
     branchHolds(h, ORC_302.test, ORC_302.frozen);
     h.runner.enqueue(assessment(), drafted());
     await delegate(h);
-    await toBuild(h, { build: [{ output: conflict(ORC_302.report) }, { output: verdict('corrected', 'The fake never records getIssue: the test counts with a wrapper.'), hold: true }] });
+    await toBuild(h, { tests: TESTED_302, build: [{ output: conflict(ORC_302.report) }, { output: verdict('corrected', 'The fake never records getIssue: the test counts with a wrapper.'), hold: true }] });
 
     // Not blocked on a question: tests got the report.
     const testsRuns = h.runner.requests.filter((r) => r.prompt.startsWith('/factory:tests'));
@@ -100,7 +104,7 @@ describe('a frozen test build cannot pass (ORC-499)', () => {
     h.runner.enqueue(assessment(), drafted());
     await delegate(h);
     const refusal = 'The property matches criterion 5: only filter.lfs.* is copied. The code copies filter.other.*: it must change.';
-    await toBuild(h, { build: [{ output: conflict({ ...ORC_341.report, why: 'I think the oracle is too narrow.', fix: 'Allow any filter.' }) }, { output: verdict('refused', refusal) }, { output: done, hold: true }] });
+    await toBuild(h, { tests: TESTED_341, build: [{ output: conflict({ ...ORC_341.report, why: 'I think the oracle is too narrow.', fix: 'Allow any filter.' }) }, { output: verdict('refused', refusal) }, { output: done, hold: true }] });
 
     const builds = h.runner.requests.filter((r) => r.prompt.startsWith('/factory:build'));
     expect(builds).toHaveLength(2);
@@ -115,7 +119,7 @@ describe('a frozen test build cannot pass (ORC-499)', () => {
     branchHolds(h, ORC_341.test, ORC_341.corrected);
     h.runner.enqueue(assessment(), drafted());
     await delegate(h);
-    await toBuild(h, { build: [{ output: conflict(ORC_341.report) }, { output: verdict('refused', 'The property holds.') }, { output: conflict(ORC_341.report) }] });
+    await toBuild(h, { tests: TESTED_341, build: [{ output: conflict(ORC_341.report) }, { output: verdict('refused', 'The property holds.') }, { output: conflict(ORC_341.report) }] });
 
     expect(h.runner.requests.filter((r) => r.prompt.startsWith('/factory:tests'))).toHaveLength(2);
     expect(await h.ticket()).toMatchObject({ blocked: true, blockKind: 'question', blockedJob: 'dev' });
@@ -128,7 +132,7 @@ describe('a frozen test build cannot pass (ORC-499)', () => {
     h.workspaces.heads.set(WORKTREE, 'base-sha');
     branchHolds(h, ORC_341.test, ORC_341.frozen);
     h.checks.failNext('AssertionError: expected 1 to be 2');
-    h.runner.enqueue(assessment(), drafted(), {}, { output: conflict(ORC_341.report) }, { output: verdict('corrected', 'Criterion 5 copies only filter.lfs.*.'), hold: true }, { output: done });
+    h.runner.enqueue(assessment(), drafted(), TESTED_341, { output: conflict(ORC_341.report) }, { output: verdict('corrected', 'Criterion 5 copies only filter.lfs.*.'), hold: true }, { output: done });
     await h.send('ticket.delegated', { linearSessionId: 'ls-1' });
 
     await testsCorrect(h, ORC_341.test, ORC_341.corrected);

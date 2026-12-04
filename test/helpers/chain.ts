@@ -27,19 +27,26 @@ export const WORKTREE = '/tmp/factory-fake/p/REL-1';
 
 /**
  * A harness on the chain as it ships (`fullChain`): `CHAIN_AUTHZ` over `o.authz`, its team (`chainTeam`), the repository's test
- * command, which the red check runs, and the tests step's commit adding `src/export.test.ts` over the worktree's head.
+ * command, which the red check runs, and the tests step's commit (`testsStep`) over the worktree's head.
  */
 export function chainHarness(o: NonNullable<Parameters<typeof createHarness>[0]> = {}): Harness {
   const authz = { ...CHAIN_AUTHZ, ...o.authz, githubLogins: { ...CHAIN_AUTHZ.githubLogins, ...o.authz?.githubLogins } };
   const h = createHarness({ repoConfig: withTestCommand(), ...o, fullChain: true, authz });
   chainTeam(h);
   h.workspaces.heads.set(WORKTREE, 'base-sha');
-  h.workspaces.steps.set(WORKTREE, { changed: [{ path: 'src/export.test.ts', deleted: false }] });
+  h.workspaces.steps.set(WORKTREE, testsStep());
   return h;
 }
 
 /** `REQUESTER` delegates REL-1. */
 export const delegate = (h: Harness, linearSessionId = 'ls-1') => h.send('ticket.delegated', { linearSessionId }, 'REL-1', { actor: REQUESTER });
+
+/** The test the tests step commits, which checks the spec's criterion (ORC-502). */
+export const CRITERION_TEST = { file: 'src/export.test.ts', name: 'exports' };
+/** The tests step's commit as the step diff shows it: `CRITERION_TEST`'s file added, holding it. */
+export const testsStep = () => ({ changed: [{ path: CRITERION_TEST.file, deleted: false }], head: { [CRITERION_TEST.file]: `it('${CRITERION_TEST.name}', () => {});\n` } });
+/** What the tests step submits: each of the `count` criteria checked by `test`. */
+export const tested = (count = 1, test = CRITERION_TEST): FakeScript => ({ output: { ...result('Done.'), criteria_tests: Array.from({ length: count }, (_, i) => ({ criterion: i + 1, tests: [test] })) } });
 
 export const result = (summary: string): AgentOutput => ({ status: 'done', summary, tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] });
 
@@ -78,11 +85,11 @@ export const approveSpec = (h: Harness, actor = VALIDATOR, linearSessionId = 'ls
 
 /**
  * From the spec's gate to the build: the red check verified (`RED_ASSERTION`), then `checks`, the failures of the checks after
- * it; the tests step's run, held if `holdTests`, then `build`, the runs after it; and `actor`'s `/approve`.
+ * it; the tests step's run (`tests`, by default `tested()`), held if `holdTests`, then `build`, the runs after it; and `actor`'s `/approve`.
  */
-export async function toBuild(h: Harness, o: { build?: FakeScript[]; checks?: string[]; linearSessionId?: string; actor?: string; holdTests?: boolean } = {}): Promise<void> {
+export async function toBuild(h: Harness, o: { build?: FakeScript[]; checks?: string[]; linearSessionId?: string; actor?: string; holdTests?: boolean; tests?: FakeScript } = {}): Promise<void> {
   h.checks.failNext(RED_ASSERTION);
   for (const output of o.checks ?? []) h.checks.failNext(output);
-  h.runner.enqueue(o.holdTests ? { hold: true } : {}, ...(o.build ?? []));
+  h.runner.enqueue({ ...(o.tests ?? tested()), ...(o.holdTests ? { hold: true } : {}) }, ...(o.build ?? []));
   await approveSpec(h, o.actor, o.linearSessionId);
 }

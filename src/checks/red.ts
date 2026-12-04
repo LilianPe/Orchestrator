@@ -3,11 +3,12 @@
 // when the runner wrote none; it never takes the agent's word.
 import { randomUUID } from 'node:crypto';
 import { isRecord } from '../adapters/graphql-pages.js';
+import { notRedCriteria, redOf as namedRedOf, unmappedCriteria, type CriterionTests } from './criteria-tests.js';
 import { ANSI } from './log-excerpt.js';
 import { readTests } from './flaky.js';
 import { rerunProperties, setsTimeout, timeoutNote } from './property-runs.js';
 import { missingProperties, propertyTestFiles, propertyTests } from './properties.js';
-import { isTestFile, isTestSpec, normalizePath } from './test-files.js';
+import { isTestFile, isTestSpec, normalizePath, samePath } from './test-files.js';
 import { exportedNames, importedFrom, isPython, parse, pyModule, tsCandidates } from './ts-ast.js';
 
 /**
@@ -15,12 +16,13 @@ import { exportedNames, importedFrom, isPython, parse, pyModule, tsCandidates } 
  * baseSha); a `missing_export` of a module that exists, the symbol absent at baseSha. Not verified: a module that
  * exists at baseSha (`module_at_base`), a package (`missing_package`: the build installs none), a compilation or
  * load error, a runtime error, no test, tests that pass, a step outside the tests (`scope`), an approved property left
- * without its test (`missing_property`, ORC-261). `infra`: the check
+ * without its test (`missing_property`, ORC-261), a criterion of the approved spec without a named test of the step, red
+ * (`criteria`, ORC-502). `infra`: the check
  * could not run, no verdict on the tests.
  */
 export type RedCause =
   | 'assertion' | 'missing_module' | 'missing_export'
-  | 'module_at_base' | 'missing_package' | 'compile' | 'error' | 'no_tests' | 'passing' | 'scope' | 'missing_property' | 'infra' | 'repo_config';
+  | 'module_at_base' | 'missing_package' | 'compile' | 'error' | 'no_tests' | 'passing' | 'scope' | 'missing_property' | 'criteria' | 'infra' | 'repo_config';
 
 export const RED_VERIFIED: ReadonlySet<RedCause> = new Set<RedCause>(['assertion', 'missing_module', 'missing_export']);
 
@@ -261,8 +263,7 @@ const PY_ROOTS = ['', 'src/'];
 /** The test file of the step a runner's printed importer names: printed relative to a sub-root, or absolute. */
 function testOf(importer: string | undefined, tests: readonly string[]): string | undefined {
   if (!importer) return tests.length === 1 ? tests[0] : undefined;
-  const p = normalizePath(importer);
-  return tests.find((t) => t === p || t.endsWith(`/${p}`) || p.endsWith(`/${t}`));
+  return tests.find((t) => samePath(importer, t));
 }
 
 const pyCandidates = (module: string): string[] => PY_ROOTS.flatMap((r) => pyModule(module).map((p) => r + p));
@@ -317,6 +318,11 @@ export interface RedDeps {
    * once the red is verified (ORC-500), rewritten for that run and put back. Without it, no rerun.
    */
   files?: { read(path: string): Promise<string>; write(path: string, content: string): Promise<void> };
+  /**
+   * The approved spec's acceptance criteria (`count`) and the step's mapping of each to its tests (ORC-502): every criterion needs a
+   * named test, in a test file the step committed, red in the run.
+   */
+  criteria?: { count: number; tests: readonly CriterionTests[] };
 }
 
 export interface RedResult {
@@ -353,6 +359,9 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
     });
     return verdict('missing_property', `The tests step committed no test for an approved property, in the file the factory names: ${named.join('; ')}.`);
   }
+  const c = deps.criteria;
+  const mapped = c ? await unmappedCriteria(c.count, c.tests, tests, deps.showAtHead) : undefined;
+  if (mapped?.problems.length) return verdict('criteria', `${CRITERIA}\n${mapped.problems.join('\n')}`);
 
   const { line, runner, ownTimeout } = await testCommand(repoCommand, deps);
   const ran = `${line} ${tests.map(quote).join(' ')}`;
@@ -361,6 +370,10 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const reading = read ? readReport(read) : readTestRun(exitCode, output);
   const tail = output.slice(-4000);
   const red = await redOf(reading, tests, deps, { ran, exitCode, tail });
+  // Per test, only from a report: a run read on its text output names no test.
+  const isRed = mapped && red.verified ? namedRedOf(report, tests) : undefined;
+  const green = isRed ? notRedCriteria(mapped!.resolved, isRed) : [];
+  if (green.length) return verdict('criteria', `${CRITERIA}\n${green.join('\n')}\n${tail}`, ran, exitCode);
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
   if (red.cause !== 'assertion' || !own.length || !runner || !deps.files) return red;
@@ -385,6 +398,8 @@ async function redOf(reading: TestRunReading, tests: readonly string[], deps: Re
   }
   return verdict(cause, `${DETAIL[cause]} (${reading.missing.map((m) => m.symbol ?? m.module).join(', ')})`);
 }
+
+const CRITERIA = 'Each acceptance criterion of the approved spec needs at least one test in `criteria_tests`, committed by the step, that fails before the code exists. Hand back the whole mapping, every criterion, the ones already right included.';
 
 const UNREAD = 'The property tests of the step, run as verify reruns them once they are frozen, gave no report of their tests: verify would fail on them so.';
 
@@ -423,7 +438,8 @@ async function runWithReport(ran: string, runner: Runner | undefined, deps: RedD
   const end = `@@factory-report-end-${id}@@`;
   const script = [
     `f="\${TMPDIR:-/tmp}/factory-report-${id}"`,
-    `${ran} ${REPORT_FLAGS[runner]}`,
+    // pytest stops at a module it cannot collect: the other files' tests would not run, and the criteria check could not see them red.
+    `${ran} ${REPORT_FLAGS[runner]}${runner === 'pytest' ? ' --continue-on-collection-errors' : ''}`,
     's=$?',
     `printf '\\n%s\\n' '${marker}'`,
     'cat "$f" 2>/dev/null',
@@ -474,7 +490,7 @@ async function judge(m: Missing, tests: readonly string[], deps: RedDeps): Promi
   return hasSymbol(existing, (await deps.showAtBase(existing)) ?? '', m.symbol) ? 'compile' : 'missing_export';
 }
 
-const DETAIL: Record<Exclude<RedCause, 'scope' | 'missing_property' | 'infra' | 'repo_config'>, string> = {
+const DETAIL: Record<Exclude<RedCause, 'scope' | 'missing_property' | 'criteria' | 'infra' | 'repo_config'>, string> = {
   assertion: 'The tests fail on an assertion: red verified.',
   missing_module: 'The tests fail on a module the ticket has to create: red verified',
   missing_export: 'The tests fail on what an existing module does not export yet: red verified',

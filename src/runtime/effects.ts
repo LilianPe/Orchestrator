@@ -293,7 +293,7 @@ export abstract class DaemonEffects extends DaemonChecks {
         if (planStepOfJob(job, project.workflow) === 'Build') await this.updatePlan(t, (plan) => advancePlan(plan, 'Verify'));
         this.withSlot(project, t.ticketId, job.queue, c.runId, async (now) => {
           if (job.red) {
-            const red = await this.checkRed(project, run, now);
+            const red = await this.checkRed(project, run, now, c.output);
             const base = { ...TRUSTED, at: clock.now(), projectId: project.id, ticketId, id: `check:${run.id}` };
             // A check that ran no command has no exit code, and met no cap either (ORC-495).
             const failures = [{ command: red.command || 'factory/red', exitCode: red.exitCode, output: red.detail, ...(red.command ? {} : { notRun: true as const }) }];

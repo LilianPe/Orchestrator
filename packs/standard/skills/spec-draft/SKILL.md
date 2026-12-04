@@ -17,18 +17,20 @@ If the prompt carries a "Spec under review" block and a "Feedback to address" bl
 2. Write the spec, in English, short and precise:
    - `goal`: what the ticket delivers, in two or three sentences.
    - `out_of_scope`: what it does not do, even if close (an empty list when nothing is worth saying).
-   - `criteria`: the acceptance criteria, **each a testable example**: « Given <state>, when <action>, then <observable result> », with concrete values. At least one. Each becomes at least one test: no criterion a test cannot check.
+   - `criteria`: the acceptance criteria, **each a testable example**: « Given <state>, when <action>, then <observable result> », with concrete values. At least one. Each becomes at least one test: no criterion a test cannot check. **Every decision of behavior the spec takes is a criterion**, including the ones the ticket leaves implicit and you settle yourself (a default, a fallback, a bound, an error case): only the criteria are tested, and the factory checks that each has its red test.
    - `properties` (optional): « for any input » properties, each `{ statement, domain, target }`: what always holds, over which inputs, of which function or module.
    - `files`: the files the change touches or creates.
    - `architecture`: its impact on the architecture (a new module, a changed contract, a migration), or « None ».
    - `risks`: what could go wrong or break elsewhere.
-   - `assumed`: what the spec takes as correct without checking it (a library, an external service, an existing behavior). An empty list when nothing is; the section is always there.
+   - `assumed`: the context the spec takes as correct without checking it: a library, an external service, an existing behavior of code the ticket does not change, what the caller provides, the names and the scope. An empty list when nothing is; the section is always there. **Never a behavior the change decides**: nothing in `assumed` is tested, so nothing in it is built.
+
+     Example (ORC-145): `assumed` said « This module clamps any configured value to the base default and replaces a non-positive-integer value with the default. » The tests checked the clamp only, the code never replaced the value, and `lines: 0` blocked every diff. Both halves are decisions of the change, so two criteria: « Given a configured value above the base default, when the check runs, then it uses the base default », and « Given `lines: 0`, `-1` or a value that is not a number, when the check runs, then it uses the default ». `assumed` keeps the context alone: where the configured value comes from, which module reads it.
    - `decisions`: the answers of the "Decisions" block, each `{ question, answer }`.
 3. Keep to the ticket: no feature it does not ask for, no criterion it does not imply.
 
 ## Forbidden
 
-Write nothing in the worktree, commit nothing, push nothing. Ask no question: one the ticket leaves open goes in `risks`, or in `assumed` with the reading you chose.
+Write nothing in the worktree, commit nothing, push nothing. Ask no question: one the ticket leaves open goes in `risks`, or, with the reading you chose, in `criteria` when it decides a behavior and in `assumed` when it is context.
 
 ## End of turn: `submit_result`
 

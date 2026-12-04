@@ -2148,6 +2148,17 @@
             "status": "done",
             "summary": "Done.",
             "tests_added": [],
+            "criteria_tests": [
+              {
+                "criterion": 1,
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "why": "",
             "assumptions": [],
             "risks": [],
@@ -2300,6 +2311,17 @@
               "status": "done",
               "summary": "Done.",
               "tests_added": [],
+              "criteria_tests": [
+                {
+                  "criterion": 1,
+                  "tests": [
+                    {
+                      "file": "src/export.test.ts",
+                      "name": "exports"
+                    }
+                  ]
+                }
+              ],
               "why": "",
               "assumptions": [],
               "risks": [],
@@ -2488,13 +2510,26 @@
           "red": "assertion",
           "frozen": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2
           },
           "output": {
             "status": "done",
             "summary": "Done.",
             "tests_added": [],
+            "criteria_tests": [
+              {
+                "criterion": 1,
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "why": "",
             "assumptions": [],
             "risks": [],
@@ -2634,7 +2669,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -2746,7 +2783,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -2821,7 +2860,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -2927,7 +2968,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3002,7 +3045,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3108,7 +3153,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3183,7 +3230,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3302,7 +3351,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3377,7 +3428,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3498,7 +3551,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3569,7 +3624,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3671,7 +3728,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3742,7 +3801,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3858,7 +3919,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -3929,7 +3992,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4058,7 +4123,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4135,7 +4202,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4243,7 +4312,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4320,7 +4391,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4452,7 +4525,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4530,7 +4605,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4639,7 +4716,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4717,7 +4796,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4826,7 +4907,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -4904,7 +4987,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5013,7 +5098,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5091,7 +5178,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5200,7 +5289,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5278,7 +5369,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5386,7 +5479,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5471,7 +5566,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5582,7 +5679,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5654,7 +5753,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5770,7 +5871,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5842,7 +5945,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -5959,7 +6064,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6026,7 +6133,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6124,7 +6233,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6191,7 +6302,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6303,7 +6416,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6370,7 +6485,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6489,7 +6606,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6556,7 +6675,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6653,7 +6774,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6720,7 +6843,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6835,7 +6960,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -6905,7 +7032,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7028,7 +7157,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7098,7 +7229,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7199,7 +7332,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7269,7 +7404,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7370,7 +7507,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7440,7 +7579,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7541,7 +7682,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7611,7 +7754,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7712,7 +7857,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7782,7 +7929,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7883,7 +8032,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
@@ -7953,7 +8104,9 @@
           "claudeSessionId": "id-8",
           "frozenTests": {
             "sha": "aaa111",
-            "files": {},
+            "files": {
+              "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
+            },
             "rules": 2,
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."

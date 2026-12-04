@@ -12,6 +12,7 @@ import type { AgentOutput } from '../../src/core/agent-output.js';
 import type { Spec } from '../../src/core/spec.js';
 import { NO_CHANGE } from '../../src/core/review.js';
 import { KEPT_PR } from '../../src/store/types.js';
+import { tested } from '../helpers/chain.js';
 import { createHarness, withTestCommand } from '../helpers/harness.js';
 
 /**
@@ -146,7 +147,7 @@ describe('the replay of a closed ticket, from its start to its collection (ORC-3
     const { h, ghost, CLONE } = replayed();
     expect(await ghost(['start', 'p', '--threshold', '0.6', '--as-is', '0.3', '--tickets', 'REL-1=12'])).toBe(0);
     h.checks.failNext('AssertionError: expected 1 to be 2');
-    h.runner.enqueue(out({ intake: { size: 's', risk: 'low', complete: true, missing: [], screen: false } }), out({ spec: SPEC }), {}, out({ summary: 'Audits export to CSV.' }));
+    h.runner.enqueue(out({ intake: { size: 's', risk: 'low', complete: true, missing: [], screen: false } }), out({ spec: SPEC }), tested(SPEC.criteria!.length), out({ summary: 'Audits export to CSV.' }));
     await h.delegateReplays();
 
     // The fantome's pipeline, step by step, each on the clone at the start.
@@ -202,7 +203,7 @@ describe('the replay of a closed ticket, from its start to its collection (ORC-3
       },
     })).toBe(0);
     h.checks.failNext('AssertionError: expected 1 to be 2');
-    h.runner.enqueue(out({ intake: { size: 's', risk: 'low', complete: true, missing: [], screen: true } }), out({ spec: SPEC }), {}, out({ summary: 'Done.', preview: { command: 'make serve', setup: [] } }));
+    h.runner.enqueue(out({ intake: { size: 's', risk: 'low', complete: true, missing: [], screen: true } }), out({ spec: SPEC }), tested(SPEC.criteria!.length), out({ summary: 'Done.', preview: { command: 'make serve', setup: [] } }));
     await h.delegateReplays();
     const dev = h.runner.requests.find((r) => r.prompt.startsWith('/factory:build'))!;
     expect(dev.prompt).not.toContain('## Find how to start the application');
@@ -239,7 +240,7 @@ describe('the replay of a closed ticket, from its start to its collection (ORC-3
       },
     })).toBe(0);
     h.checks.failNext('AssertionError: expected 1 to be 2');
-    h.runner.enqueue(out({ intake: { size: 's', risk: 'low', complete: true, missing: [], screen: true } }), out({ spec: SPEC }), {}, out({ summary: 'Done.' }));
+    h.runner.enqueue(out({ intake: { size: 's', risk: 'low', complete: true, missing: [], screen: true } }), out({ spec: SPEC }), tested(SPEC.criteria!.length), out({ summary: 'Done.' }));
     await h.delegateReplays();
     const dev = h.runner.requests.find((r) => r.prompt.startsWith('/factory:build'))!;
     expect(dev.prompt).not.toContain('## Find how to start the application');

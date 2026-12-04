@@ -59,6 +59,14 @@ describe('parseAgentOutput', () => {
     expect(parseAgentOutput({ ...reports, frozen_verdict: { verdict: 'refused', why: 'x' } })).toEqual({ ok: false, error: expect.stringContaining('frozen_verdict') });
   });
 
+  it('takes the criteria → tests mapping of the tests step: a criterion by its number, at least one named test (ORC-502)', () => {
+    const criteria_tests = [{ criterion: 1, tests: [{ file: 'src/export.test.ts', name: 'writes a header' }] }];
+    expect(parseAgentOutput({ ...done, criteria_tests })).toEqual({ ok: true, output: { ...done, criteria_tests } });
+    expect(parseAgentOutput({ ...done, criteria_tests: [{ criterion: 0, tests: criteria_tests[0]!.tests }] })).toEqual({ ok: false, error: expect.stringContaining('criteria_tests.0.criterion') });
+    expect(parseAgentOutput({ ...done, criteria_tests: [{ criterion: 1, tests: [] }] })).toEqual({ ok: false, error: expect.stringContaining('criteria_tests.0.tests') });
+    expect(parseAgentOutput({ ...done, criteria_tests: [{ criterion: 1, tests: [{ file: 'src/export.test.ts', name: '' }] }] })).toMatchObject({ ok: false });
+  });
+
   it('takes a conflict the rebase step stops on, with its case, and only with a blocked status (ORC-146)', () => {
     const stops = { ...done, status: 'blocked', reason: 'conflict', conflict: 'migrations', question: 'Which migration goes first?' };
     expect(parseAgentOutput(stops).ok).toBe(true);
