@@ -1023,7 +1023,7 @@ function blockersDone(out: Decision, event: FactoryEvent<'blockers.done'>, ticke
   const start = wait && (lift ?? wait.start);
   const job = start && workflow.jobs[start.job];
   if (wait) out.events.push({ type: 'ticket.patched', patch: { waitingOn: null } });
-  const startable = !!ticket && (!!round || STARTABLE.has(ticket.logical));
+  const startable = !!ticket && waitStartsFrom(ticket);
   if (!ticket || !start || !job || !startable || refusesDevWork(ticket, job) || (ticket.blocked && !lifting) || ticket.activeRunId || ticket.verifyingRunId) {
     out.trace.push('blockers.done: the ticket no longer waits, nothing started');
     // The ack of the relaunch said it would resume: the human hears it will not.
@@ -1316,6 +1316,12 @@ function prFailed(event: FactoryEvent<'pr.checks_failed' | 'pr.conflicted'>, tic
 const loopReacts = (state: LogicalState, conflict: boolean): boolean => inReview(state) || (conflict && state === 'dev');
 
 const inReview = (state: LogicalState): boolean => state === 'human_review' || state === 'ai_review';
+
+/**
+ * Whether the end of the ticket's wait on blockers (`blockersDone`, ORC-363) starts from its status: a red CI or a conflict
+ * the wait kept (ORC-464) while the ticket is in review, otherwise a status a delegation starts from.
+ */
+export const waitStartsFrom = (ticket: TicketState): boolean => (!!ticket.waitingOn?.round && inReview(ticket.logical)) || STARTABLE.has(ticket.logical);
 
 /** The wait without what it kept to make in place of its start (ORC-464): a green CI of the PR, another PR, a relaunch's lift in its place. */
 const waitStart = ({ blockers, start }: NonNullable<TicketState['waitingOn']>): NonNullable<TicketState['waitingOn']> => ({ blockers, start });

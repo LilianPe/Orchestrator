@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseRepoConfig } from '../config/repo-config.js';
 import { KEPT_PR } from '../store/types.js';
-import { newTicketState } from '../core/types.js';
+import { newTicketState, type FactoryEvent } from '../core/types.js';
 import { MemoryStore } from '../store/memory-store.js';
-import type { RunRecord } from '../store/types.js';
+import type { RunRecord, TimerRecord } from '../store/types.js';
 import { GHOST_USAGE, runGhost, type GhostOptions, type HumanPr } from './ghost.js';
 
 const dirs: string[] = [];
@@ -240,6 +240,116 @@ describe('factory ghost collect, judge and report (ORC-231)', () => {
     const [again] = await g.store.ghostTickets('g1');
     expect(again).toMatchObject({ env: 'unchecked', outcome: 'pr', factoryPr: 'kept:REL-1' });
     expect(again).not.toHaveProperty('envBlock');
+  });
+
+  describe('a ticket with work still to come stays pending; only one ended without a kept PR is no PR (ORC-505)', () => {
+    /** REL-1 replayed, run once on the ghost project and ended there: no PR kept, no run in flight. */
+    async function ranOnce() {
+      const g = withGhost();
+      await g.ghost(['start', 'ghost', ...THRESHOLDS, '--tickets', 'REL-1=12']);
+      await g.store.putTicket(newTicketState('ghost', 'REL-1', 'Export CSV', 'dev', 0));
+      await g.store.putRun({ id: 'run-1', projectId: 'ghost', ticketId: 'REL-1', job: 'tests', queue: 'dev', status: 'success', claudeSessionId: 's', startedAt: NOW, costUsd: 0.5, turns: 3, lastText: '', token: 't', cwd: '/w' } as RunRecord);
+      return g;
+    }
+    async function collected(g: Awaited<ReturnType<typeof ranOnce>>) {
+      await g.ghost(['collect', 'g1']);
+      return (await g.store.ghostTickets('g1'))[0];
+    }
+    const queued = { projectId: 'ghost', ticketId: 'REL-1', queue: 'dev' as const, priority: 0, enqueuedAt: NOW };
+
+    it('ended, nothing to come and no PR kept: no PR', async () => {
+      expect(await collected(await ranOnce())).toMatchObject({ outcome: 'no_pr', costUsd: 0.5 });
+    });
+
+    it('its next run launched and waiting in the queue for a slot (concurrency reached): pending', async () => {
+      const g = await ranOnce();
+      await g.store.enqueue({ ...queued, job: 'dev' });
+      expect(await collected(g)).toMatchObject({ outcome: 'pending', costUsd: 0.5 });
+      expect(g.lines).toContain('  REL-1: not ended yet, $0.50, 0 assumption(s).');
+    });
+
+    it('stopped by the usage limit, its relaunch held in the queue until the reset: pending', async () => {
+      const g = await ranOnce();
+      await g.store.putRun({ id: 'run-2', projectId: 'ghost', ticketId: 'REL-1', job: 'tests', queue: 'dev', status: 'limit', claudeSessionId: 's', startedAt: NOW + 1, costUsd: 0.25, turns: 1, lastText: '', token: 't', cwd: '/w' } as RunRecord);
+      await g.store.enqueue({ ...queued, job: 'tests', relaunchOf: 'run-2' });
+      expect(await collected(g)).toMatchObject({ outcome: 'pending', costUsd: 0.75 });
+    });
+
+    it('a start decided and not executed yet (an unfinished effect of the outbox): pending', async () => {
+      const g = await ranOnce();
+      const event = { id: 'e1', type: 'run.finished', at: NOW, projectId: 'ghost', ticketId: 'REL-1', payload: {} } as unknown as FactoryEvent;
+      await g.store.appendInbox(event);
+      await g.store.decide({ event, workflow: { hash: '', definition: {} }, decide: () => ({ effects: [{ kind: 'start_run', job: 'dev', relaunchOf: 'run-1' }], timers: [], clearTimers: false }) });
+      expect(await collected(g)).toMatchObject({ outcome: 'pending' });
+    });
+
+    it('an effect of its decisions already executed does not hold it: no PR', async () => {
+      const g = await ranOnce();
+      const event = { id: 'e1', type: 'run.finished', at: NOW, projectId: 'ghost', ticketId: 'REL-1', payload: {} } as unknown as FactoryEvent;
+      await g.store.appendInbox(event);
+      await g.store.decide({ event, workflow: { hash: '', definition: {} }, decide: () => ({ effects: [{ kind: 'start_run', job: 'dev', relaunchOf: 'run-1' }], timers: [], clearTimers: false }) });
+      const claimed = await g.store.claimEffect('ghost', 'REL-1', 60_000);
+      if (!claimed || claimed === 'busy') throw new Error('no effect to claim');
+      expect(await g.store.completeEffect(claimed.id, claimed.lease)).toBe(true);
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+    });
+
+    it('a queue item whose start was handled already (its run written, a leftover the next drain drops) does not hold it: no PR', async () => {
+      const g = await ranOnce();
+      await g.store.setMeta('mark:REL-1', 'run-1');
+      await g.store.enqueue({ ...queued, job: 'tests', startMark: 'mark:REL-1' });
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+      await g.store.setMeta('mark:REL-1', 'run-9');
+      expect(await collected(g)).toMatchObject({ outcome: 'pending' });
+    });
+
+    it('a wait on blockers the engine would no longer start from (the ticket cancelled meanwhile) does not hold it: no PR', async () => {
+      const g = await ranOnce();
+      const ticket = newTicketState('ghost', 'REL-1', 'Export CSV', 'cancelled', 0);
+      await g.store.putTicket({ ...ticket, waitingOn: { blockers: ['REL-9'], start: { job: 'dev' } } });
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+    });
+
+    it('a start armed on a timer (a message debounced): pending', async () => {
+      const g = await ranOnce();
+      await g.store.putTimer({ kind: 'debounce', key: 'REL-1:dev', projectId: 'ghost', ticketId: 'REL-1', fireAt: NOW + 60_000, payload: { job: 'dev' } } as TimerRecord);
+      expect(await collected(g)).toMatchObject({ outcome: 'pending' });
+    });
+
+    it('its next step held until the tickets blocking it are done: pending', async () => {
+      const g = await ranOnce();
+      const ticket = newTicketState('ghost', 'REL-1', 'Export CSV', 'dev', 0);
+      await g.store.putTicket({ ...ticket, waitingOn: { blockers: ['REL-9'], start: { job: 'dev' } } });
+      expect(await collected(g)).toMatchObject({ outcome: 'pending' });
+    });
+
+    it('a dev launch under way before its run started: pending while its hold lasts, no PR once it is over', async () => {
+      const g = await ranOnce();
+      const ticket = newTicketState('ghost', 'REL-1', 'Export CSV', 'dev', 0);
+      await g.store.putTicket({ ...ticket, launching: { runId: 'run-2', start: { job: 'dev' }, until: NOW + 1 } });
+      expect(await collected(g)).toMatchObject({ outcome: 'pending' });
+      await g.store.putTicket({ ...ticket, launching: { runId: 'run-2', start: { job: 'dev' }, until: NOW } });
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+    });
+
+    it('the work to come of another ticket, or of the same ticket on another project, does not hold it', async () => {
+      const g = await ranOnce();
+      await g.store.enqueue({ ...queued, ticketId: 'REL-2', job: 'dev' });
+      await g.store.enqueue({ ...queued, projectId: 'live', job: 'dev' });
+      await g.store.putTimer({ kind: 'debounce', key: 'REL-1:dev', projectId: 'live', ticketId: 'REL-1', fireAt: NOW + 60_000, payload: { job: 'dev' } } as TimerRecord);
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+    });
+
+    it('blocked stays blocked, and a kept PR stays a PR, whatever is still queued', async () => {
+      const g = await ranOnce();
+      await g.store.enqueue({ ...queued, job: 'dev' });
+      await g.store.putTicket({ ...newTicketState('ghost', 'REL-1', 'Export CSV', 'dev', 0), blocked: true, blockReason: 'asked a human' });
+      expect(await collected(g)).toMatchObject({ outcome: 'blocked' });
+      const path = join(g.dir, 'REL-1.json');
+      writeFileSync(path, '{}');
+      await g.store.putArtifact({ id: 'kept:REL-1', ticketId: 'REL-1', kind: KEPT_PR, path, sha256: 'x', createdAt: NOW + 1 });
+      expect(await collected(g)).toMatchObject({ outcome: 'pr', factoryPr: 'kept:REL-1' });
+    });
   });
 
   it('a PR already graded stays the one graded when collected again', async () => {
