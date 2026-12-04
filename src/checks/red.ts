@@ -438,7 +438,8 @@ async function runWithReport(ran: string, runner: Runner | undefined, deps: RedD
   const end = `@@factory-report-end-${id}@@`;
   const script = [
     `f="\${TMPDIR:-/tmp}/factory-report-${id}"`,
-    `${ran} ${REPORT_FLAGS[runner]}`,
+    // pytest stops at a module it cannot collect: the other files' tests would not run, and the criteria check could not see them red.
+    `${ran} ${REPORT_FLAGS[runner]}${runner === 'pytest' ? ' --continue-on-collection-errors' : ''}`,
     's=$?',
     `printf '\\n%s\\n' '${marker}'`,
     'cat "$f" 2>/dev/null',

@@ -758,6 +758,14 @@ describe('the criteria mapping read against the report as runners write it (ORC-
     expect(await checkRed('pytest', helper)).toMatchObject({ verified: false, cause: 'criteria' });
   });
 
+  it('runs pytest past a module it cannot collect, so the tests of the other files run', async () => {
+    const py = { 'tests/test_export.py': 'def test_header():\n    assert 0\n' };
+    const junit = '<testsuites><testsuite name="pytest"><testcase classname="tests.test_export" file="tests/test_export.py" name="test_header"><failure message="AssertionError">E       AssertionError</failure></testcase></testsuite></testsuites>';
+    const d = { ...reporting(['tests/test_export.py'], 1, '', junit, { head: py }), criteria: criteria([{ file: 'tests/test_export.py', name: 'test_header' }]) };
+    await checkRed('pytest', d);
+    expect(d.commands[0]).toContain('--continue-on-collection-errors');
+  });
+
   it('a title two describe blocks share is red only if every test of that title fails', async () => {
     const source = "describe('csv', () => {\n  it('writes a header', () => {});\n});\ndescribe('json', () => {\n  it('writes a header', () => {});\n});\n";
     const both = JSON.stringify({ testResults: [{ name: '/work/src/export.test.ts', message: '', assertionResults: [
