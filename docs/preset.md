@@ -22,7 +22,7 @@ Each step has a type: `spec_check`, `agent_step`, `verify` (modes `red`, `freeze
 | -- | -- | -- | -- |
 | `spec_check` fails → `spec_draft` | `spec_check` | 1 | Blocked |
 | `spec_review` « Modifier » → `spec_draft` | `spec_review` | 3 | Blocked |
-| Unverified red → `tests` (blocking mode) | `red` | 2 | Blocked; the agent can also return `spec_impossible` |
+| Unverified red → `tests` (blocking mode; in measure mode too for a criterion without its red test, ORC-502) | `red` | 2 | Blocked; in measure mode, a criterion without its test goes on to the build, traced; the agent can also return `spec_impossible` |
 | `verify` fails → `build` (or `verify_fix` → `fix`) | `verify` | 3 | Blocked |
 | `build` reports a frozen test it cannot pass → `tests` (ORC-499) | `frozen_conflict` | 1 | Blocked on the question `build` asked ([below](#a-frozen-test-build-cannot-pass-orc-499)) |
 | AI review or red CI → `fix` | `review_ci` | 2, a single counter per run | Blocked |
@@ -80,7 +80,7 @@ Each agent step has a list of built-in tools, passed to `claude --tools` and enf
 | `counters.verify` (3) | `limits.verifyAttempts` = 4 | 3 returns to the run after a failed check; the 4th failure blocks |
 | `counters.review_ci` (2) | `limits.ciFixAttempts` = 2 | 2 runs per run of the ticket between `fix-ci` on red CI, `rebase` on a conflict (ORC-146) and `fix-review` on a blocking finding of the AI review (ORC-184); the next red CI, conflict or review that still finds blocks |
 | `sameFailure` (3) | `limits.repeatedFailures` = 3 | same failure on an unchanged worktree, 3 times in a row: Blocked, cause « Loop » |
-| `counters.red` (2) | `jobs.<job>.red.attempts` = 3 | in blocking mode, 2 returns to `tests` after an unverified red; the 3rd blocks. A human retry resets the count to zero |
+| `counters.red` (2) | `jobs.<job>.red.attempts` = 3 | in blocking mode, 2 returns to `tests` after an unverified red; the 3rd blocks. In measure mode, the same 2 returns for a criterion without its red test (`criteria`, ORC-502), the 3rd goes on. A human retry resets the count to zero |
 | `counters.frozen_conflict` (1) | `limits.frozenConflicts` = 1 | 1 return to `tests` after a frozen test conflict `build` reports (`frozenConflict`, ORC-499); the next conflict blocks |
 | `counters.human_review` (3) | `limits.humanReviewRounds` = 3 | 3 rounds of human review feedback (`fix-human`, the fix the merge gate's failure edge sends the run to, ORC-190), apart from `ciFixAttempts`; the 4th feedback blocks |
 | `regroup` (3 min) | `preset.regroup`, read by `decide` | the human messages for the agent at work regrouped 3 minutes before the round they start: In Progress (`instruction`) and in Human Review (`humanFeedback`); a reply to a block is not regrouped (ORC-392) |
@@ -218,8 +218,10 @@ The `spec` job (agent, skill `factory:spec-draft`, Sonnet, effort high, the repo
 | `files` | the files the change touches |
 | `architecture` | its impact on the architecture |
 | `risks` | what could go wrong |
-| `assumed` | what is taken as correct without checking it: present even empty |
+| `assumed` | the context taken as correct without checking it (a library, an external service, what the caller provides): present even empty. Never a behaviour the change decides: that is a criterion (ORC-502) |
 | `decisions` | the `clarify` answers it applies, by their question (ORC-210) |
+
+**A decision of behaviour is a criterion (ORC-502).** Only the criteria guide `tests`, and the red check wants a test for each of them: a behaviour the spec decides itself and writes in `assumed` gets neither a test nor, so, code. On ORC-145, `assumed` said that a non-positive-integer value of the config is replaced by the default; no test was written for it, and the code kept the value. The skill `factory:spec-draft` writes such a decision as a « Given …, when …, then … » criterion, with its values, and keeps `assumed` for the context.
 
 Every section is optional to the schema: a missing one is `spec_check`'s verdict, not a refused result. Their sizes are capped like the rest of `submit_result` (ORC-214), the spec as published included.
 
@@ -330,7 +332,13 @@ The `tests` step (agent, skill `factory:tests`, Sonnet, effort medium, repositor
 | no `commands.test` in the default branch's `.factory/config.yml`, or the file refused (ORC-495) | `repo_config` | no verdict |
 | the check could not run (git, worktree, sandbox) | `infra` | no verdict |
 
-The verdict comes back like the result of `verify`: `verify.passed` or `verify.failed`, with the `red` field carrying the cause. A verified red starts the next agent step's job (`build`'s, `dev`, in `factory/default`).
+4. **Each criterion has its red test (ORC-502).** With an approved spec, the step hands back in `submit_result` the mapping of each criterion, by its number in the spec, to the tests that check it: `criteria_tests: [{ criterion: 1, tests: [{ file, name }] }]`, the name as written in the test (an `it` or `test` title, a Python function). Before running anything, every criterion needs an entry, and each test its file among the test files the step committed (`baseSha..HEAD`, every pass of the step) and its name in that file at its head. After a verified red, each named test failed in the runner's report, or its file did not load (a module the ticket creates); a vitest name matches the test's title or its full name, a pytest one its parameter sets too. A run read on its text output names no test: only the mapping is checked then. A gap is the `criteria` verdict, its detail naming each criterion and the tests at fault. Without an approved spec (a workflow with no `spec_draft`), nothing of this is asked.
+
+| Output | Cause | Red |
+| -- | -- | -- |
+| a criterion with no test in `criteria_tests`, a test absent from the step's test files or from its file, observed without running anything; or a named test that does not fail in the report | `criteria` | refused, and back to `tests` in both modes ([below](#bounds)) |
+
+The verdict comes back like the result of `verify`: `verify.passed` or `verify.failed`, with the `red` field carrying the cause. A verified red starts the next agent step's job (`build`'s, `dev`, in `factory/default`). In measure mode an unverified red goes on to the build, the trace saying what it would have blocked, except `criteria`: it sends the step back, its detail as input, on the `red` counter, and only once the counter is spent does the run go on. A frozen test correction (ORC-499) is measured whatever its cause.
 
 ### Property tests (ORC-261)
 

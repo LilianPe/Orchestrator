@@ -39,4 +39,4 @@ Those of `factory:build`: no merge, no push, no branch switch, nothing outside t
 
 ## End of turn: `submit_result`
 
-**Always** end with the `mcp__factory__submit_result` tool, `status: "done"`: the factory reads nothing else. `tests_added`: one entry per test, the criterion it checks. `summary`: in English, the tests written, criterion by criterion, and the commit.
+**Always** end with the `mcp__factory__submit_result` tool, `status: "done"`: the factory reads nothing else. `tests_added`: one entry per test, the criterion it checks. With an "Approved spec" block, `criteria_tests` too: each of its acceptance criteria, by its number, with the tests that check it, `[{ "criterion": 1, "tests": [{ "file": "src/export.test.ts", "name": "writes a header" }] }]`, `name` exactly as written in the file (the `it`/`test` title, the Python function name). The factory checks that every criterion is there, that each test is in a test file you committed, and that it fails before the code exists: a criterion missing, a test it cannot find, or a test already green sends you back here. `summary`: in English, the tests written, criterion by criterion, and the commit.
