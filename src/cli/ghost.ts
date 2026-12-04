@@ -227,12 +227,12 @@ async function replayOf(o: GhostOptions, id: string): Promise<GhostReplay | unde
 const EVER = Date.UTC(9999, 11, 31);
 
 /**
- * Whether the factory still has work to come on the ticket (ORC-505), read where the factory keeps it: a run in flight or a step
- * held on the ticket, an effect of its decisions not executed yet (a start decided), an item in the runner's queue (a start
+ * Whether the factory still has work to come on the ticket (ORC-505), read where the factory keeps it: a run in flight, a step
+ * held on the ticket or until its blockers are done, an effect of its decisions not executed yet (a start decided), an item in the runner's queue (a start
  * waiting for a slot, a relaunch held until a usage reset), a timer armed for it (a start debounced).
  */
 async function workToCome(store: Store, state: TicketState | undefined, armed: readonly TimerRecord[], projectId: string, ticketId: string): Promise<boolean> {
-  if (state && (state.activeRunId || state.verifyingRunId || state.pendingJob || state.launching)) return true;
+  if (state && (state.activeRunId || state.verifyingRunId || state.pendingJob || state.launching || state.waitingOn)) return true;
   if (armed.some((t) => t.projectId === projectId && t.ticketId === ticketId)) return true;
   const [effects, queued] = await Promise.all([store.listEffects(projectId, ticketId), store.queuedItems(projectId, ticketId)]);
   return queued.length > 0 || effects.some((e) => e.status === 'pending' || e.status === 'running');
