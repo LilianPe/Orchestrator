@@ -87,7 +87,10 @@ interface JsonReport {
   testResults: { name?: string; message?: string; assertionResults?: { fullName?: string; ancestorTitles?: string[]; title?: string; status?: string; duration?: number; failureMessages?: string[] }[] }[];
 }
 
-/** The tests a report names, and the files that did not load: none of their tests ran. */
+/**
+ * The tests a report names, and the files with an error no failed test carries: a file that did not load (none of its tests
+ * ran), or one whose hook threw (its tests are in `tests`).
+ */
 export interface ReportTests {
   /** `title`, vitest's or jest's: a test's own title, past its describe blocks. */
   tests: (ReadTest & { title?: string })[];
