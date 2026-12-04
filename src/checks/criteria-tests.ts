@@ -68,7 +68,10 @@ const isNamed = (reported: string, name: string): boolean => reported === name |
 export function redOf(report: string | undefined, tests: readonly string[]): ((t: NamedTest) => boolean) | undefined {
   const read = readReportTests(report);
   if (!read) return undefined;
-  const unloaded = new Set(read.unloaded.map((u) => fileIn(u, tests)));
+  // A file with a message and no failed test is unloaded in the report, a hook that threw after its tests passed included:
+  // only one whose tests the report names none of did not load.
+  const ran = new Set(read.tests.map((r) => fileIn(r.file, tests)));
+  const unloaded = new Set(read.unloaded.map((u) => fileIn(u, tests)).filter((f) => !ran.has(f)));
   return (t) => {
     if (unloaded.has(t.file)) return true;
     const named = read.tests.filter((r) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name)));

@@ -776,6 +776,21 @@ describe('the criteria mapping read against the report as runners write it (ORC-
     expect(await checkRed('npx vitest run', shared)).toMatchObject({ verified: false, cause: 'criteria' });
   });
 
+  it('a passing test is not red because a hook of its file threw after it ran', async () => {
+    const source = "afterAll(() => { throw new Error('teardown'); });\nit('writes a header', () => {});\nit('writes a footer', () => {});\n";
+    const report = JSON.stringify({ testResults: [{ name: '/work/src/export.test.ts', message: 'Error: teardown', assertionResults: [
+      { fullName: 'writes a header', title: 'writes a header', ancestorTitles: [], status: 'passed' },
+      { fullName: 'writes a footer', title: 'writes a footer', ancestorTitles: [], status: 'passed' },
+    ] }, { name: '/work/src/other.test.ts', message: '', assertionResults: [
+      { fullName: 'reads a row', title: 'reads a row', ancestorTitles: [], status: 'failed', failureMessages: [ASSERTION_FAILURE] },
+    ] }] });
+    const head = { 'src/export.test.ts': source, 'src/other.test.ts': "it('reads a row', () => {});\n" };
+    const d = { ...reporting(['src/export.test.ts', 'src/other.test.ts'], 1, '', report, { head }), criteria: criteria([{ file: 'src/export.test.ts', name: 'writes a header' }]) };
+    const red = await checkRed('npx vitest run', d);
+    expect(red).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(red.detail).toContain('writes a header');
+  });
+
   it('a mapped file is the diff file of that path, not another one that ends like it', async () => {
     const files = ['packages/api/test/export.test.ts', 'test/export.test.ts'];
     const head = { 'packages/api/test/export.test.ts': "it('writes csv', () => {});\n", 'test/export.test.ts': "it('writes json', () => {});\n" };

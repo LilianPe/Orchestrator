@@ -99,10 +99,8 @@ function fromJson(json: JsonReport): ReportTests {
   const read: ReportTests = { tests: [], unloaded: [] };
   for (const file of json.testResults) {
     const results = file.assertionResults ?? [];
-    if (file.message && !results.some((t) => t.status === 'failed')) {
-      read.unloaded.push(fromRoot(file.name ?? ''));
-      continue;
-    }
+    // Its tests are kept, none failed: a hook that threw after them is not a file that did not load.
+    if (file.message && !results.some((t) => t.status === 'failed')) read.unloaded.push(fromRoot(file.name ?? ''));
     for (const t of results) {
       if (t.status !== 'passed' && t.status !== 'failed') continue;
       const name = t.fullName ?? [...(t.ancestorTitles ?? []), t.title ?? ''].join(' ');
