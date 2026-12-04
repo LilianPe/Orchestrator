@@ -27,14 +27,14 @@ export const WORKTREE = '/tmp/factory-fake/p/REL-1';
 
 /**
  * A harness on the chain as it ships (`fullChain`): `CHAIN_AUTHZ` over `o.authz`, its team (`chainTeam`), the repository's test
- * command, which the red check runs, and the tests step's commit adding `src/export.test.ts` over the worktree's head.
+ * command, which the red check runs, and the tests step's commit (`testsStep`) over the worktree's head.
  */
 export function chainHarness(o: NonNullable<Parameters<typeof createHarness>[0]> = {}): Harness {
   const authz = { ...CHAIN_AUTHZ, ...o.authz, githubLogins: { ...CHAIN_AUTHZ.githubLogins, ...o.authz?.githubLogins } };
   const h = createHarness({ repoConfig: withTestCommand(), ...o, fullChain: true, authz });
   chainTeam(h);
   h.workspaces.heads.set(WORKTREE, 'base-sha');
-  h.workspaces.steps.set(WORKTREE, { changed: [{ path: 'src/export.test.ts', deleted: false }], head: { ...TESTS_HEAD } });
+  h.workspaces.steps.set(WORKTREE, testsStep());
   return h;
 }
 
@@ -43,8 +43,8 @@ export const delegate = (h: Harness, linearSessionId = 'ls-1') => h.send('ticket
 
 /** The test the tests step commits, which checks the spec's criterion (ORC-502). */
 export const CRITERION_TEST = { file: 'src/export.test.ts', name: 'exports' };
-/** The tests step's commit as the step diff shows it: `CRITERION_TEST`'s file, holding it. */
-export const TESTS_HEAD: Readonly<Record<string, string>> = { [CRITERION_TEST.file]: `it('${CRITERION_TEST.name}', () => {});\n` };
+/** The tests step's commit as the step diff shows it: `CRITERION_TEST`'s file added, holding it. */
+export const testsStep = () => ({ changed: [{ path: CRITERION_TEST.file, deleted: false }], head: { [CRITERION_TEST.file]: `it('${CRITERION_TEST.name}', () => {});\n` } });
 /** What the tests step submits: each of the `count` criteria checked by `test`. */
 export const tested = (count = 1, test = CRITERION_TEST): FakeScript => ({ output: { ...result('Done.'), criteria_tests: Array.from({ length: count }, (_, i) => ({ criterion: i + 1, tests: [test] })) } });
 

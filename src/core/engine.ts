@@ -492,9 +492,9 @@ function redFailed(out: Decision, at: { event: FactoryEvent<'verify.failed'>; ti
   // A correction of a frozen test conflict runs on code already written (ORC-499): its red is measured, whatever the mode.
   const correcting = at.ticket?.frozenConflict?.report !== undefined;
   const used = at.ticket?.redAttempts ?? 0;
+  const retry = used + 1 < red.attempts;
   // A criterion of the spec without its red test (ORC-502) goes back to `tests` in measure mode too, while the counter lasts.
-  const returns = cause === 'criteria' && used + 1 < red.attempts;
-  if (!RED_NO_VERDICT.has(cause) && (correcting || (red.mode === 'measure' && !returns))) {
+  if (!RED_NO_VERDICT.has(cause) && (correcting || (red.mode === 'measure' && !(cause === 'criteria' && retry)))) {
     out.trace.push(`red: would have blocked (${cause}), ${correcting ? 'a frozen test correction' : 'measure mode'}: the run goes on`);
     return frozenThenSuccess(out, at, job, runId, undefined, at.event.payload.frozen, at.event.payload.frozenTouched);
   }
@@ -505,7 +505,7 @@ function redFailed(out: Decision, at: { event: FactoryEvent<'verify.failed'>; ti
     const reason = `The red check of ${job.name} could not run: infrastructure failure, not the agent's fault.`;
     return block(out, at.workflow, { kind: 'infra', reason, job: job.name, step: 'red', tried: triedFailures(failures) });
   }
-  if (used + 1 < red.attempts) {
+  if (retry) {
     out.events.push({ type: 'ticket.patched', patch: { redAttempts: used + 1 } });
     startRun(out, at.event, at.ticket, job, { input: 'verify_failures', inputText: JSON.stringify(failures), resume: true });
     return out;

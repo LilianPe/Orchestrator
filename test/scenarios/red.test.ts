@@ -136,9 +136,9 @@ E   ModuleNotFoundError: No module named '${module}'
 ERROR tests/test_audit.py
 !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!`;
 
-  /** The fixture repository at baseSha, its tests step adding `tests/test_audit.py`, the red command `init` proposes for it. */
   const PY_TESTED = tested(1, { file: 'tests/test_audit.py', name: 'test_summary' });
 
+  /** The fixture repository at baseSha, its tests step adding `tests/test_audit.py`, the red command `init` proposes for it. */
   function python() {
     const h = chainHarness({ repoConfig: withTestCommand('uv run --frozen pytest') });
     h.tracker.addIssue({ identifier: 'REL-1', title: 'Audit summary', description: 'Résumer les scores des audits par identifiant dans un module à part.' });

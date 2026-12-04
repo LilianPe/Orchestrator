@@ -18,6 +18,12 @@ export function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
+/** Whether a path a tool printed (absolute, or under a sub-root) names the repository file `file`, or the reverse. */
+export function samePath(printed: string, file: string): boolean {
+  const p = normalizePath(printed);
+  return p === file || p.endsWith(`/${file}`) || file.endsWith(`/${p}`);
+}
+
 /** The last segment of a repository path. */
 export const fileName = (path: string): string => normalizePath(path).split('/').at(-1) ?? '';
 

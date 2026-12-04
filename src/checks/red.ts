@@ -8,7 +8,7 @@ import { ANSI } from './log-excerpt.js';
 import { readTests } from './flaky.js';
 import { rerunProperties, setsTimeout, timeoutNote } from './property-runs.js';
 import { missingProperties, propertyTestFiles, propertyTests } from './properties.js';
-import { isTestFile, isTestSpec, normalizePath } from './test-files.js';
+import { isTestFile, isTestSpec, normalizePath, samePath } from './test-files.js';
 import { exportedNames, importedFrom, isPython, parse, pyModule, tsCandidates } from './ts-ast.js';
 
 /**
@@ -263,8 +263,7 @@ const PY_ROOTS = ['', 'src/'];
 /** The test file of the step a runner's printed importer names: printed relative to a sub-root, or absolute. */
 function testOf(importer: string | undefined, tests: readonly string[]): string | undefined {
   if (!importer) return tests.length === 1 ? tests[0] : undefined;
-  const p = normalizePath(importer);
-  return tests.find((t) => t === p || t.endsWith(`/${p}`) || p.endsWith(`/${t}`));
+  return tests.find((t) => samePath(importer, t));
 }
 
 const pyCandidates = (module: string): string[] => PY_ROOTS.flatMap((r) => pyModule(module).map((p) => r + p));
@@ -373,7 +372,7 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const red = await redOf(reading, tests, deps, { ran, exitCode, tail });
   // Per test, only from a report: a run read on its text output names no test.
   const isRed = mapped && red.verified ? namedRedOf(report) : undefined;
-  const green = mapped && isRed ? notRedCriteria(c!.count, mapped.resolved, isRed) : [];
+  const green = isRed ? notRedCriteria(mapped!.resolved, isRed) : [];
   if (green.length) return verdict('criteria', `${CRITERIA}\n${green.join('\n')}\n${tail}`, ran, exitCode);
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
