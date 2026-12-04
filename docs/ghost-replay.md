@@ -130,7 +130,7 @@ GitHub login (`--judge`, required): the tickets whose human PR they wrote are le
 
 **Report**: ticket by ticket (grades, assumptions, cost, start commit), the environment failures apart and out of the comparison,
 the total cost, both shares (mergeable, and mergeable as is) each against its threshold, and the verdict: `met` when both reach
-their thresholds, `below` otherwise, or `incomplete` while a ticket has not run (`pending`) or a pair waits for its grades. A ticket the factory left without a PR, or blocked, counts as not mergeable; one blocked on a failure of the environment (`envBlock`, ORC-501) is counted apart instead, with the environment failures, while that block holds.
+their thresholds, `below` otherwise, or `incomplete` while a ticket has not ended (`pending`, counted under "Tickets not ended, or not collected, yet") or a pair waits for its grades. A ticket the factory left without a PR, or blocked, counts as not mergeable; one blocked on a failure of the environment (`envBlock`, ORC-501) is counted apart instead, with the environment failures, while that block holds.
 
 ## Commands
 
@@ -147,7 +147,11 @@ factory ghost list
 `<FACTORY_HOME>/ghost/<replay>/<ticket>/` (`repo/`, `knowledge/`; `ticket.json` once delegated). An environment that cannot be
 rebuilt is counted apart, with why; so is a ticket blocked on a failure of the environment (ORC-501, a `verify` whose failing tests all fail on the base commit too, see [`preset.md`](preset.md)), with its block's reason (`envBlock`, beside `env`), for as long as that block holds: relaunched and run to a PR, it is compared again. `collect` reads what each ticket ran to on the project, within
 the replay's time (from its start to the next replay of the same ticket): its last kept PR, its runs' cost, the assumptions of its
-spec; a ticket whose run has not ended stays `pending`, and a PR already graded stays the one graded. The human diff is read
+spec. A ticket stays `pending` ("not ended yet") while the factory still has work to come on it (ORC-505), as the factory itself
+records it: a run in flight or a step held on the ticket, an effect of its decisions not executed yet, an item in the runner's queue (a
+run waiting for a slot, a relaunch held until the Claude account's usage limit resets with `budgets.on_usage_limit: wait`), or a
+timer armed for it; one not started yet too. Only a ticket the factory ended without a kept PR, with nothing left to come, is
+`no PR`; a blocked one is `blocked`. A PR already graded stays the one graded. The human diff is read
 when judged, by git in the project's checkout: from the ticket's start to its PR's merge commit, fetched from `origin`.
 
 ## Not yet

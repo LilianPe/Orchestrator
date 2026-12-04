@@ -19,7 +19,8 @@ import { KnowledgeBase } from '../knowledge/kb.js';
 import { isFantome } from '../presets/fantome.js';
 import { openStore } from '../store/open.js';
 import { cliGithubForge } from './github.js';
-import { KEPT_PR, type Store } from '../store/types.js';
+import { KEPT_PR, type Store, type TimerRecord } from '../store/types.js';
+import type { TicketState } from '../core/types.js';
 
 export const GHOST_USAGE = `Usage: factory ghost <command>
   start <project> --threshold <share> --as-is <share> --tickets <ID>=<PR>,... [--memory off] [--id <replay>]
@@ -222,16 +223,32 @@ async function replayOf(o: GhostOptions, id: string): Promise<GhostReplay | unde
   return replay;
 }
 
+/** Far enough ahead that every timer still armed is due by then: `dueTimers` at it lists them all. */
+const EVER = Date.UTC(9999, 11, 31);
+
+/**
+ * Whether the factory still has work to come on the ticket (ORC-505), read where the factory keeps it: a run in flight or a step
+ * held on the ticket, an effect of its decisions not executed yet (a start decided), an item in the runner's queue (a start
+ * waiting for a slot, a relaunch held until a usage reset), a timer armed for it (a start debounced).
+ */
+async function workToCome(store: Store, state: TicketState | undefined, armed: readonly TimerRecord[], projectId: string, ticketId: string): Promise<boolean> {
+  if (state && (state.activeRunId || state.verifyingRunId || state.pendingJob || state.launching)) return true;
+  if (armed.some((t) => t.projectId === projectId && t.ticketId === ticketId)) return true;
+  const [effects, queued] = await Promise.all([store.listEffects(projectId, ticketId), store.queuedItems(projectId, ticketId)]);
+  return queued.length > 0 || effects.some((e) => e.status === 'pending' || e.status === 'running');
+}
+
 /**
  * What each ticket ran to on the replay's project, within the replay's time (from its start to the next replay of the same ticket
- * on the project): its last kept PR, its runs' cost, the assumptions of its spec. A ticket whose run has not ended, or has not
- * started, stays `pending`. A PR already graded stays the one graded.
+ * on the project): its last kept PR, its runs' cost, the assumptions of its spec. A ticket not started yet, or with work still to
+ * come (`workToCome`), stays `pending`: only one ended without a kept PR is `no_pr`. A PR already graded stays the one graded.
  */
 async function collect(o: GhostOptions, id: string): Promise<number> {
   const replay = await replayOf(o, id);
   if (!replay) return 1;
   const later = (await o.store.ghostReplays()).filter((r) => r.projectId === replay.projectId && r.startedAt > replay.startedAt);
   const graded = new Set((await o.store.ghostJudgments(id)).filter((j) => j.side === 'factory').map((j) => j.ticketId));
+  const armed = await o.store.dueTimers(EVER);
   for (const t of await o.store.ghostTickets(id)) {
     if (t.env === 'failed') continue;
     const until = Math.min(...later.filter((r) => r.tickets.includes(t.ticketId)).map((r) => r.startedAt), Infinity);
@@ -239,8 +256,8 @@ async function collect(o: GhostOptions, id: string): Promise<number> {
     const [state, allRuns, artifacts] = await Promise.all([o.store.getTicket(replay.projectId, t.ticketId), o.store.ticketRuns(replay.projectId, t.ticketId), o.store.artifacts(t.ticketId)]);
     const runs = allRuns.filter((r) => within(r.startedAt));
     const kept = graded.has(t.ticketId) && t.factoryPr ? t.factoryPr : artifacts.filter((a) => a.kind === KEPT_PR && within(a.createdAt)).at(-1)?.id;
-    const running = !runs.length || !!state?.activeRunId || !!state?.verifyingRunId;
-    const outcome: GhostTicket['outcome'] = kept ? 'pr' : state?.blocked ? 'blocked' : running ? 'pending' : 'no_pr';
+    const toCome = !runs.length || (await workToCome(o.store, state, armed, replay.projectId, t.ticketId));
+    const outcome: GhostTicket['outcome'] = kept ? 'pr' : state?.blocked ? 'blocked' : toCome ? 'pending' : 'no_pr';
     const { factoryPr: _, envBlock: __, ...rest } = t;
     const assumptions = state?.spec?.spec.assumed?.length ?? state?.assumed?.length ?? 0;
     const costUsd = runs.reduce((s, r) => s + r.costUsd, 0);
