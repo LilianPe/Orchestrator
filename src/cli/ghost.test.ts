@@ -296,6 +296,15 @@ describe('factory ghost collect, judge and report (ORC-231)', () => {
       expect(await collected(g)).toMatchObject({ outcome: 'pending' });
     });
 
+    it('a dev launch under way before its run started: pending while its hold lasts, no PR once it is over', async () => {
+      const g = await ranOnce();
+      const ticket = newTicketState('ghost', 'REL-1', 'Export CSV', 'dev', 0);
+      await g.store.putTicket({ ...ticket, launching: { runId: 'run-2', start: { job: 'dev' }, until: NOW + 1 } });
+      expect(await collected(g)).toMatchObject({ outcome: 'pending' });
+      await g.store.putTicket({ ...ticket, launching: { runId: 'run-2', start: { job: 'dev' }, until: NOW } });
+      expect(await collected(g)).toMatchObject({ outcome: 'no_pr' });
+    });
+
     it('the work to come of another ticket, or of the same ticket on another project, does not hold it', async () => {
       const g = await ranOnce();
       await g.store.enqueue({ ...queued, ticketId: 'REL-2', job: 'dev' });

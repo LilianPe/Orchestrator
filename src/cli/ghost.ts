@@ -19,7 +19,8 @@ import { KnowledgeBase } from '../knowledge/kb.js';
 import { isFantome } from '../presets/fantome.js';
 import { openStore } from '../store/open.js';
 import { cliGithubForge } from './github.js';
-import { KEPT_PR, type Store, type TimerRecord } from '../store/types.js';
+import { KEPT_PR, type Store } from '../store/types.js';
+import { heldByOther } from '../core/reduce.js';
 import type { TicketState } from '../core/types.js';
 
 export const GHOST_USAGE = `Usage: factory ghost <command>
@@ -223,18 +224,16 @@ async function replayOf(o: GhostOptions, id: string): Promise<GhostReplay | unde
   return replay;
 }
 
-/** Far enough ahead that every timer still armed is due by then: `dueTimers` at it lists them all. */
-const EVER = Date.UTC(9999, 11, 31);
-
 /**
- * Whether the factory still has work to come on the ticket (ORC-505), read where the factory keeps it: a run in flight, a step
- * held on the ticket or until its blockers are done, an effect of its decisions not executed yet (a start decided), an item in the runner's queue (a start
- * waiting for a slot, a relaunch held until a usage reset), a timer armed for it (a start debounced).
+ * Whether the factory still has work to come on the ticket (ORC-505), read where the factory keeps it: a run in flight, a step held
+ * on the ticket or until its blockers are done, a dev launch's hold not over at `now`, a timer armed for it (`armed`: a start
+ * debounced), an effect of its decisions not executed yet (a start decided), an item in the runner's queue (a start waiting for a
+ * slot, a relaunch held until a usage reset).
  */
-async function workToCome(store: Store, state: TicketState | undefined, armed: readonly TimerRecord[], projectId: string, ticketId: string): Promise<boolean> {
-  if (state && (state.activeRunId || state.verifyingRunId || state.pendingJob || state.launching || state.waitingOn)) return true;
-  if (armed.some((t) => t.projectId === projectId && t.ticketId === ticketId)) return true;
-  const [effects, queued] = await Promise.all([store.listEffects(projectId, ticketId), store.queuedItems(projectId, ticketId)]);
+async function workToCome(store: Store, state: TicketState | undefined, armed: ReadonlySet<string>, now: number): Promise<boolean> {
+  if (!state) return false;
+  if (state.activeRunId || state.verifyingRunId || state.pendingJob || state.waitingOn || heldByOther(state, now) || armed.has(state.ticketId)) return true;
+  const [effects, queued] = await Promise.all([store.listEffects(state.projectId, state.ticketId), store.queuedItems(state.projectId, state.ticketId)]);
   return queued.length > 0 || effects.some((e) => e.status === 'pending' || e.status === 'running');
 }
 
@@ -248,7 +247,8 @@ async function collect(o: GhostOptions, id: string): Promise<number> {
   if (!replay) return 1;
   const later = (await o.store.ghostReplays()).filter((r) => r.projectId === replay.projectId && r.startedAt > replay.startedAt);
   const graded = new Set((await o.store.ghostJudgments(id)).filter((j) => j.side === 'factory').map((j) => j.ticketId));
-  const armed = await o.store.dueTimers(EVER);
+  // Every timer still armed, whenever it fires: the tickets of the replay's project that one waits for.
+  const armed = new Set((await o.store.dueTimers(Number.MAX_SAFE_INTEGER)).filter((x) => x.projectId === replay.projectId).map((x) => x.ticketId));
   for (const t of await o.store.ghostTickets(id)) {
     if (t.env === 'failed') continue;
     const until = Math.min(...later.filter((r) => r.tickets.includes(t.ticketId)).map((r) => r.startedAt), Infinity);
@@ -256,8 +256,7 @@ async function collect(o: GhostOptions, id: string): Promise<number> {
     const [state, allRuns, artifacts] = await Promise.all([o.store.getTicket(replay.projectId, t.ticketId), o.store.ticketRuns(replay.projectId, t.ticketId), o.store.artifacts(t.ticketId)]);
     const runs = allRuns.filter((r) => within(r.startedAt));
     const kept = graded.has(t.ticketId) && t.factoryPr ? t.factoryPr : artifacts.filter((a) => a.kind === KEPT_PR && within(a.createdAt)).at(-1)?.id;
-    const toCome = !runs.length || (await workToCome(o.store, state, armed, replay.projectId, t.ticketId));
-    const outcome: GhostTicket['outcome'] = kept ? 'pr' : state?.blocked ? 'blocked' : toCome ? 'pending' : 'no_pr';
+    const outcome: GhostTicket['outcome'] = kept ? 'pr' : state?.blocked ? 'blocked' : !runs.length || (await workToCome(o.store, state, armed, o.now())) ? 'pending' : 'no_pr';
     const { factoryPr: _, envBlock: __, ...rest } = t;
     const assumptions = state?.spec?.spec.assumed?.length ?? state?.assumed?.length ?? 0;
     const costUsd = runs.reduce((s, r) => s + r.costUsd, 0);
