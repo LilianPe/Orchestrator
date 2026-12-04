@@ -3,7 +3,7 @@ import type { RepoVariables } from '../../src/config/repo-variables.js';
 import { measureTicket } from '../../src/core/measures.js';
 import { exportJournal } from '../../src/runtime/replay.js';
 import { defaultWorkflow } from '../../src/presets/workflow.js';
-import { approveSpec, assessment, chainHarness, delegate, drafted, WORKTREE } from '../helpers/chain.js';
+import { approveSpec, assessment, chainHarness, delegate, drafted, RED_ASSERTION, SPEC, tested, WORKTREE } from '../helpers/chain.js';
 import { withTestCommand, type createHarness } from '../helpers/harness.js';
 import { pythonRepoFiles } from '../helpers/python-repo.js';
 
@@ -19,8 +19,8 @@ function harness(mode: 'measure' | 'blocking' = 'measure', sandboxed = false, re
 }
 
 /** The delegation, as it ships (ORC-395): intake, the spec, then its approval starts the tests step. */
-async function delegated(h: ReturnType<typeof createHarness>): Promise<void> {
-  h.runner.enqueue(assessment(), drafted());
+async function delegated(h: ReturnType<typeof createHarness>, tests = tested()): Promise<void> {
+  h.runner.enqueue(assessment(), drafted(), tests);
   await delegate(h);
   await approveSpec(h);
 }
@@ -76,6 +76,21 @@ describe('the tests step and the red check (ORC-123)', () => {
     expect(await traces(h)).toContain('red: would have blocked (scope), measure mode: the run goes on');
   });
 
+  it('in measure mode, a criterion without its test sends the step back, naming it, without running the tests; mapped, the build starts (ORC-502)', async () => {
+    const h = harness();
+    h.checks.failNext(RED_ASSERTION);
+    h.runner.enqueue(assessment(), drafted({ ...SPEC, criteria: [...SPEC.criteria!, 'Given no audit, when I click CSV, then a file of 1 line downloads.'] }), tested(1), tested(2));
+    await delegate(h);
+    await approveSpec(h);
+    expect(skills(h)).toEqual(['/factory:tests', '/factory:tests', '/factory:build']);
+    expect(h.runner.requests[3]).toMatchObject({ resume: true, prompt: expect.stringContaining('Criterion 2 has no test in `criteria_tests`.') });
+    expect(h.checks.calls).toHaveLength(1);
+    expect((await measureTicket(h.store, 'p', 'REL-1')).red).toEqual([
+      { id: expect.any(String), verified: false, cause: 'criteria' },
+      { id: expect.any(String), verified: true, cause: 'assertion' },
+    ]);
+  });
+
   it('a red check that cannot read the step blocks on the infrastructure, without resuming the agent', async () => {
     const h = harness();
     h.workspaces.steps.clear();
@@ -122,6 +137,8 @@ ERROR tests/test_audit.py
 !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!`;
 
   /** The fixture repository at baseSha, its tests step adding `tests/test_audit.py`, the red command `init` proposes for it. */
+  const PY_TESTED = tested(1, { file: 'tests/test_audit.py', name: 'test_summary' });
+
   function python() {
     const h = chainHarness({ repoConfig: withTestCommand('uv run --frozen pytest') });
     h.tracker.addIssue({ identifier: 'REL-1', title: 'Audit summary', description: 'Résumer les scores des audits par identifiant dans un module à part.' });
@@ -133,7 +150,7 @@ ERROR tests/test_audit.py
   it('criterion 2: a ModuleNotFoundError on a module absent at baseSha is a verified red, and the build starts', async () => {
     const h = python();
     h.checks.failNext(collectionError('app.audit'));
-    await delegated(h);
+    await delegated(h, PY_TESTED);
     expect(h.checks.calls[0]!.commands[0]).toContain(`uv run --frozen pytest 'tests/test_audit.py' --junitxml=`);
     expect(skills(h)).toEqual(['/factory:tests', '/factory:build']);
     expect((await measureTicket(h.store, 'p', 'REL-1')).red).toEqual([{ id: expect.any(String), verified: true, cause: 'missing_module' }]);
@@ -142,7 +159,7 @@ ERROR tests/test_audit.py
   it('a module the repository has at baseSha is no red: the import is broken', async () => {
     const h = python();
     h.checks.failNext(collectionError('app.export'));
-    await delegated(h);
+    await delegated(h, PY_TESTED);
     expect((await measureTicket(h.store, 'p', 'REL-1')).red).toEqual([{ id: expect.any(String), verified: false, cause: 'module_at_base' }]);
   });
 });

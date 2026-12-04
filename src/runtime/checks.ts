@@ -65,9 +65,10 @@ export abstract class DaemonChecks extends DaemonBase {
    * factory's repository; its uncommitted files and its tests run in a sandbox of their own without network, on the
    * host as `verify` without sandboxes. A check that cannot run gives no verdict on the tests: `infra`, or `repo_config` when the
    * repository's `.factory/config.yml` gives it nothing to run, or is refused (ORC-495). The approved spec's
-   * properties each want their test (ORC-261), frozen with the generators it imports.
+   * properties each want their test (ORC-261), frozen with the generators it imports; its acceptance criteria each want a red test
+   * the step's `output` names (ORC-502).
    */
-  protected async checkRed(project: ProjectRuntime, run: RunRecord, t: TicketState): Promise<RedResult & { frozen?: FrozenTests; frozenTouched?: string[] }> {
+  protected async checkRed(project: ProjectRuntime, run: RunRecord, t: TicketState, output?: AgentOutput): Promise<RedResult & { frozen?: FrozenTests; frozenTouched?: string[] }> {
     const sandboxes = this.d.sandboxes;
     const redRunId = `${run.id}-red`;
     let sandbox: Sandbox | undefined;
@@ -121,7 +122,12 @@ export abstract class DaemonChecks extends DaemonBase {
       const files = await diff.filesAtHead();
       const view = { ...diff, filesAtHead: async () => files };
       const properties = count ? propertyTests(t.ticketId, count, files) : [];
-      const red = await checkRed(command, { ...diff, uncommitted, run: runTests, files: worktreeFiles, ...(count ? { properties: { ticketId: t.ticketId, count, atHead: properties } } : {}) });
+      const criteria = t.spec?.approval ? (t.spec.spec.criteria?.length ?? 0) : 0;
+      const red = await checkRed(command, {
+        ...diff, uncommitted, run: runTests, files: worktreeFiles,
+        ...(count ? { properties: { ticketId: t.ticketId, count, atHead: properties } } : {}),
+        ...(criteria ? { criteria: { count: criteria, tests: output?.criteria_tests ?? [] } } : {}),
+      });
       // The freeze (ORC-131) on the same commit: the step's tests and the harness, whatever the red's verdict.
       // ponytail: committed files only; a test left uncommitted is not frozen (verify reads commits once ORC-151 lands).
       const tests = diff.changed.filter((f) => !f.deleted && isTestFile(f.path)).map((f) => f.path);

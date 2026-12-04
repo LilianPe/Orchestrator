@@ -624,3 +624,93 @@ describe('checkRed reruns the property tests of the step under the factory setti
     expect(plain.commands).toHaveLength(1);
   });
 });
+
+// ORC-502: each criterion of the approved spec has its named test, in the step's diff, and red.
+describe('checkRed checks the criteria → tests mapping of the step (ORC-502)', () => {
+  const SOURCE = "it('writes a header', () => {});\nit('writes one line per audit', () => {});\n";
+  const head = { 'src/export.test.ts': SOURCE };
+  const test = (name: string, file = 'src/export.test.ts') => ({ file, name });
+  const failing = (names: string[], passing: string[] = []) =>
+    jsonReport([
+      {
+        name: 'src/export.test.ts',
+        tests: [...names.map((n) => ({ fullName: n, status: 'failed' as const, failureMessages: [ASSERTION_FAILURE] })), ...passing.map((n) => ({ fullName: n, status: 'passed' as const }))],
+      },
+    ]);
+  const withCriteria = (d: RedDeps & { commands: string[] }, count: number, tests: { criterion: number; tests: { file: string; name: string }[] }[]) => ({ ...d, criteria: { count, tests } });
+
+  it('a criterion with no test in the mapping fails the step, naming it, without running anything', async () => {
+    const d = withCriteria(reporting(['src/export.test.ts'], 1, '', failing(['writes a header']), { head }), 2, [{ criterion: 1, tests: [test('writes a header')] }]);
+    const red = await checkRed('npx vitest run', d);
+    expect(red).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(red.detail).toContain('Criterion 2');
+    expect(red.detail).not.toContain('Criterion 1');
+    expect(d.commands).toEqual([]);
+  });
+
+  it('a mapping that names a test absent from the diff fails the same: a file the step did not commit, a name its file does not hold', async () => {
+    const other = withCriteria(reporting(['src/export.test.ts'], 1, '', failing(['writes a header']), { head }), 1, [{ criterion: 1, tests: [test('writes a header', 'src/other.test.ts')] }]);
+    const byFile = await checkRed('npx vitest run', other);
+    expect(byFile).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(byFile.detail).toContain('Criterion 1');
+    expect(byFile.detail).toContain('src/other.test.ts');
+    const unnamed = withCriteria(reporting(['src/export.test.ts'], 1, '', failing(['writes a header']), { head }), 1, [{ criterion: 1, tests: [test('rejects an empty list')] }]);
+    const byName = await checkRed('npx vitest run', unnamed);
+    expect(byName).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(byName.detail).toContain('rejects an empty list');
+    expect([...other.commands, ...unnamed.commands]).toEqual([]);
+  });
+
+  it('a mapped test that does not fail fails the step, naming its criterion, though another test is red', async () => {
+    const d = withCriteria(reporting(['src/export.test.ts'], 1, '', failing(['writes a header'], ['writes one line per audit']), { head }), 2, [
+      { criterion: 1, tests: [test('writes a header')] },
+      { criterion: 2, tests: [test('writes one line per audit')] },
+    ]);
+    const red = await checkRed('npx vitest run', d);
+    expect(red).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(red.detail).toContain('Criterion 2');
+    expect(red.detail).toContain('writes one line per audit');
+  });
+
+  it('every criterion mapped to a red test of the diff: the red passes as before', async () => {
+    const mapping = [
+      { criterion: 1, tests: [test('writes a header')] },
+      { criterion: 2, tests: [test('writes one line per audit')] },
+    ];
+    // vitest names a test by its describe blocks and its title.
+    const report = jsonReport([
+      {
+        name: 'src/export.test.ts',
+        tests: [
+          { fullName: 'exportCsv writes a header', status: 'failed', failureMessages: [ASSERTION_FAILURE] },
+          { fullName: 'exportCsv writes one line per audit', status: 'failed', failureMessages: [ASSERTION_FAILURE] },
+        ],
+      },
+    ]);
+    expect(await checkRed('npx vitest run', withCriteria(reporting(['src/export.test.ts'], 1, '', report, { head }), 2, mapping))).toMatchObject({ verified: true, cause: 'assertion' });
+  });
+
+  it('a test whose file did not load is red: a module the ticket creates', async () => {
+    const report = jsonReport([{ name: 'src/export.test.ts', message: "Cannot find module './export.js' imported from /work/src/export.test.ts", tests: [] }]);
+    const d = withCriteria(reporting(['src/export.test.ts'], 1, '', report, { head }), 1, [{ criterion: 1, tests: [test('writes a header')] }]);
+    expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: true, cause: 'missing_module' });
+  });
+
+  it('reads a pytest test by its name in the JUnit report, parameters included', async () => {
+    const py = { 'tests/test_export.py': 'def test_header():\n    assert 0\n\ndef test_lines(n):\n    assert 0\n' };
+    const junit = `<testsuites><testsuite name="pytest"><testcase classname="tests.test_export" file="tests/test_export.py" name="test_header"><failure message="AssertionError">E       AssertionError</failure></testcase><testcase classname="tests.test_export" file="tests/test_export.py" name="test_lines[2]"/></testsuite></testsuites>`;
+    const mapping = [
+      { criterion: 1, tests: [test('test_header', 'tests/test_export.py')] },
+      { criterion: 2, tests: [test('test_lines', 'tests/test_export.py')] },
+    ];
+    const red = await checkRed('pytest', withCriteria(reporting(['tests/test_export.py'], 1, '', junit, { head: py }), 2, mapping));
+    expect(red).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(red.detail).toContain('test_lines');
+  });
+
+  it('an unverified red keeps its own cause: the mapping is judged on a red that holds', async () => {
+    const report = jsonReport([{ name: 'src/export.test.ts', tests: [{ fullName: 'writes a header', status: 'passed' }] }]);
+    const d = withCriteria(reporting(['src/export.test.ts'], 0, '', report, { head }), 1, [{ criterion: 1, tests: [test('writes a header')] }]);
+    expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: false, cause: 'passing' });
+  });
+});

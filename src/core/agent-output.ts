@@ -122,6 +122,11 @@ export const agentOutputSchema = z
     /** `tests` sent a frozen test conflict (ORC-499): the test corrected, or the refusal, the test holding against the spec. */
     frozen_verdict: frozenVerdictSchema.optional(),
     tests_added: list,
+    /** The `tests` step (ORC-502): each acceptance criterion of the approved spec, by its number, and the tests that check it. The red check verifies it. */
+    criteria_tests: z
+      .array(z.object({ criterion: z.number().int().positive(), tests: z.array(z.object({ file: item.min(1), name: item.min(1) }).strict()).min(1).max(OUTPUT_LIMITS.items) }).strict())
+      .max(OUTPUT_LIMITS.items)
+      .optional(),
     why: z.string().max(OUTPUT_LIMITS.field),
     assumptions: list,
     risks: list,

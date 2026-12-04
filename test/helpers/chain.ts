@@ -34,12 +34,18 @@ export function chainHarness(o: NonNullable<Parameters<typeof createHarness>[0]>
   const h = createHarness({ repoConfig: withTestCommand(), ...o, fullChain: true, authz });
   chainTeam(h);
   h.workspaces.heads.set(WORKTREE, 'base-sha');
-  h.workspaces.steps.set(WORKTREE, { changed: [{ path: 'src/export.test.ts', deleted: false }] });
+  h.workspaces.steps.set(WORKTREE, { changed: [{ path: 'src/export.test.ts', deleted: false }], head: { 'src/export.test.ts': TESTS_SOURCE } });
   return h;
 }
 
 /** `REQUESTER` delegates REL-1. */
 export const delegate = (h: Harness, linearSessionId = 'ls-1') => h.send('ticket.delegated', { linearSessionId }, 'REL-1', { actor: REQUESTER });
+
+/** The test the tests step commits, which checks the spec's criterion (ORC-502). */
+export const CRITERION_TEST = { file: 'src/export.test.ts', name: 'downloads a file of 3 lines for 2 audits' };
+const TESTS_SOURCE = `it('${CRITERION_TEST.name}', () => {});\n`;
+/** What the tests step submits: each of the `count` criteria checked by `test`. */
+export const tested = (count = 1, test = CRITERION_TEST): FakeScript => ({ output: { ...result('Tests written.'), criteria_tests: Array.from({ length: count }, (_, i) => ({ criterion: i + 1, tests: [test] })) } });
 
 export const result = (summary: string): AgentOutput => ({ status: 'done', summary, tests_added: [], why: '', assumptions: [], risks: [], untested: [], review_hints: [] });
 
@@ -83,6 +89,6 @@ export const approveSpec = (h: Harness, actor = VALIDATOR, linearSessionId = 'ls
 export async function toBuild(h: Harness, o: { build?: FakeScript[]; checks?: string[]; linearSessionId?: string; actor?: string; holdTests?: boolean } = {}): Promise<void> {
   h.checks.failNext(RED_ASSERTION);
   for (const output of o.checks ?? []) h.checks.failNext(output);
-  h.runner.enqueue(o.holdTests ? { hold: true } : {}, ...(o.build ?? []));
+  h.runner.enqueue({ ...tested(), ...(o.holdTests ? { hold: true } : {}) }, ...(o.build ?? []));
   await approveSpec(h, o.actor, o.linearSessionId);
 }
