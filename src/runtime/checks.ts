@@ -16,7 +16,7 @@ import { checkBranchPaths, classOfBranch, runCleanVerify, untrustedCheck, readIn
 import { dryRunFingerprint, dryRunHolds, dryRunVerdict, mainCardValue, runDryRun, type DryRun } from '../core/dry-run.js';
 import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
-import { cappedCommand, cappedExit, type VerifyResult } from '../core/verify.js';
+import { cappedCommand, cappedExit, EnvironmentFailure, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
 import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
 import { checkFrozen, FREEZE_CHECK, freezeTests, frozenChanges, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
@@ -450,7 +450,8 @@ export abstract class DaemonChecks extends DaemonBase {
       res = await check();
       if (res.ok && res.visual?.files.length) await this.keepCaptures(t, runId, res.visual.files);
     } catch (err) {
-      await this.submitResult({ ...base, type: 'verify.errored', payload: { ...payload, error: (err as Error).message, ...(isRepoConfigFault(err) ? { cause: 'repo_config' as const } : {}) } });
+      const cause = isRepoConfigFault(err) ? 'repo_config' : err instanceof EnvironmentFailure ? 'environment' : undefined;
+      await this.submitResult({ ...base, type: 'verify.errored', payload: { ...payload, error: (err as Error).message, ...(cause ? { cause } : {}) } });
       return;
     }
     await this.submitResult(

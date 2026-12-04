@@ -776,6 +776,9 @@ const CONFLICTS: Record<ConflictCase, string> = {
   scope: "the resolution goes beyond the ticket's scope",
 };
 
+/** An error's message as a sentence of a reason: capitalised, a full stop. */
+const sentence = (error: string): string => `${error[0]?.toUpperCase() ?? ''}${error.slice(1)}.`;
+
 const triedFailures = (failures: VerifyFailure[]): string[] => failures.map((f) => `\`${f.command}\` (${exitOf(f)})`);
 
 /**
@@ -787,7 +790,7 @@ const triedFailures = (failures: VerifyFailure[]): string[] => failures.map((f) 
  */
 const KEEPS_DONE = {
   question: true, contested: true, conflict: true, red: true, infra: true, limit: true, loop: true, failed: true, pickup: true, repo_config: true,
-  dead_letter: true, other: true, stuck: true, ci_bound: true, budget: true,
+  dead_letter: true, other: true, stuck: true, ci_bound: true, budget: true, environment: true,
   stopped: false, paused: false, taken_over: false, pr_closed: false, human_push: false, asked: false,
 } satisfies Record<BlockKind, boolean>;
 
@@ -1962,10 +1965,11 @@ function pushChecked(out: Decision, event: FactoryEvent<'verify.passed' | 'verif
   if (event.type === 'verify.errored') {
     // Still the push's block: a next push replaces it, and its verdict is told.
     // A refusal of the repository's config is told once, in the reason; a breakdown's error stays in what was tried.
-    const refused = event.payload.cause === 'repo_config';
-    const why = refused ? `. ${REPO_CONFIG_REFUSED}${event.payload.error}` : ': infrastructure failure.';
+    const { cause, error } = event.payload;
+    const refused = cause === 'repo_config';
+    const why = refused ? `. ${REPO_CONFIG_REFUSED}${error}` : cause === 'environment' ? `: a failure of the environment, not of the push. ${sentence(error)}` : ': infrastructure failure.';
     const reason = `The verification of ${head.slice(0, 12)}, pushed by a human, could not run${why}`;
-    const tried = refused ? 'Started the verification of the pushed commit.' : `Started the verification of the pushed commit: ${event.payload.error}`;
+    const tried = cause ? 'Started the verification of the pushed commit.' : `Started the verification of the pushed commit: ${error}`;
     return block(out, workflow, { kind: 'human_push', reason, ...at, tried: [tried] });
   }
   if (event.type === 'verify.failed') {
@@ -2598,6 +2602,10 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       const { job, error, cause } = event.payload;
       const at = { job, step: checkOf(workflow, job) };
       if (cause === 'repo_config') return block(out, workflow, { kind: 'repo_config', reason: `${REPO_CONFIG_REFUSED}${error}`, ...at, tried: [`Started the verification of ${job}.`] });
+      if (cause === 'environment') {
+        const reason = `The checks of ${job} fail on the base commit too: a failure of the environment, not of the agent's work. ${sentence(error)}`;
+        return block(out, workflow, { kind: 'environment', reason, ...at, tried: [`Started the verification of ${job}.`] });
+      }
       const reason = `The verification of ${job} could not run: infrastructure failure, not the agent's fault.`;
       return block(out, workflow, { kind: 'infra', reason, ...at, tried: [`Started the verification of ${job}: ${error}`] });
     }

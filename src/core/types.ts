@@ -385,9 +385,10 @@ export interface EventPayloads {
   /**
    * The check could not run (ORC-151): engine down, a sandbox that never started or stopped answering, a bundle
    * refused. No verdict on the agent's work: the ticket is blocked, the agent never resumed for it. `cause`, `repo_config`: it refused
-   * the repository's `.factory/config.yml` (ORC-493), `error` saying what to change: blocked as the repository's to fix.
+   * the repository's `.factory/config.yml` (ORC-493), `error` saying what to change: blocked as the repository's to fix. `environment`: it ran, and its failing tests all fail on the base commit too (ORC-501),
+   * `error` naming them: blocked as the environment's, under `infra`.
    */
-  'verify.errored': { runId: string; job: string; error: string; cause?: 'repo_config' };
+  'verify.errored': { runId: string; job: string; error: string; cause?: 'repo_config' | 'environment' };
   /** A timer armed by a decision, fired through the inbox with id `timer:<key>:<fireAt>` (ORC-161). */
   'timer.fired': TimerFired;
   'control.pause': Record<string, never>;

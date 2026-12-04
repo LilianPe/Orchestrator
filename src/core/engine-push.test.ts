@@ -124,6 +124,17 @@ describe('a human push on the agent branch (ORC-159)', () => {
       expect(out.effects).toContainEqual({ kind: 'block_comment', block: expect.objectContaining({ tried: ['Started the verification of the pushed commit.'] }) });
     });
 
+    it('a check whose failing tests fail on the base too says so, not a breakdown, and stays the push\'s block (ORC-501)', () => {
+      const t = after(ticket(), push(), decide(ticket(), push(), workflow));
+      const error = 'the failing tests fail on the base commit too, in a sandbox set up as the commit\'s: `src/a.test.ts > cart total` (`npm test`)';
+      const out = decide(t, verdict('verify.errored', { error, cause: 'environment' }), workflow);
+      const blocked = out.events.find((e) => e.type === 'ticket.blocked') as { kind: string; reason: string };
+      expect(blocked.kind).toBe('human_push');
+      expect(blocked.reason).toContain(`a failure of the environment, not of the push. The failing tests fail on the base commit too`);
+      expect(blocked.reason).not.toContain('infrastructure failure');
+      expect(out.effects).toContainEqual({ kind: 'block_comment', block: expect.objectContaining({ tried: ['Started the verification of the pushed commit.'] }) });
+    });
+
     it('a check cut too often blocks the push for a human, not paused for good on a check nothing runs', () => {
       const t = after(ticket(), push(), decide(ticket(), push(), workflow));
       const cut = { ...t, cutRelaunches: Array.from({ length: CUT_RELAUNCHES }, (_, i) => 4000 + i) };

@@ -165,6 +165,10 @@ export function withoutLine(command: string, runner: Runner, tests: readonly { i
   return `${command} -t ${quote(`^(?!(?:.* )?(?:${tests.map((t) => escape(t.name)).join('|')})$)`)}`;
 }
 
+/** The exit of `line` run without `tests`. */
+export const exitWithout = async (run: Run, line: string, runner: Runner, tests: readonly { id: string; name: string }[]): Promise<number | null> =>
+  (await run(withoutLine(line, runner, tests), runner)).exitCode;
+
 /** What a run says of each test, its report read once: its outcome there, absent when the report does not name it. */
 function attemptsIn(on: TestAttempt['on'], attempt: number, run: TestRun): (id: string) => TestAttempt {
   const reported = new Map((readTests(run.report) ?? []).map((t) => [t.id, t]));
@@ -216,7 +220,7 @@ export async function runAndRerun(command: string, runner: Runner | undefined, r
     });
   }
   if (!res.notRerun && res.tests.every((t) => standing(t, at) === 'indicative')) {
-    res.withoutIndicative = (await run(withoutLine(line, runner!, rerun), runner)).exitCode;
+    res.withoutIndicative = await exitWithout(run, line, runner!, rerun);
   }
   return res;
 }
@@ -246,10 +250,27 @@ export async function rerunOnBase(runs: readonly CommandRun[], run: Run, at: Sta
   }
 }
 
+/**
+ * The failed commands of `runs`, each with its failing tests, when every failure is theirs and each failed again on its rerun
+ * and on the base commit (ORC-501): the commit changed nothing of the verdict, the environment did, once each command also
+ * passes without them (`withoutLine`: an exit can have a cause no test carries). Undefined when a failed command has no test
+ * to blame, a failing test that counts was not rerun on the base, passed on its rerun or on the base, or nothing failed.
+ */
+export function failingOnBase(runs: readonly CommandRun[], at: Standing): { run: CommandRun; tests: FlakyTest[] }[] | undefined {
+  // Spared by `settle`: its failing tests all indicative, and it passed without them.
+  const failed = runs.filter((r) => r.withoutIndicative !== 0).map((run) => ({ run, tests: run.tests.filter((t) => standing(t, at) !== 'indicative') }));
+  const explained = ({ run, tests }: (typeof failed)[number]) =>
+    !run.notRerun && !run.notOnBase && tests.length > 0 && tests.every((t) => outcomeOf(t, 'head', 2) === 'failed' && outcomeOf(t, 'base', 1) === 'failed');
+  return failed.length && failed.every(explained) ? failed : undefined;
+}
+
+/** The outcome of a test's attempt, when it had that one. */
+const outcomeOf = (t: FlakyTest, on: TestAttempt['on'], attempt: number) => t.attempts.find((a) => a.on === on && a.attempt === attempt)?.outcome;
+
 /** What the reruns of a counted test found, for the agent: not caused by its work, or flaky. */
 function found(t: FlakyTest): string {
-  const again = t.attempts.find((a) => a.on === 'head' && a.attempt === 2)?.outcome;
-  const base = t.attempts.find((a) => a.on === 'base')?.outcome;
+  const again = outcomeOf(t, 'head', 2);
+  const base = outcomeOf(t, 'base', 1);
   const head = again === 'passed' ? 'failed, then passed on its rerun: flaky on this commit' : again === 'failed' ? 'failed again on its rerun' : again === 'absent' ? 'failed, and its rerun did not report it' : 'failed';
   const onBase = base === 'failed' ? '; fails on the base commit too: not caused by this ticket' : base === 'passed' ? '; passes on the base commit' : base === 'absent' ? '; not on the base commit' : '';
   return head + onBase;

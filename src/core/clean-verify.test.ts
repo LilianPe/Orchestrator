@@ -22,7 +22,7 @@ import { RepoConfigRefusal } from '../config/repo-config.js';
 import { BUNDLE_TARGET } from '../publish/extract.js';
 import { OutputPolicy, type Capture } from '../publish/output-policy.js';
 import { runCleanVerify, verifyCommand, type CleanVerifyRequest } from './clean-verify.js';
-import { VERIFY_TIMEOUT_MS } from './verify.js';
+import { EnvironmentFailure, VERIFY_TIMEOUT_MS } from './verify.js';
 
 const BRANCH = 'factory/orc-1-x';
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -1447,7 +1447,8 @@ describe('flaky tests in verify (ORC-164)', () => {
   };
 
   it('criteria 1 and 2: reruns a failing test once on the commit and once on the base, each in its sandbox, the cause of each attempt recorded', async () => {
-    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } });
+    // `cart sum` passes on the base: the commit broke it, so the failure is the agent's (ORC-501).
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart sum': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'], 'cart sum': ['passed'] } });
     const res = await runCleanVerify(req);
     expect(res.ok).toBe(false);
     expect(res.flaky).toEqual([
@@ -1459,14 +1460,82 @@ describe('flaky tests in verify (ORC-164)', () => {
           { on: 'base', attempt: 1, outcome: 'failed', durationMs: expect.any(Number), output: 'AssertionError: cart total broke' },
         ],
       },
+      expect.objectContaining({ test: 'src/a.test.ts > cart sum', attempts: [expect.objectContaining({ on: 'head' }), expect.objectContaining({ on: 'head' }), expect.objectContaining({ on: 'base', outcome: 'passed' })] }),
     ]);
     expect(res.failures).toHaveLength(1);
     expect(res.failures[0]!.output).toContain('`src/a.test.ts > cart total`: failed again on its rerun; fails on the base commit too: not caused by this ticket');
+    expect(res.failures[0]!.output).toContain('`src/a.test.ts > cart sum`: failed again on its rerun; passes on the base commit');
     // Each run, then the read of its report.
     expect(sandboxes.ran.map((r) => r.box)).toEqual(['r1-verify', 'r1-verify', 'r1-verify', 'r1-verify', 'r1-verify-base', 'r1-verify-base']);
     const baseBox = sandboxes.created.find((c) => c.runId === 'r1-verify-base')!;
     expect(baseBox).toMatchObject({ network: 'none', mounts: [] });
     expect(baseBox.workspacePath).toBe(join(req.workDir, 'before'));
+  });
+
+  it('every failing test fails on the base commit too: a failure of the environment, no verdict the agent is sent (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } });
+    const err = await runCleanVerify(req).then(() => undefined, (e: unknown) => e);
+    expect(err).toBeInstanceOf(EnvironmentFailure);
+    expect((err as Error).message).toBe('the failing tests fail on the base commit too, in a sandbox set up as the commit\'s: `src/a.test.ts > cart total` (`node bin/vitest run`)');
+    // Without them the command passes, in a sandbox of its own set up as the commit's: no other cause failed it.
+    expect(sandboxes.ran.filter((r) => r.box === 'r1-verify-without').map((r) => r.command)).toContainEqual(expect.stringContaining("node bin/vitest run -t '^(?!(?:.* )?(?:cart total)$)'"));
+  });
+
+  it('a command that still fails without its tests failing on the base is the agent’s: an exit no test carries (ORC-501)', async () => {
+    // `cart ok` passes in the first run, fails in the run without `cart total`: something else broke the command.
+    const { req } = withVitest({ head: { 'cart total': ['failed'], 'cart ok': ['passed', 'failed'] }, base: { 'cart total': ['failed'] } });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
+  });
+
+  it('a known flaky test failing beside one that fails on the base too is left out of the run without them as well (ORC-501)', async () => {
+    const { req } = withVitest(
+      { head: { 'cart total': ['failed'], 'cart flaky': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'] } },
+      { knownFlaky: [{ test: 'src/a.test.ts > cart flaky', coversFrozen: false }] },
+    );
+    await expect(runCleanVerify(req)).rejects.toBeInstanceOf(EnvironmentFailure);
+  });
+
+  it('the run without its tests is in a checkout of the commit of its own: a setup that cannot run twice, files the first run wrote, change nothing (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { setup: ['mkdir generated'] });
+    await expect(runCleanVerify(req)).rejects.toBeInstanceOf(EnvironmentFailure);
+    const box = (runId: string) => sandboxes.created.find((c) => c.runId === runId)!.workspacePath;
+    expect(box('r1-verify-without')).toBe(join(req.workDir, 'without'));
+    expect(box('r1-verify-without')).not.toBe(box('r1-verify'));
+  });
+
+  it('a second checkout of the commit that cannot be taken leaves the verdict the agent’s, never a breakdown of the check (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } });
+    // Its place already taken: the checkout throws, as a full disk would make it.
+    mkdirSync(join(req.workDir, 'without'));
+    const res = await runCleanVerify(req);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
+    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without');
+  });
+
+  it('a run without its tests that breaks down leaves the verdict the agent’s, not an infrastructure failure (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { setup: ['true setup'] });
+    sandboxes.answer = (command, box) => (box.endsWith('-verify-without-setup') && command.includes('true setup') ? { stdout: '', stderr: 'registry down', code: 1 } : undefined);
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run']);
+    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without');
+  });
+
+  it('a test that passes on its rerun on the commit is flaky there, not the environment’s, even failing on the base (ORC-501)', async () => {
+    const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed', 'passed'] }, base: { 'cart total': ['failed'] } });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures[0]!.output).toContain('flaky on this commit; fails on the base commit too');
+    expect(sandboxes.created.map((c) => c.runId)).not.toContain('r1-verify-without');
+  });
+
+  it('a command that fails with no test to rerun is the agent’s, whatever its other tests do on the base (ORC-501)', async () => {
+    const { req } = withVitest({ head: { 'cart total': ['failed'] }, base: { 'cart total': ['failed'] } }, { commands: ['node bin/vitest run', 'exit 2'] });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(false);
+    expect(res.failures.map((f) => f.command)).toEqual(['node bin/vitest run', 'exit 2']);
   });
 
   it('a test that passes on its rerun is said flaky to the agent, still counted: only a known flaky test is indicative', async () => {
@@ -1579,10 +1648,12 @@ describe('factory/qualité-diff (ORC-280)', () => {
   it('a red first run whose report names a failing test is the verdict: a failing suite is not run twice', async () => {
     const pkg = JSON.stringify({ devDependencies: { '@vitest/coverage-v8': '^5' } });
     const { sandboxes, req } = setup({ quality: true, commands: ['npx vitest run'] }, undefined, { 'package.json': pkg });
-    sandboxes.answer = (command) => {
+    // Green on the base: the commit broke it, a verdict of the agent's (ORC-501).
+    sandboxes.answer = (command, box) => {
       if (!command.includes('vitest run')) return undefined;
-      reportTests(command, { 'cart total': 'failed' });
-      return { stdout: '', stderr: 'AssertionError', code: 1 };
+      const outcome = box.endsWith('-verify-base') ? 'passed' : 'failed';
+      reportTests(command, { 'cart total': outcome });
+      return outcome === 'passed' ? { stdout: '', stderr: '', code: 0 } : { stdout: '', stderr: 'AssertionError', code: 1 };
     };
     const res = await runCleanVerify(req);
     expect(res.ok).toBe(false);

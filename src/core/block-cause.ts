@@ -11,10 +11,12 @@ export type BlockCause = (typeof BLOCK_CAUSES)[number];
  * (ORC-301), a stop that says so; `taken_over`, a run a human took over from the dashboard (ORC-234), a stop too, whose
  * work goes on in a container of the human's or comes back as a bundle.
  * `human_push`: a human pushed to the ticket's branch, and the agent's work is paused while `verify` checks the push (ORC-159).
+ * `environment`: a `verify` whose failing tests all fail on the base commit too (ORC-501), a breakdown of the factory's
+ * environment that `factory ghost` counts apart.
  */
-export type BlockKind = BlockCause | 'asked' | 'stuck' | 'ci_bound' | 'budget' | 'paused' | 'taken_over';
+export type BlockKind = BlockCause | 'asked' | 'stuck' | 'ci_bound' | 'budget' | 'paused' | 'taken_over' | 'environment';
 
-const WITHIN: Partial<Record<BlockKind, BlockCause>> = { asked: 'question', stuck: 'infra', ci_bound: 'limit', budget: 'limit', paused: 'stopped', taken_over: 'stopped' };
+const WITHIN: Partial<Record<BlockKind, BlockCause>> = { asked: 'question', stuck: 'infra', environment: 'infra', ci_bound: 'limit', budget: 'limit', paused: 'stopped', taken_over: 'stopped' };
 
 /** The cause the Flow shows a block under; `other` for a ticket blocked without a kind, never a guess. */
 export const causeOf = (kind: BlockKind | undefined): BlockCause => {

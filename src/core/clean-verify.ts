@@ -9,7 +9,7 @@ import { ANTI_CHEAT_CHECK, antiCheatCheck, justifiedRemovals } from '../checks/a
 import { checkDependencies, DEPENDENCY_CHECK, manifestKind, type ManifestChange } from '../checks/deps.js';
 import { parseDiff, type DiffFile } from '../checks/diff.js';
 import { DIFF_SIZE_CHECK, diffSizeCheck } from '../checks/diff-size.js';
-import { counts, needsBase, readTests, rerunOnBase, runAndRerun, settle, type CommandRun, type FlakyTest, type KnownFlaky, type Run, type Standing } from '../checks/flaky.js';
+import { counts, failingOnBase, needsBase, readTests, rerunOnBase, runAndRerun, settle, exitWithout, type CommandRun, type FlakyTest, type KnownFlaky, type Run, type Standing } from '../checks/flaky.js';
 import { checkFrozen, FREEZE_CHECK, isFrozenHarness, type FrozenTests } from '../checks/freeze.js';
 import { checkForbiddenPaths, FORBIDDEN_CHECK, type ForbiddenView } from '../checks/forbidden-paths.js';
 import { coverageOf, QUALITY_MAX_FILES, qualityArgv, readQuality, unmeasured, type CoverageAsk, type DiffQuality } from '../checks/diff-quality.js';
@@ -29,7 +29,7 @@ import { recipeStart, type PreviewRecipe } from './agent-output.js';
 import { classifyBranch, type ClassifiedDiff } from './diff-class.js';
 import { runSealedSetup } from './sealed-setup.js';
 import type { VerifyFailure } from './types.js';
-import { cappedExit, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
+import { cappedExit, EnvironmentFailure, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
 
 /** Its coreutils' grace after the cap: a command that ignores the signal is killed. */
 const KILL_AFTER_S = 10;
@@ -40,7 +40,7 @@ const DEADLINE_GRACE_MS = 60_000;
 
 export interface CleanVerifyRequest {
   sandboxes: SandboxProvider;
-  /** The attempt's: its sandboxes are `<runId>-bundle`, `<runId>-prepare`, `<runId>-verify-setup` and `<runId>-verify`, so `recover()` finds them among the dead. */
+  /** The attempt's: its sandboxes are `<runId>-bundle`, `<runId>-prepare`, `<runId>-verify-setup`, `<runId>-verify`, `<runId>-verify-base` and `<runId>-verify-without` (each with its `-setup`), so `recover()` finds them among the dead. */
   runId: string;
   ticketId: string;
   branch: string;
@@ -204,6 +204,8 @@ export const runCleanVerify: CleanVerifier = async (req) => {
   const cloneDir = join(req.workDir, 'clone');
   const beforeDir = join(req.workDir, 'before');
   const beforeIndex = join(req.workDir, 'before.index');
+  const withoutDir = join(req.workDir, 'without');
+  const withoutIndex = join(req.workDir, 'without.index');
   const rulesDir = join(req.workDir, 'semgrep');
   mkdirSync(bundleDir);
   try {
@@ -245,6 +247,10 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     const measured = req.quality && diff ? addedFiles : undefined;
     const onBase = from !== EMPTY_TREE && [...tests.values()].some((t) => t.runner) && !failures.length;
     if (shooting || onBase) await checkoutBase(req, cloneDir, { dir: beforeDir, index: beforeIndex }, from);
+    // The commit once more, for a run without the tests that fail on the base too (ORC-501): untouched by what its commands
+    // write, and checked out now, as the clone's git is no longer to be trusted once they have run.
+    // Not there (a disk full, say), that run does not happen: the verdict stays the agent's.
+    const withoutReady = onBase && (await checkoutBase(req, cloneDir, { dir: withoutDir, index: withoutIndex }, sha).then(() => true, () => false));
     let flaky: FlakyTest[] = [];
     let preview: PreviewOutcome | undefined;
     let quality: DiffQuality | undefined;
@@ -309,6 +315,21 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       await inBox('verify-base', beforeDir, [], (id) => rerunOnBase(ran, reportRun(sandboxes, id, env), standing), withServices);
     }
     const settled = settle(ran, standing);
+    const environment = properties?.failures.length ? undefined : failingOnBase(ran, standing);
+    if (environment) {
+      // In a checkout of the commit of its own, set up as the commit's was, its services new: each command run once more without
+      // its tests failing on the base. A breakdown there (a setup, a sandbox) leaves the verdict, already known, the agent's.
+      const passed = withoutReady && (await (async () => {
+        await setUp('verify-without', withoutDir, config.services);
+        return inBox('verify-without', withoutDir, [], async (id) => {
+          const run = reportRun(sandboxes, id, env);
+          // Its known flaky failing tests left out too, as `settle` leaves them out of the verdict.
+          for (const { run: r } of environment) if ((await exitWithout(run, r.line, r.runner!, r.tests.map((t) => ({ id: t.test, name: t.name })))) !== 0) return false;
+          return true;
+        }, withServices);
+      })().catch(() => false));
+      if (passed) throw new EnvironmentFailure(`the failing tests fail on the base commit too, in a sandbox set up as the commit's: ${environment.flatMap(({ tests }) => tests.map((t) => `\`${t.test}\` (\`${t.command}\`)`)).join(', ')}`);
+    }
     failures.push(...settled.failures, ...(properties?.failures ?? []));
     flaky = settled.flaky;
     if (failures.length) return verdict();
@@ -329,7 +350,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
   } finally {
     // Not synchronous: a clone holds a whole install, and the daemon serves meanwhile. Under a run dir, purged with it: what the attack left unremovable costs no verdict.
     await Promise.all(
-      [bundleDir, cloneDir, beforeDir, beforeIndex, rulesDir].map((dir) => rm(dir, { recursive: true, force: true }).catch((err: Error) => req.log(`${dir} not removed: ${err.message}`))),
+      [bundleDir, cloneDir, beforeDir, beforeIndex, withoutDir, withoutIndex, rulesDir].map((dir) => rm(dir, { recursive: true, force: true }).catch((err: Error) => req.log(`${dir} not removed: ${err.message}`))),
     );
   }
 };
@@ -534,7 +555,8 @@ async function planVisual(
 }
 
 /**
- * The base's files, from the clone's objects, by the host's git into a dir of their own: before any code of the agent has run
+ * A commit's files (the base's; the commit's own for a run without the tests failing on the base, ORC-501), from the clone's
+ * objects, by the host's git into a dir of their own: before any code of the agent has run
  * in the clone, whose objects it can rewrite once it has. A throwaway index: the clone's own is not touched.
  */
 async function checkoutBase(req: CleanVerifyRequest, cloneDir: string, before: { dir: string; index: string }, from: string): Promise<void> {

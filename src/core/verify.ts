@@ -25,6 +25,12 @@ export type Verifier = (cwd: string, commands: string[], timeoutMs?: number, env
  * stdin is a socket (its rsh/ssh guess).
  */
 
+/**
+ * A `verify` that gives no verdict because its failures are the environment's (ORC-501): every failing test fails on the base
+ * commit too, in a sandbox like the commit's. The agent could not fix them; its ticket blocks instead of looping.
+ */
+export class EnvironmentFailure extends Error {}
+
 /** Each command's cap, in a sandbox. */
 export const VERIFY_TIMEOUT_MS = 15 * 60_000;
 

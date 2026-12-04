@@ -241,10 +241,12 @@ async function collect(o: GhostOptions, id: string): Promise<number> {
     const kept = graded.has(t.ticketId) && t.factoryPr ? t.factoryPr : artifacts.filter((a) => a.kind === KEPT_PR && within(a.createdAt)).at(-1)?.id;
     const running = !runs.length || !!state?.activeRunId || !!state?.verifyingRunId;
     const outcome: GhostTicket['outcome'] = kept ? 'pr' : state?.blocked ? 'blocked' : running ? 'pending' : 'no_pr';
-    const { factoryPr: _, ...rest } = t;
+    const { factoryPr: _, envBlock: __, ...rest } = t;
     const assumptions = state?.spec?.spec.assumed?.length ?? state?.assumed?.length ?? 0;
     const costUsd = runs.reduce((s, r) => s + r.costUsd, 0);
-    await o.store.putGhostTicket({ ...rest, outcome, ...(kept ? { factoryPr: kept } : {}), costUsd, assumptions, at: o.now() });
+    // Blocked on a failure of the environment (ORC-501): counted apart while it holds, compared again once relaunched past it.
+    const envBlock = outcome === 'blocked' && state?.blockKind === 'environment' ? { envBlock: state.blockReason ?? 'environment' } : {};
+    await o.store.putGhostTicket({ ...rest, ...envBlock, outcome, ...(kept ? { factoryPr: kept } : {}), costUsd, assumptions, at: o.now() });
     const said = { pr: 'a PR kept', blocked: 'blocked', pending: 'not ended yet', no_pr: 'no PR' }[outcome];
     o.print(`  ${t.ticketId}: ${said}, ${dollars(costUsd)}, ${assumptions} assumption(s).`);
   }
