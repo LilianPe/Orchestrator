@@ -151,7 +151,7 @@ spec. A ticket stays `pending` ("not ended yet") while the factory still has wor
 records it: a run in flight, a step held on the ticket or until the tickets blocking it are done, an effect of its decisions not executed yet, an item in the runner's queue (a
 run waiting for a slot, a relaunch held until the Claude account's usage limit resets with `budgets.on_usage_limit: wait`), or a
 timer armed for it; one not started yet too. Only a ticket the factory ended without a kept PR, with nothing left to come, is
-`no PR`; a blocked one is `blocked`. A factory paused, or out of budget, leaves its queue as it is: its tickets stay `pending`, and
+`no PR`; a blocked one is `blocked`. A factory paused leaves its queue as it is: its tickets stay `pending`, and
 the verdict `incomplete`, until it runs them. A PR already graded stays the one graded. The human diff is read
 when judged, by git in the project's checkout: from the ticket's start to its PR's merge commit, fetched from `origin`.
 
