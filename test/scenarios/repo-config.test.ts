@@ -12,7 +12,7 @@ import { servicesUnavailable } from '../../src/core/clean-verify.js';
 import { TRUSTED } from '../../src/core/types.js';
 import { WRITE_TOOLS } from '../../src/presets/tools.js';
 import { createHarness } from '../helpers/harness.js';
-import { approveSpec, assessment, chainHarness, delegate as delegated, drafted, RED_ASSERTION } from '../helpers/chain.js';
+import { approveSpec, assessment, chainHarness, delegate as delegated, drafted, RED_ASSERTION, tested } from '../helpers/chain.js';
 import type { WorkflowOverrides } from '../helpers/workflow-with.js';
 
 const VERIFIED: WorkflowOverrides = { verify: ['npm test'] };
@@ -101,7 +101,7 @@ describe("the repository's config at the launch", () => {
     const repoVariables = async (_: unknown, config: RepoConfig): Promise<RepoVariables> => (given.push(config.env), { env: {}, setupSecrets: {}, missing: [] });
     const h = chainHarness({ sandboxed, repoConfig, repoVariables });
     h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: 'Exporter les audits en CSV depuis la liste des audits.' });
-    h.runner.enqueue(assessment(), drafted());
+    h.runner.enqueue(assessment(), drafted(), tested());
     await delegated(h);
     const [readsAtGate, givenAtGate] = [reads, given.length];
     mergedFrom = reads + 1;

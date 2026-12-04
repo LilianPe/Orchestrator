@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { causeOf } from '../../src/core/block-cause.js';
 import type { Spec } from '../../src/core/spec.js';
-import { assessment, chainHarness, delegate, drafted, RED_ASSERTION, REQUESTER, SPEC, VALIDATOR, WORKTREE } from '../helpers/chain.js';
+import { assessment, chainHarness, delegate, drafted, RED_ASSERTION, REQUESTER, SPEC, tested, VALIDATOR, WORKTREE } from '../helpers/chain.js';
 import type { createHarness } from '../helpers/harness.js';
 
 /**
@@ -51,7 +51,7 @@ describe('the spec and its human gate (ORC-212)', () => {
 
     // Criterion 5: the validator approves, the tests step gets the criteria, and they are frozen with its tests.
     h.checks.failNext(RED_ASSERTION);
-    h.runner.enqueue({}, { hold: true });
+    h.runner.enqueue(tested(), { hold: true });
     await command(h, '/approve', VALIDATOR);
     expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft', '/factory:tests', '/factory:build']);
     expect(h.runner.requests[2]!.prompt).toContain('## Approved spec (version 1)');
@@ -141,7 +141,7 @@ describe('the spec in a comment of the ticket (ORC-382)', () => {
     expect(h.tracker.issues.get('REL-1')!.stateName).toBe('Spec');
     expect(await h.ticket()).toMatchObject({ logical: 'spec', spec: { version: 1 } });
     h.checks.failNext(RED_ASSERTION);
-    h.runner.enqueue({}, { hold: true });
+    h.runner.enqueue(tested(), { hold: true });
     await command(h, '/approve', VALIDATOR);
     expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft', '/factory:tests', '/factory:build']);
     expect(h.tracker.issues.get('REL-1')!.stateName).toBe('In Progress');
@@ -155,7 +155,7 @@ describe('the spec in a comment of the ticket (ORC-382)', () => {
     expect(await h.ticket()).toMatchObject({ logical: 'todo', spec: { version: 1 } });
     expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft']);
     h.checks.failNext(RED_ASSERTION);
-    h.runner.enqueue({}, { hold: true });
+    h.runner.enqueue(tested(), { hold: true });
     await command(h, '/approve', VALIDATOR);
     expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft', '/factory:tests', '/factory:build']);
     expect(h.tracker.issues.get('REL-1')!.stateName).toBe('In Progress');

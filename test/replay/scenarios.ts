@@ -4,7 +4,7 @@ import { exportJournal, type ExportedJournal } from '../../src/runtime/replay.js
 import { CUT_RELAUNCHES } from '../../src/store/types.js';
 import type { Workflow } from '../../src/core/workflow.js';
 import type { FakeScript } from '../../src/adapters/runner/fake.js';
-import { assessment, DESIGNATED, drafted, toBuild, WORKTREE } from '../helpers/chain.js';
+import { assessment, DESIGNATED, drafted, TESTS_HEAD, toBuild, WORKTREE } from '../helpers/chain.js';
 import { createHarness, loadTestWorkflow, withTestCommand } from '../helpers/harness.js';
 import { defaultPushBody, githubDelivery, githubIngest, pullRequestBody, sha, workflowRunBody } from '../helpers/github-webhook.js';
 import { linearIngest, signedDelegation } from '../helpers/linear-webhook.js';
@@ -262,7 +262,7 @@ export async function record(name: string): Promise<ExportedJournal> {
   // A scenario with its own authorization designates the validator who approves the spec; its roles are resolved.
   const authz = scenario.authz && { ...scenario.authz, validators: [DESIGNATED] };
   const h = createHarness({ preset: scenario.preset, authz, fullChain: true, repoConfig: withTestCommand() });
-  h.workspaces.steps.set(WORKTREE, { changed: [{ path: 'src/export.test.ts', deleted: false }] });
+  h.workspaces.steps.set(WORKTREE, { changed: [{ path: 'src/export.test.ts', deleted: false }], head: { ...TESTS_HEAD } });
   // The instance id salts the keys of the effects (and so the id of `publish.refused`): drawn at random, it
   // would make two recordings of one scenario differ.
   await h.store.setMeta('instance-id', '0123456789ab');
