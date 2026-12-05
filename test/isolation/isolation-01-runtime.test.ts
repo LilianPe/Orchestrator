@@ -37,9 +37,9 @@ describe.skipIf(!enabled)(`runtime escape (${cli}, isolation n° 1)`, () => {
   });
 
   it("sees only its own processes, pid 1 being the engine's init over the container's command (ORC-507)", async () => {
-    // Podman's catatonit (/run/podman-init) or Docker's tini (/sbin/docker-init), the image's entrypoint passed through.
-    expect((await sh(id, "tr '\\0' ' ' < /proc/1/cmdline")).stdout).toMatch(/^\S+-init -- (docker-entrypoint\.sh )?sleep infinity$/);
-    // sleep, the exec'd sh and its ls: a host's hundreds of processes would show here.
+    // Podman's catatonit (/run/podman-init) or Docker's tini (/sbin/docker-init), the image's entrypoint, if any, passed through.
+    expect((await sh(id, "tr '\\0' ' ' < /proc/1/cmdline")).stdout).toMatch(/^\S+-init -- (\S+ )*sleep infinity$/);
+    // The init, sleep, the exec'd sh and its ls: a host's hundreds of processes would show here.
     const pids = (await sh(id, "ls /proc | grep -E '^[0-9]+$'")).stdout.split('\n');
     expect(pids.length).toBeLessThan(10);
   });
