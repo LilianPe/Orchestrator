@@ -57,7 +57,7 @@ describe.skipIf(!enabled)(`egress proxy (${cli})`, () => {
     const text = readJournal(runIds[level]).trim();
     return text ? text.split('\n').map((l) => JSON.parse(l) as EgressEntry) : [];
   };
-  /** The relay is the container's PID 1: up a moment after the container. */
+  /** The relay, the container's command: up a moment after the container. */
   const relayUp = async (level: NetworkLevel) => {
     const probe = `node -e "require('net').connect(3128,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"`;
     expect((await run(level, `for i in $(seq 50); do ${probe} && exit 0; sleep 0.1; done; exit 1`)).code).toBe(0);

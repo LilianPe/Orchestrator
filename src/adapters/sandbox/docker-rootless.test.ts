@@ -113,6 +113,7 @@ describe('ContainerSandboxProvider.create', () => {
       '--mount', 'type=bind,source=/home/d/wt/orc-1,target=/work',
       '--mount', 'type=bind,source=/h/.git,target=/h/.git,readonly',
       '--workdir', '/work',
+      '--init',
       '--network', 'none',
       'factory-runner:1', 'sleep', 'infinity',
     ]);
