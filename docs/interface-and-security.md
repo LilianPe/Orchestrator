@@ -172,7 +172,7 @@ Isolation test no. 11 (`test/isolation/claude-settings.test.ts`) replays, for ea
 
 Decision and options: [ORC-213](decisions/ORC-213.md). Each container runs with **`--network none`**, whatever the level: no route, no DNS, no UDP. Its only way out is **its run's Unix socket**, opened by the daemon's egress proxy (`src/network/proxy.ts`) and mounted at `/run/factory/egress.sock`. A relay (the container's command) exposes it at `127.0.0.1:3128`, and `HTTP_PROXY`/`HTTPS_PROXY` point to it; a tool that ignores these variables has no network.
 
-The container's PID 1 is the engine's init (`--init`: Podman's `catatonit`, Docker's `tini`), which starts the container's command (the relay, or `sleep infinity` without the proxy) and reaps every orphan (ORC-507). Neither the relay nor `sleep` reaps one: a process whose parent left stayed a zombie, alive to `kill(pid, 0)` and counted in the `--pids-limit`, and the tests that wait for an orphan's end never saw it under `verify`.
+The container's PID 1 is the engine's init (`--init`: Podman's `catatonit`, Docker's `tini`), which starts the container's command (the relay, or `sleep infinity` without the proxy) and reaps every orphan (ORC-507). Neither the relay nor `sleep` reaps one: a process whose parent left stayed a zombie, alive to `kill(pid, 0)` and counted in the `--pids-limit`, and the tests that wait for an orphan's end never saw it under `verify`. A container made before keeps its old PID 1 until it is recreated: a run taken up after an upgrade still has no init.
 
 The proxy applies the run's level:
 
