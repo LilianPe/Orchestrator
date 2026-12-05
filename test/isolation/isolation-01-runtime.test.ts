@@ -36,10 +36,18 @@ describe.skipIf(!enabled)(`runtime escape (${cli}, isolation n° 1)`, () => {
     expect((await sh(id, 'unshare -r true')).code).not.toBe(0);
   });
 
-  it("sees only its own processes, pid 1 being the container's", async () => {
-    expect((await sh(id, "tr '\\0' ' ' < /proc/1/cmdline")).stdout).toBe('sleep infinity');
-    // sleep, the exec'd sh and its ls: a host's hundreds of processes would show here.
+  it("sees only its own processes, pid 1 being the engine's init over the container's command (ORC-507)", async () => {
+    // Podman's catatonit (/run/podman-init) or Docker's tini (/sbin/docker-init), the image's entrypoint, if any, passed through.
+    expect((await sh(id, "tr '\\0' ' ' < /proc/1/cmdline")).stdout).toMatch(/^\S+-init -- (\S+ )*sleep infinity$/);
+    // The init, sleep, the exec'd sh and its ls: a host's hundreds of processes would show here.
     const pids = (await sh(id, "ls /proc | grep -E '^[0-9]+$'")).stdout.split('\n');
     expect(pids.length).toBeLessThan(10);
+  });
+
+  it('reaps an orphan once it ends, leaving no zombie (ORC-507)', async () => {
+    const orphan = (await sh(id, 'sh -c "sleep 0.2" >/dev/null 2>&1 & echo $!')).stdout;
+    expect(orphan).toMatch(/^\d+$/);
+    // Gone within 5 s: a zombie keeps its /proc entry.
+    expect((await sh(id, `for i in $(seq 50); do test -e /proc/${orphan} || exit 0; sleep 0.1; done; exit 1`)).code).toBe(0);
   });
 });

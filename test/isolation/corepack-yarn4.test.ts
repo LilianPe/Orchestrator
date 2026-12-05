@@ -53,7 +53,7 @@ describe.skipIf(!enabled || process.platform !== 'linux')(`Corepack fetches Yarn
     dir = mkdtempSync(join(tmpdir(), 'factory-corepack-'));
     proxy = new EgressProxy({ dir: join(dir, 'network'), caDir: join(dir, 'ca') });
     sbx = await create({ runId, network: 'limited' });
-    // The relay is the container's PID 1: up a moment after the container.
+    // The relay, the container's command: up a moment after the container.
     const probe = `node -e "require('net').connect(3128,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"`;
     expect((await run(`for i in $(seq 50); do ${probe} && exit 0; sleep 0.1; done; exit 1`)).code).toBe(0);
   }, 300_000);

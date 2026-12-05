@@ -123,7 +123,7 @@ const EGRESS_DIR = '/run/factory/egress';
 /** The factory CA's certificate, read-only: the only authority the sandbox's tools trust (the proxy decrypts every tunnel). */
 const EGRESS_CA = '/run/factory/egress-ca.crt';
 const PROXY = `http://127.0.0.1:${EGRESS_RELAY_PORT}`;
-/** PID 1 of a sandbox with an egress: TCP on the loopback to the proxy's socket, so every tool can use HTTP(S)_PROXY. */
+/** The command of a sandbox with an egress, under the engine's init: TCP on the loopback to the proxy's socket, so every tool can use HTTP(S)_PROXY. */
 const relay = (socket: string) => `const net=require('net');net.createServer((c)=>{const u=net.connect('${socket}');c.pipe(u).pipe(c);c.on('error',()=>u.destroy());u.on('error',()=>c.destroy())}).listen(${EGRESS_RELAY_PORT},'127.0.0.1')`;
 /**
  * The proxy's address for every tool: Node (claude, npm, yarn), OpenSSL (curl, Python), pip, git. Not at network `none`
@@ -341,7 +341,7 @@ export class ContainerSandboxProvider implements SandboxProvider {
    * container still joins (a `setup` left by a crash, which `recover()` destroys at the same time); Docker removes it.
    * Under Podman one at a time (ORC-491): a service and a container joining it removed at once, Podman 5.7's two
    * `rm --depend` never returned, and every later command of the engine waited behind them. `--time 0`: killed at
-   * once, as Docker's `rm -f` does, not after the 10 s a PID 1 deaf to SIGTERM (`sleep`, the relay) would make each wait in turn.
+   * once, as Docker's `rm -f` does, not after the 10 s a command deaf to SIGTERM would make each wait in turn.
    */
   private async remove(id: string): Promise<void> {
     // Its flags depend on the engine: asked first, perhaps the provider's first command.
@@ -389,6 +389,8 @@ export class ContainerSandboxProvider implements SandboxProvider {
         : []),
       ...(service ? ['-e', 'DATABASE_URL'] : []),
       '--workdir', WORKSPACE_TARGET,
+      // The engine's init as PID 1 (ORC-507): `sleep` and the relay reap no orphan, whose zombie stays alive to `kill(pid, 0)` and holds a pid of the limit.
+      '--init',
       // Always: no route, no DNS, no UDP. The level is the proxy's to apply (ORC-213). With services, their loopback (ORC-309), which has none either.
       '--network', service ? `container:${service}` : 'none',
       image, ...(egress ? ['node', '-e', relay(`${EGRESS_DIR}/${basename(egress)}`)] : ['sleep', 'infinity']),

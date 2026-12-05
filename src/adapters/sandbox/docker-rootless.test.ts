@@ -113,6 +113,7 @@ describe('ContainerSandboxProvider.create', () => {
       '--mount', 'type=bind,source=/home/d/wt/orc-1,target=/work',
       '--mount', 'type=bind,source=/h/.git,target=/h/.git,readonly',
       '--workdir', '/work',
+      '--init',
       '--network', 'none',
       'factory-runner:1', 'sleep', 'infinity',
     ]);
@@ -177,6 +178,7 @@ describe('ContainerSandboxProvider.create', () => {
     expect(e.calls.every((c) => c.cmd === '/usr/bin/podman')).toBe(true);
     const a = runArgs(e.calls);
     expect(a.slice(a.indexOf('--userns=keep-id'), a.indexOf('--userns=keep-id') + 3)).toEqual(['--userns=keep-id', '--user', '1000:1000']);
+    expect(a).toContain('--init');
   });
 
   it('runs --network none at every level without an egress proxy: nothing gets out', async () => {
@@ -208,6 +210,8 @@ describe('ContainerSandboxProvider.create', () => {
     }
     // Yarn ≥ 2 refuses `cafile` ("Unrecognized or legacy configuration settings").
     expect(a.some((x) => x.startsWith('YARN_CAFILE='))).toBe(false);
+    // The relay too runs under the engine's init (ORC-507).
+    expect(a).toContain('--init');
     expect(a.slice(-3, -1)).toEqual(['node', '-e']);
     expect(a.at(-1)).toMatch(/listen\(3128, *'127\.0\.0\.1'\)/);
     expect(a.at(-1)).toContain("net.connect('/run/factory/egress/egress.sock')");
