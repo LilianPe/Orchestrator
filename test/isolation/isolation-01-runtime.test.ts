@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { cli, enabled, podman, useSandboxes } from './helpers.js';
 
 /**
@@ -44,10 +44,10 @@ describe.skipIf(!enabled)(`runtime escape (${cli}, isolation n° 1)`, () => {
     expect(pids.length).toBeLessThan(10);
   });
 
-  // An orphan is the container's pid 1's to reap: under `sleep`, it stayed a zombie, alive to `kill(pid, 0)` and counted in the pids limit.
   it('reaps an orphan once it ends, leaving no zombie (ORC-507)', async () => {
     const orphan = (await sh(id, 'sh -c "sleep 0.2" >/dev/null 2>&1 & echo $!')).stdout;
     expect(orphan).toMatch(/^\d+$/);
-    await vi.waitFor(async () => expect((await sh(id, `test -e /proc/${orphan}`)).code).not.toBe(0), { timeout: 5_000, interval: 200 });
+    // Gone within 5 s: a zombie keeps its /proc entry.
+    expect((await sh(id, `for i in $(seq 50); do test -e /proc/${orphan} || exit 0; sleep 0.1; done; exit 1`)).code).toBe(0);
   });
 });
