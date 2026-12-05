@@ -42,6 +42,12 @@ describe('readTests', () => {
     ]);
   });
 
+  it('keeps the titles a vitest or jest report gives a test, its describe blocks then its own, which its rerun is named by', () => {
+    const report = (title: string) => JSON.stringify({ testResults: [{ name: '/work/src/e.test.ts', assertionResults: [{ fullName: `exec ${title}`.trim(), ancestorTitles: ['exec'], title, status: 'failed' }] }] });
+    expect(readTests(report('kills it'))![0]!.titles).toEqual(['exec', 'kills it']);
+    expect(readTests(report(''))![0]!.titles).toBeUndefined();
+  });
+
   it('names a pytest test by its node id, from the JUnit report the factory asks for (`xunit1`, which gives the file)', () => {
     const read = readTests(JUNIT)!;
     expect(read.map((t) => [t.id, t.status, t.durationMs])).toEqual([
@@ -201,6 +207,8 @@ describe('runAndRerun', () => {
     expect(res!.tests.map((t) => t.attempts[1])).toEqual([0, 1].map(() => ({ on: 'head', attempt: 2, outcome: 'absent', durationMs: 3, output: 'The run reported none of the tests asked of it (2).\n2 skipped' })));
     const one = fakeRun(ran({ 'cart total': 'failed', 'cart empty': 'failed' }), { [rerun]: ran({ 'cart empty': 'failed' }, 'one ran') });
     expect((await runAndRerun('npx vitest run', 'vitest', one, NONE))!.tests[0]!.attempts[1]).toMatchObject({ outcome: 'absent', output: 'one ran' });
+    const unloaded = fakeRun(ran({ 'cart total': 'failed' }), { [`npx vitest run 'src/a.test.ts' -t 'cart total'`]: { exitCode: 1, output: 'Transform failed', report: JSON.stringify({ testResults: [{ name: '/work/src/a.test.ts', message: 'Transform failed', assertionResults: [] }] }), ms: 3 } });
+    expect((await runAndRerun('npx vitest run', 'vitest', unloaded, NONE))!.tests[0]!.attempts[1]).toMatchObject({ outcome: 'absent', output: 'The run gave no report the factory could read, or a file of it did not load: none of the tests asked of it (1) is reported.\nTransform failed' });
   });
 
   it('runs the command once more without its failing tests when all are indicative: the report alone never spares it', async () => {

@@ -111,7 +111,7 @@ function fromJson(json: JsonReport): ReportTests {
       if (t.status !== 'passed' && t.status !== 'failed') continue;
       const name = t.fullName ?? [...(t.ancestorTitles ?? []), t.title ?? ''].join(' ');
       const path = fromRoot(file.name ?? '');
-      const titles = Array.isArray(t.ancestorTitles) && typeof t.title === 'string' ? [...t.ancestorTitles, t.title] : undefined;
+      const titles = Array.isArray(t.ancestorTitles) && t.title ? [...t.ancestorTitles, t.title] : undefined;
       read.tests.push({
         id: `${path} > ${name}`, file: path, name, ...(t.title ? { title: t.title } : {}), ...(titles ? { titles } : {}), status: t.status,
         ...(typeof t.duration === 'number' ? { durationMs: Math.round(t.duration) } : {}),
@@ -206,11 +206,16 @@ export const exitWithout = async (run: Run, line: string, runner: Runner, tests:
 
 /**
  * What a run of `ids` says of each, its report read once: its outcome there, absent when the report does not name it. A run
- * that names none of them says so in each attempt: its filter, or the file it ran, matched none of them.
+ * that names none of them says so in each attempt, and whether its report could be read at all.
  */
 function attemptsIn(on: TestAttempt['on'], attempt: number, run: TestRun, ids: readonly string[]): (id: string) => TestAttempt {
-  const reported = new Map((readTests(run.report) ?? []).map((t) => [t.id, t]));
-  const none = ids.every((id) => !reported.has(id)) ? `The run reported none of the tests asked of it (${ids.length}).\n` : '';
+  const read = readTests(run.report);
+  const reported = new Map((read ?? []).map((t) => [t.id, t]));
+  const none = !ids.every((id) => !reported.has(id))
+    ? ''
+    : read
+      ? `The run reported none of the tests asked of it (${ids.length}).\n`
+      : `The run gave no report the factory could read, or a file of it did not load: none of the tests asked of it (${ids.length}) is reported.\n`;
   return (id) => {
     const found = reported.get(id);
     return { on, attempt, outcome: found?.status ?? 'absent', durationMs: found?.durationMs ?? run.ms, output: found ? excerpt(found.message) : none + excerpt(run.output) };
