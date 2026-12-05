@@ -115,12 +115,15 @@ describe('with a real vitest, a failing test inside a describe block', () => {
   });
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
+  // Out of this run's vitest: its variables would make the child one of its workers.
+  const childEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VITEST') && k !== 'NODE_OPTIONS'));
+
   /** Runs a line in `dir`, its report asked for as `verify` asks it. */
   const real: Run = async (line, runner) => {
     const report = join(dir, `report-${randomUUID()}.json`);
     const started = Date.now();
     const done = await new Promise<{ code: number | null; output: string }>((resolve) => {
-      execFile('bash', ['-c', `${line} ${runner ? REPORT_FLAGS[runner] : ''}`], { cwd: dir, env: { ...process.env, f: report, CI: '1' } }, (err, stdout, stderr) =>
+      execFile('bash', ['-c', `${line} ${runner ? REPORT_FLAGS[runner] : ''}`], { cwd: dir, env: { ...childEnv, f: report, CI: '1' }, timeout: 60_000 }, (err, stdout, stderr) =>
         resolve({ code: err ? (typeof err.code === 'number' ? err.code : null) : 0, output: `${stdout}${stderr}` }));
     });
     const read = await readFile(report, 'utf8').catch(() => undefined);

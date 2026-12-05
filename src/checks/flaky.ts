@@ -211,11 +211,12 @@ export const exitWithout = async (run: Run, line: string, runner: Runner, tests:
 function attemptsIn(on: TestAttempt['on'], attempt: number, run: TestRun, ids: readonly string[]): (id: string) => TestAttempt {
   const read = readTests(run.report);
   const reported = new Map((read ?? []).map((t) => [t.id, t]));
-  const none = !ids.every((id) => !reported.has(id))
-    ? ''
-    : read
+  let none = '';
+  if (!ids.some((id) => reported.has(id))) {
+    none = read
       ? `The run reported none of the tests asked of it (${ids.length}).\n`
       : `The run gave no report the factory could read, or a file of it did not load: none of the tests asked of it (${ids.length}) is reported.\n`;
+  }
   return (id) => {
     const found = reported.get(id);
     return { on, attempt, outcome: found?.status ?? 'absent', durationMs: found?.durationMs ?? run.ms, output: found ? excerpt(found.message) : none + excerpt(run.output) };
@@ -223,7 +224,7 @@ function attemptsIn(on: TestAttempt['on'], attempt: number, run: TestRun, ids: r
 }
 
 /** A failing test as `rerunLine` and `withoutLine` name it. */
-export const asNamed = (t: FlakyTest): Named & { file: string } => ({ id: t.test, file: t.file, name: t.name, ...(t.titles ? { titles: t.titles } : {}) });
+export const asNamed = (t: FlakyTest): Named & { file: string } => ({ id: t.test, file: t.file, name: t.name, titles: t.titles });
 
 /** What decides whether a failing test counts: the repository's known flaky tests, and the ticket's freeze. */
 export interface Standing {
