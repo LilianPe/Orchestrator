@@ -21,6 +21,8 @@ export interface ReadTest {
   /** Its file, from the repository's root. */
   file: string;
   name: string;
+  /** vitest's or jest's: its describe blocks' titles then its own, which `-t` matches joined (`namePattern`). */
+  titles?: string[];
   status: 'passed' | 'failed';
   durationMs?: number;
   message: string;
@@ -42,6 +44,7 @@ export interface FlakyTest {
   test: string;
   file: string;
   name: string;
+  titles?: string[];
   attempts: TestAttempt[];
   indicative?: true;
 }
@@ -108,8 +111,9 @@ function fromJson(json: JsonReport): ReportTests {
       if (t.status !== 'passed' && t.status !== 'failed') continue;
       const name = t.fullName ?? [...(t.ancestorTitles ?? []), t.title ?? ''].join(' ');
       const path = fromRoot(file.name ?? '');
+      const titles = Array.isArray(t.ancestorTitles) && typeof t.title === 'string' ? [...t.ancestorTitles, t.title] : undefined;
       read.tests.push({
-        id: `${path} > ${name}`, file: path, name, ...(t.title ? { title: t.title } : {}), status: t.status,
+        id: `${path} > ${name}`, file: path, name, ...(t.title ? { title: t.title } : {}), ...(titles ? { titles } : {}), status: t.status,
         ...(typeof t.duration === 'number' ? { durationMs: Math.round(t.duration) } : {}),
         message: stripAnsi((t.failureMessages ?? []).join('\n')),
       });
@@ -168,37 +172,53 @@ export function readTests(report: string | undefined): ReadTest[] | undefined {
   return read && !read.unloaded.length ? read.tests.map(({ title: _, ...t }) => t) : undefined;
 }
 
+/** A test the factory reruns or leaves out, as the report named it. */
+type Named = { id: string; name: string; titles?: readonly string[] };
+
+/**
+ * What `-t` is matched against, a test's titles joined: by ` > ` for vitest 5, by a space for jest and earlier vitest, both
+ * matched. Its name, the report's full name, alone when the report gave no titles.
+ */
+const namePattern = (t: Named): string => (t.titles?.length ? t.titles.map(escape).join('(?: > | )') : escape(t.name));
+
 /**
  * The repository's command on `tests`, in one run: their node ids for pytest; their files and a pattern of their names for
  * vitest and jest, whose files are patterns too for jest.
  */
-export function rerunLine(command: string, runner: Runner, tests: readonly { id: string; file: string; name: string }[]): string {
+export function rerunLine(command: string, runner: Runner, tests: readonly (Named & { file: string })[]): string {
   if (runner === 'pytest') return `${command} ${tests.map((t) => quote(t.id)).join(' ')}`;
   const files = [...new Set(tests.map((t) => t.file))].map((f) => quote(runner === 'jest' ? escape(f) : f));
-  return `${command} ${files.join(' ')} -t ${quote(tests.map((t) => escape(t.name)).join('|'))}`;
+  return `${command} ${files.join(' ')} -t ${quote(tests.map(namePattern).join('|'))}`;
 }
 
 /**
  * The repository's command without `tests`: pytest's `--deselect`, a pattern that no full name ending in theirs matches for
  * vitest and jest (their full name may start with the file's).
  */
-export function withoutLine(command: string, runner: Runner, tests: readonly { id: string; name: string }[]): string {
+export function withoutLine(command: string, runner: Runner, tests: readonly Named[]): string {
   if (runner === 'pytest') return `${command} ${tests.map((t) => `--deselect ${quote(t.id)}`).join(' ')}`;
-  return `${command} -t ${quote(`^(?!(?:.* )?(?:${tests.map((t) => escape(t.name)).join('|')})$)`)}`;
+  return `${command} -t ${quote(`^(?!(?:.* )?(?:${tests.map(namePattern).join('|')})$)`)}`;
 }
 
 /** The exit of `line` run without `tests`. */
-export const exitWithout = async (run: Run, line: string, runner: Runner, tests: readonly { id: string; name: string }[]): Promise<number | null> =>
+export const exitWithout = async (run: Run, line: string, runner: Runner, tests: readonly Named[]): Promise<number | null> =>
   (await run(withoutLine(line, runner, tests), runner)).exitCode;
 
-/** What a run says of each test, its report read once: its outcome there, absent when the report does not name it. */
-function attemptsIn(on: TestAttempt['on'], attempt: number, run: TestRun): (id: string) => TestAttempt {
+/**
+ * What a run of `ids` says of each, its report read once: its outcome there, absent when the report does not name it. A run
+ * that names none of them says so in each attempt: its filter, or the file it ran, matched none of them.
+ */
+function attemptsIn(on: TestAttempt['on'], attempt: number, run: TestRun, ids: readonly string[]): (id: string) => TestAttempt {
   const reported = new Map((readTests(run.report) ?? []).map((t) => [t.id, t]));
+  const none = ids.every((id) => !reported.has(id)) ? `The run reported none of the tests asked of it (${ids.length}).\n` : '';
   return (id) => {
     const found = reported.get(id);
-    return { on, attempt, outcome: found?.status ?? 'absent', durationMs: found?.durationMs ?? run.ms, output: excerpt(found ? found.message : run.output) };
+    return { on, attempt, outcome: found?.status ?? 'absent', durationMs: found?.durationMs ?? run.ms, output: found ? excerpt(found.message) : none + excerpt(run.output) };
   };
 }
+
+/** A failing test as `rerunLine` and `withoutLine` name it. */
+export const asNamed = (t: FlakyTest): Named & { file: string } => ({ id: t.test, file: t.file, name: t.name, ...(t.titles ? { titles: t.titles } : {}) });
 
 /** What decides whether a failing test counts: the repository's known flaky tests, and the ticket's freeze. */
 export interface Standing {
@@ -231,10 +251,10 @@ export async function runAndRerun(command: string, runner: Runner | undefined, r
   const res: CommandRun = { command, line, ...(runner ? { runner } : {}), exitCode: first.exitCode, output: first.output, tests: [], notRerun: Math.max(0, failed.length - MAX_RERUNS) };
   const rerun = failed.slice(0, MAX_RERUNS);
   if (!rerun.length) return res;
-  const again = attemptsIn('head', 2, await run(rerunLine(line, runner!, rerun), runner));
+  const again = attemptsIn('head', 2, await run(rerunLine(line, runner!, rerun), runner), rerun.map((t) => t.id));
   for (const t of rerun) {
     res.tests.push({
-      command, test: t.id, file: t.file, name: t.name,
+      command, test: t.id, file: t.file, name: t.name, ...(t.titles ? { titles: t.titles } : {}),
       attempts: [
         { on: 'head', attempt: 1, outcome: 'failed', ...(t.durationMs === undefined ? {} : { durationMs: t.durationMs }), output: excerpt(t.message) },
         again(t.id),
@@ -267,7 +287,7 @@ export async function rerunOnBase(runs: readonly CommandRun[], run: Run, at: Sta
     const tests = chosen.filter((c) => c.r === r).map((c) => c.t);
     r.notOnBase = all.filter((c) => c.r === r).length - tests.length;
     if (!tests.length) continue;
-    const onBase = attemptsIn('base', 1, await run(rerunLine(r.line, r.runner!, tests.map((t) => ({ id: t.test, file: t.file, name: t.name }))), r.runner));
+    const onBase = attemptsIn('base', 1, await run(rerunLine(r.line, r.runner!, tests.map(asNamed)), r.runner), tests.map((t) => t.test));
     for (const t of tests) t.attempts.push(onBase(t.test));
   }
 }

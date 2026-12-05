@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { MAX_BASE_RERUNS, needsBase, readTests, rerunLine, rerunOnBase, runAndRerun, settle, withoutLine, type CommandRun, type Run, type TestRun } from './flaky.js';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MAX_BASE_RERUNS, asNamed, exitWithout, failingOnBase, needsBase, readTests, rerunLine, rerunOnBase, runAndRerun, settle, withoutLine, type CommandRun, type Run, type TestRun } from './flaky.js';
+import { REPORT_FLAGS } from './red.js';
 
 type Status = 'passed' | 'failed';
 
@@ -73,6 +80,55 @@ describe('rerunLine and withoutLine', () => {
     expect(['cart (total)', 'src/a.test.ts cart empty', 'cart ok', 'cart totally'].map((n) => pattern.test(n))).toEqual([false, false, true, true]);
     expect(withoutLine('pytest', 'pytest', [{ id: 'tests/t.py::test_a', name: 'test_a' }])).toBe(`pytest --deselect 'tests/t.py::test_a'`);
   });
+
+  it('names a test in a describe block by its titles, as `-t` matches them: joined by ` > ` for vitest 5, by a space for jest', () => {
+    const kills = { id: 'src/e.test.ts > exec (deadline) kills it', file: 'src/e.test.ts', name: 'exec (deadline) kills it', titles: ['exec (deadline)', 'kills it'] };
+    const inner = (line: string) => new RegExp(line.slice(line.indexOf(" -t '") + 5, -1));
+    for (const runner of ['vitest', 'jest'] as const) {
+      const rerun = inner(rerunLine('npx test', runner, [kills]));
+      expect(['exec (deadline) > kills it', 'exec (deadline) kills it', 'exec (deadline) > keeps it'].map((n) => rerun.test(n))).toEqual([true, true, false]);
+      const without = inner(withoutLine('npx test', runner, [kills]));
+      expect(['exec (deadline) > kills it', 'exec (deadline) kills it', 'src/e.test.ts exec (deadline) kills it', 'exec (deadline) > keeps it'].map((n) => without.test(n))).toEqual([false, false, false, true]);
+    }
+  });
+});
+
+describe('with a real vitest, a failing test inside a describe block', () => {
+  const vitest = `node ${JSON.stringify(fileURLToPath(new URL('../../node_modules/vitest/vitest.mjs', import.meta.url)))} run --globals`;
+  let dir: string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'flaky-vitest-'));
+    await writeFile(join(dir, 'exec.test.ts'), [
+      "describe('execCmd with a deadline', () => {",
+      "  it('kills the command', () => { expect(1).toBe(2); });",
+      "  it('keeps its output', () => {});",
+      '});',
+      "it('stands alone', () => {});",
+    ].join('\n'));
+  });
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+
+  /** Runs a line in `dir`, its report asked for as `verify` asks it. */
+  const real: Run = async (line, runner) => {
+    const report = join(dir, `report-${randomUUID()}.json`);
+    const started = Date.now();
+    const done = await new Promise<{ code: number | null; output: string }>((resolve) => {
+      execFile('bash', ['-c', `${line} ${runner ? REPORT_FLAGS[runner] : ''}`], { cwd: dir, env: { ...process.env, f: report, CI: '1' } }, (err, stdout, stderr) =>
+        resolve({ code: err ? (typeof err.code === 'number' ? err.code : null) : 0, output: `${stdout}${stderr}` }));
+    });
+    const read = await readFile(report, 'utf8').catch(() => undefined);
+    return { exitCode: done.code, output: done.output, ...(read ? { report: read } : {}), ms: Date.now() - started };
+  };
+
+  it('reruns it on the commit and on the base, where it fails too: the failure is the environment, and the command passes without it', async () => {
+    const run = await runAndRerun(vitest, 'vitest', real, NONE);
+    expect(run!.tests.map((t) => [t.name, t.attempts.map((a) => a.outcome)])).toEqual([['execCmd with a deadline kills the command', ['failed', 'failed']]]);
+    await rerunOnBase([run!], real, NONE);
+    expect(run!.tests[0]!.attempts.map((a) => `${a.on} ${a.outcome}`)).toEqual(['head failed', 'head failed', 'base failed']);
+    expect(failingOnBase([run!], NONE)).toHaveLength(1);
+    expect(await exitWithout(real, vitest, 'vitest', run!.tests.map(asNamed))).toBe(0);
+  }, 120_000);
 });
 
 /** A run whose report says `tests`, failing when one does. */
@@ -135,7 +191,16 @@ describe('runAndRerun', () => {
   it('a test absent from its rerun reads `absent`, never as passed', async () => {
     const run = fakeRun(ran({ 'cart total': 'failed' }), { [`npx vitest run 'src/a.test.ts' -t 'cart total'`]: { exitCode: 1, output: 'No test found', report: json({}), ms: 3 } });
     const res = await runAndRerun('npx vitest run', 'vitest', run, NONE);
-    expect(res!.tests[0]!.attempts[1]).toMatchObject({ outcome: 'absent', durationMs: 3, output: 'No test found' });
+    expect(res!.tests[0]!.attempts[1]).toMatchObject({ outcome: 'absent', durationMs: 3, output: 'The run reported none of the tests asked of it (1).\nNo test found' });
+  });
+
+  it('a rerun that reports none of the tests it was asked for says so in each attempt, which the journal keeps', async () => {
+    const rerun = `npx vitest run 'src/a.test.ts' -t 'cart total|cart empty'`;
+    const none = fakeRun(ran({ 'cart total': 'failed', 'cart empty': 'failed' }), { [rerun]: { exitCode: 0, output: '2 skipped', report: json({}), ms: 3 } });
+    const res = await runAndRerun('npx vitest run', 'vitest', none, NONE);
+    expect(res!.tests.map((t) => t.attempts[1])).toEqual([0, 1].map(() => ({ on: 'head', attempt: 2, outcome: 'absent', durationMs: 3, output: 'The run reported none of the tests asked of it (2).\n2 skipped' })));
+    const one = fakeRun(ran({ 'cart total': 'failed', 'cart empty': 'failed' }), { [rerun]: ran({ 'cart empty': 'failed' }, 'one ran') });
+    expect((await runAndRerun('npx vitest run', 'vitest', one, NONE))!.tests[0]!.attempts[1]).toMatchObject({ outcome: 'absent', output: 'one ran' });
   });
 
   it('runs the command once more without its failing tests when all are indicative: the report alone never spares it', async () => {
