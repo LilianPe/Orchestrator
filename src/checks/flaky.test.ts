@@ -210,6 +210,10 @@ describe('runAndRerun', () => {
     expect(res!.tests.map((t) => t.attempts[1])).toEqual([0, 1].map(() => ({ on: 'head', attempt: 2, outcome: 'absent', durationMs: 3, output: 'The run reported none of the tests asked of it (2).\n2 skipped' })));
     const one = fakeRun(ran({ 'cart total': 'failed', 'cart empty': 'failed' }), { [rerun]: ran({ 'cart empty': 'failed' }, 'one ran') });
     expect((await runAndRerun('npx vitest run', 'vitest', one, NONE))!.tests[0]!.attempts[1]).toMatchObject({ outcome: 'absent', output: 'one ran' });
+    const long = fakeRun(ran({ 'cart total': 'failed' }), { [`npx vitest run 'src/a.test.ts' -t 'cart total'`]: { exitCode: 0, output: 'x'.repeat(990), report: json({}), ms: 3 } });
+    const cut = (await runAndRerun('npx vitest run', 'vitest', long, NONE))!.tests[0]!.attempts[1]!.output;
+    expect(cut.startsWith('The run reported none of the tests asked of it (1).\n')).toBe(true);
+    expect(cut.length).toBeLessThanOrEqual(1000);
     const unloaded = fakeRun(ran({ 'cart total': 'failed' }), { [`npx vitest run 'src/a.test.ts' -t 'cart total'`]: { exitCode: 1, output: 'Transform failed', report: JSON.stringify({ testResults: [{ name: '/work/src/a.test.ts', message: 'Transform failed', assertionResults: [] }] }), ms: 3 } });
     expect((await runAndRerun('npx vitest run', 'vitest', unloaded, NONE))!.tests[0]!.attempts[1]).toMatchObject({ outcome: 'absent', output: 'The run gave no report the factory could read, or a file of it did not load: none of the tests asked of it (1) is reported.\nTransform failed' });
   });

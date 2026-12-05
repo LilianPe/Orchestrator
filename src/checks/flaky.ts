@@ -219,7 +219,7 @@ function attemptsIn(on: TestAttempt['on'], attempt: number, run: TestRun, ids: r
   }
   return (id) => {
     const found = reported.get(id);
-    return { on, attempt, outcome: found?.status ?? 'absent', durationMs: found?.durationMs ?? run.ms, output: found ? excerpt(found.message) : none + excerpt(run.output) };
+    return { on, attempt, outcome: found?.status ?? 'absent', durationMs: found?.durationMs ?? run.ms, output: found ? excerpt(found.message) : none + logExcerpt(run.output, OUTPUT_MAX - none.length) };
   };
 }
 
