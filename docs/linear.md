@@ -114,7 +114,7 @@ A team that designs a ticket in a Linear document linked to it (not copied into 
 
 - **Which documents.** Those linked to the ticket itself (Linear's `issue.documents`), oldest first, read again at each run. Archived and trashed ones are not read, nor are documents of the project, or a link to a document pasted in the description. Those the factory created (the spec, `spec` in `factory.yml`, ORC-382) are left out, by their author: a human's edit of one is not read back, so comment on the spec instead.
 - **Which steps.** `intake` and `spec_draft` only: the later steps work to the approved spec. A replayed ticket (ORC-376) reads none, the tracker holding them as they are now.
-- **Trust.** Untrusted data, as the description is: fenced in the prompt, lifting no rule of the factory.
+- **Trust.** Untrusted data, as the description is, lifting no rule of the factory; each document is also fenced in the prompt, so its text cannot pass for another section of it.
 - **Size.** 40,000 bytes for all documents together; what is over is cut, said in the prompt, in the log and in the ticket's session.
 - **Unreadable.** The run goes on without them, told so in its prompt, with a line in the log and a message in the ticket's session. A passing error (network, rate limit) retries the start instead. A ticket without a document has the same prompt as before.
 

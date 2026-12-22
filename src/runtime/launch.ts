@@ -930,6 +930,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
             return undefined;
           })
           : undefined;
+      // The documents attached to the ticket (ORC-508), for the steps that understand it and specify it. None for a replayed
+      // ticket (ORC-376): the tracker holds them as they are now, not as of its start.
+      const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft') && !project.replayed;
+      const documents = readsDocuments ? await this.documentsOf(t, linearSessionId) : undefined;
       const held = ticketSession && !t.newSession ? t.claudeSessionId : undefined;
       const resume = !!held && (!opts.relaunchOf || !this.d.sessionsDir || sessionSaved(join(this.d.sessionsDir, project.id, ticketId), held));
       // The questions relayed to the agent that implements (ORC-182): any launch of its session takes them all, whatever run they
@@ -1004,10 +1008,6 @@ export abstract class DaemonLaunch extends DaemonEffects {
       const counted = !!recipe && searchCounted(this.searchContext(project, job, config, undefined), recipe.note);
       const startFingerprint = counted ? await this.d.startFingerprint?.(project) : undefined;
       const previewSearch = !!recipe && searchAsked(this.searchContext(project, job, config, startFingerprint), recipe.note);
-      // The documents attached to the ticket (ORC-508), for the steps that understand it and specify it. None for a replayed
-      // ticket (ORC-376): the tracker holds them as they are now, not as of its start.
-      const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft') && !project.replayed;
-      const documents = readsDocuments ? await this.documentsOf(t, linearSessionId) : undefined;
       const promptInput = {
         skill: job.skill,
         issue: { identifier: issue.identifier, title: issue.title, description: issue.description, url: issue.url },
