@@ -72,7 +72,7 @@ What is **not** cleaned up automatically (to do by hand if disk space matters): 
 ### `setup` and checks
 
 - `setup` of `.factory/config.yml`: prepare a new worktree (dependencies, generated files). Run at creation only, and again by `verify` on its fresh clone.
-- `commands` of `.factory/config.yml`: checks run by **the factory** (not by the agent) in its `verify` step after each successful code run, 15 minutes maximum per command. On failure, the factory reruns the step with the error output, then blocks the ticket after 4 checks (the preset's `verify` bound, 3 returns), or as soon as the third identical failure on an unchanged worktree (cause « Loop »).
+- `commands` of `.factory/config.yml`: checks run by **the factory** (not by the agent) in its `verify` step after each successful code run, 15 minutes maximum per command (`command_timeout_minutes` of `factory.yml`, [configuration](configuration.md)). On failure, the factory reruns the step with the error output, then blocks the ticket after 4 checks (the preset's `verify` bound, 3 returns), or as soon as the third identical failure on an unchanged worktree (cause « Loop »).
 
 Details and examples: [`repository-configuration.md`](repository-configuration.md), [`preset.md`](preset.md#bounds).
 

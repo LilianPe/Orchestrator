@@ -16,17 +16,20 @@ export interface ControlDeps {
   out: (line: string) => void;
   /** The global `fetch`, for `api`; a test hands the server's own. */
   fetch?: (url: string, init?: RequestInit) => Promise<Response> | Response;
-  /** How long a command waits for the daemon's answer (ORC-434): `ANSWER_TIMEOUT_MS`, `DRY_RUN_TIMEOUT_MS` for a dry run. */
+  /** How long a command waits for the daemon's answer (ORC-434): `ANSWER_TIMEOUT_MS`, `dryRunWaitMs` for a dry run. */
   timeoutMs?: number;
+  /** The instance's limit of a command (ORC-529), which a dry run's wait follows. */
+  commandTimeoutMs?: number;
 }
 
 /** The wait for the daemon's answer, past which the CLI gives up (ORC-434): it answers its commands at once. */
 export const ANSWER_TIMEOUT_MS = 60_000;
 /**
  * The wait for a dry run's (ORC-409), which the daemon answers once the run is recorded: each command of its setup, then of its
- * checks, under `verify`'s 15 minutes (and its last minute); no cap on the whole, so a wide one, past seven commands at their cap.
+ * checks, under `verify`'s cap (and its last minute); no cap on the whole, so a wide one: eight times the command limit
+ * (ORC-529), past seven commands at their cap, never under two hours.
  */
-export const DRY_RUN_TIMEOUT_MS = 2 * 60 * 60_000;
+export const dryRunWaitMs = (commandTimeoutMs = 0): number => Math.max(2 * 60 * 60_000, 8 * commandTimeoutMs);
 
 /**
  * Whether a socket's error came before any byte was sent, so HTTP may be tried instead without sending a command twice: one of
@@ -101,7 +104,7 @@ function formatStatus(s: State, now: number): string[] {
  */
 async function ask(d: ControlDeps, path: string, init: RequestInit = {}, o: { slow?: boolean } = {}): Promise<Response | undefined> {
   // One delay for the whole command, socket and HTTP together, the answer's body included (ORC-434).
-  const timeoutMs = d.timeoutMs ?? (o.slow ? DRY_RUN_TIMEOUT_MS : ANSWER_TIMEOUT_MS);
+  const timeoutMs = d.timeoutMs ?? (o.slow ? dryRunWaitMs(d.commandTimeoutMs) : ANSWER_TIMEOUT_MS);
   const signal = AbortSignal.timeout(timeoutMs);
   // Only the timer's own abort: an error that merely comes at its end keeps its meaning (a fallback to HTTP, say).
   const expired = (err: unknown) => signal.aborted && (err === signal.reason || (err as Error).cause === signal.reason);

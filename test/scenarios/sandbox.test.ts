@@ -400,6 +400,21 @@ describe('a disposable sandbox per attempt', () => {
     expect(h.tracker.comments('REL-1').at(-1)).toContain('Reason: Launch error: The worktree setup failed: npm ci (timed out after 15 min)');
   });
 
+  it("a setup runs under the instance's limit, which the block names (ORC-529)", async () => {
+    const h = createHarness({ sandboxed: true, workflow: SETUP, commandTimeoutMs: 30 * 60_000 });
+    h.sandboxes.execResult = (argv) => {
+      if (argv[0] === 'timeout') vi.setSystemTime(Date.now() + 30 * 60_000);
+      return { stdout: '', stderr: '', code: argv[0] === 'timeout' ? 124 : 0 };
+    };
+    try {
+      await delegate(h);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(h.sandboxes.execs.find((e) => e.argv[0] === 'timeout')!.argv[1]).toBe('1800');
+    expect(h.tracker.comments('REL-1').at(-1)).toContain('npm ci (timed out after 30 min)');
+  });
+
   it.each([
     ['the sandbox cannot be opened', (h: ReturnType<typeof createHarness>) => {
       h.sandboxes.create = async () => Promise.reject(new Error('engine down'));

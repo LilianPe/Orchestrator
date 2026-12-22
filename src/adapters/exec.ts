@@ -32,8 +32,9 @@ export type Exec = (cmd: string, args: string[], opts?: ExecOpts) => Promise<Exe
 export const TIMED_OUT = 124;
 
 /**
- * The deadline of a command that names none (ORC-344): twice a check's (`VERIFY_TIMEOUT_MS`, 15 min), which a command
- * capped in a sandbox runs under, so that only a command that never returns reaches it. Its effect then fails and is
+ * The deadline of a command that names none (ORC-344): twice a check's default cap (`VERIFY_TIMEOUT_MS`), which a command
+ * capped in a sandbox runs under, so that only a command that never returns reaches it; a sandbox's `exec` takes twice the
+ * instance's `command_timeout_minutes` when that is longer (ORC-529). Its effect then fails and is
  * tried again, its ticket freed.
  */
 export const DEFAULT_EXEC_TIMEOUT_MS = 30 * 60_000;

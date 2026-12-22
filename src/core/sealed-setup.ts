@@ -179,6 +179,8 @@ export interface SealedSetupRequest {
   /** What it mounts beside the worktree: its git dir, read-only over it, so neither a secret nor a hook is written there for the agent to find. */
   mounts: readonly SandboxMount[];
   commands: readonly string[];
+  /** Each command's cap (ORC-529), which `argv`, when given, applies too. */
+  commandTimeoutMs?: number;
   /** A command as it runs: `cappedCommand` by default; `verifyCommand` on code nobody reviewed, whose output is capped too. */
   argv?: (command: string) => string[];
   env: Record<string, string>;
@@ -244,6 +246,7 @@ async function checkDatabase(sandboxes: Pick<SandboxProvider, 'exec'>, services:
 }
 
 async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id: string, req: SealedSetupRequest): Promise<string[]> {
+  const capMs = req.commandTimeoutMs ?? VERIFY_TIMEOUT_MS;
   const pnpm = await needsReleaseAgeVariable(req.workspacePath);
   const env = { ...req.env, ...req.secrets, ...setupEnv(req.now, { pnpm }) };
   let purged: string[];
@@ -252,9 +255,10 @@ async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id:
     if (rc.code !== 0) throw new Error(`The worktree setup failed: package managers not configured (${rc.stderr.trim()})`);
     for (const command of req.commands) {
       const started = Date.now();
-      const { code, stdout, stderr } = await sandboxes.exec(id, (req.argv ?? cappedCommand)(command), { env });
-      const exitCode = cappedExit(code, started);
-      if (exitCode === null) throw new SetupFailure(command, null, stdout + stderr, `${command} (timed out after ${VERIFY_TIMEOUT_MS / 60_000} min)`);
+      const argv = req.argv?.(command) ?? cappedCommand(command, capMs / 1000);
+      const { code, stdout, stderr } = await sandboxes.exec(id, argv, { env });
+      const exitCode = cappedExit(code, started, capMs);
+      if (exitCode === null) throw new SetupFailure(command, null, stdout + stderr, `${command} (timed out after ${capMs / 60_000} min)`);
       // A cap of the counted reads is named (ORC-528): a ticket shows this message alone, never the output.
       // Never one that spells a secret of the setup: the output is the setup's own to write.
       const said = code === 0 ? undefined : TOO_MANY_READS.exec(stdout + stderr)?.[1];
