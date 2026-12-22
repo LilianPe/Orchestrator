@@ -57,7 +57,7 @@ agent_language: fr                           # the language the agent writes in;
 | `dependencies.allow` | `{ npm, pypi }`, lists of names | none | The packages a branch may add, exact names (PyPI compared after normalisation, `Typing_Extensions` is `typing-extensions`). An ecosystem without a list allows nothing there. See [Dependencies](#dependencies). |
 | `branches` | `{ pattern, types }` | `{type}/{id}-{slug}`, `{ Bug: fix, default: feat }` | How the factory names a ticket's branch. See [Branch names](#branch-names). |
 | `pr_title` | `{ pattern, scopes }` | none: `<ID> <title>` | How the factory titles its PRs. See [PR titles](#pr-titles). |
-| `agent_language` | `en`, `fr`, `de`, `es`, `it`, `pt` or `nl` | `en` | The language the agent writes its texts for people in. See [The agent's language](#the-agents-language). |
+| `agent_language` | `en`, `fr`, `de`, `es`, `it`, `pt`, `nl` or `auto` | `en` | The language the agent writes its texts for people in. See [The agent's language](#the-agents-language). |
 
 ## Variables and secrets
 
@@ -154,7 +154,15 @@ agent_language: fr
 - **What stays in English**: every message the factory composes itself (its comments, activities and plan, the fixed sentences and section titles around the agent's texts). The names of the checks and of the commands do not change with it. There is no translation catalogue.
 - **The PR is concerned**: its description and the review's comments are built from the same fields of the agent's result, so they carry the agent's sentences in that language, under the factory's English titles.
 - **What never changes**: what the agent writes in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, the JSON keys and enum values of `submit_result`, and what the agent copies word for word, such as the answered questions a spec lists (`spec_check` compares them character for character).
-- **Supported**: `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, the languages in the Latin script (the [output policy](linear.md#what-the-factory-publishes-orc-214)'s blob check was calibrated on it). Any other value refuses the launch (`agent_language: one of … expected`), as any invalid configuration.
+- **Supported**: `en`, `fr`, `de`, `es`, `it`, `pt`, `nl` (and `auto`, below), the languages in the Latin script (the [output policy](linear.md#what-the-factory-publishes-orc-214)'s blob check was calibrated on it). Any other value refuses the launch (`agent_language: one of … expected`), as any invalid configuration.
+
+With `agent_language: auto` (ORC-539), the language is picked for each text instead:
+
+- the answer to a question asked to the agent is in the language of that question, even where the ticket is in another;
+- the spec, the agent's questions and the summaries are in the language of the ticket (its title and description);
+- a ticket or a question in another language than the seven above, or too short to tell, gets English.
+
+The model reads the ticket and the question and picks: no code detects a language, so this is an instruction of the session-start rules, not a check. What the agent writes in the repository does not change language, and the messages the factory composes itself are not concerned. `auto` is a choice to declare: without the key, the agent writes in English.
 
 Read at each launch on the default branch, as the rest of the file: a run started after the merge writes in the new language.
 

@@ -5,11 +5,17 @@ const ticket = process.env.FACTORY_TICKET ?? 'unknown';
 const skills = join(dirname(dirname(fileURLToPath(import.meta.url))), 'skills');
 // The repository's `agent_language` (ORC-512). What the factory reads back word for word is named: translated, it would not match.
 const language = process.env.FACTORY_AGENT_LANGUAGE || 'English';
+// `auto` (ORC-539): no code detects a language, the model reads the ticket and the question.
+const auto = language === 'auto';
+const spoken = auto
+  ? "is in the language of the ticket (its title and description, not the factory's words around them), clear and short. Your answer to a question someone asks you (a message, a relayed question) is in the language of that question, even where the ticket is in another. Write in English, French, German, Spanish, Italian, Portuguese or Dutch only: where the ticket or the question is in another language, or too short to tell its language, write in English."
+  : `is in ${language}, clear and short.`;
+const own = auto ? 'that language' : language;
 const verbatim = language === 'English' ? '' : `
-- Only your own sentences in them are in ${language}, the headings of a format your skill shows included. What you write in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, JSON keys and enum values stay as your skill and the repository's conventions have them. What you copy (the question and answer of each of the \`decisions\`, a command, an error message, a title) stays word for word.`;
+- Only your own sentences in them are in ${own}, the headings of a format your skill shows included. What you write in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, JSON keys and enum values stay as your skill and the repository's conventions have them. What you copy (the question and answer of each of the \`decisions\`, a command, an error message, a title) stays word for word.`;
 const RULES = `# Factory rules (always on)
 - You work for the factory, a ticket orchestrator. Current ticket: ${ticket}.
-- All text meant for Linear (your \`submit_result\`, your questions) is in ${language}, clear and short.${verbatim}
+- All text meant for Linear (your \`submit_result\`, your questions) ${spoken}${verbatim}
 - Never merge a PR. Never push, never open or edit a PR: the factory publishes what you have committed. Change nothing outside your working directory.
 - Never declare work done without having run the relevant tests and read their result.
 - You do not read Linear: the prompt gives you the ticket, and you read no other. For the team's knowledge base, whose index the factory gives you, the \`mcp__factory__kb_search\` tool.

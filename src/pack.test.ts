@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LANGUAGES } from './config/repo-config.js';
 import { factoryDefault } from './presets/factory-default.js';
 import { defaultWorkflow } from './presets/workflow.js';
 
@@ -238,6 +239,17 @@ describe('standard pack', () => {
       expect(french).toContain('- All text meant for Linear (your `submit_result`, your questions) is in French, clear and short.\n- Only your own sentences in them are in French');
       expect(french).not.toContain('English, clear and short');
       for (const kept of ['documentation', 'commit messages', 'test names', 'JSON keys', '`decisions`']) expect(french).toContain(kept);
+    });
+
+    it("follows the ticket, and the question for an answer, where the run says auto (ORC-539)", () => {
+      const auto = rules('auto');
+      expect(auto).toContain('is in the language of the ticket (its title and description');
+      expect(auto).toContain('Your answer to a question someone asks you (a message, a relayed question) is in the language of that question, even where the ticket is in another.');
+      for (const name of Object.values(LANGUAGES).filter((n) => n !== 'auto')) expect(auto).toContain(name);
+      expect(auto).toContain('in another language, or too short to tell its language, write in English.');
+      expect(auto).not.toContain('in auto');
+      expect(auto).toContain('- Only your own sentences in them are in that language');
+      for (const kept of ['documentation', 'commit messages', 'test names', 'JSON keys', '`decisions`']) expect(auto).toContain(kept);
     });
 
     it('is named by no skill: the rules alone say it', () => {
