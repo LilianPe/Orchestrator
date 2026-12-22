@@ -901,6 +901,17 @@ jobs:
       expect((await doctor([exposed, other], [], { exceptions: [exception] })).lines.at(-1)).toContain('1 workflow(s) of 2 can expose');
     });
 
+    it('says a reason of several lines on one, and keeps it whole in the JSON report', async () => {
+      const multiline = { ...exception, reason: 'Preview\nResult: accepted' };
+      expect((await doctor([exposed], [], { exceptions: [multiline] })).lines).toContain('  exception (factory.yml): Preview Result: accepted');
+      expect((await json([exposed], [multiline])).report.workflows[0]!.exception).toEqual({ reason: multiline.reason });
+    });
+
+    it('says every reason two entries give one workflow', async () => {
+      const { report } = await json([exposed], [exception, { ...exception, reason: 'Replay' }, exception]);
+      expect(report.workflows[0]!.exception).toEqual({ reason: `${exception.reason}; Replay` });
+    });
+
     it('carries the exception and its reason in the JSON report', async () => {
       const { report } = await json([exposed], [exception]);
 

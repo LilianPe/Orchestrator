@@ -732,6 +732,13 @@ function analyzeWorkflow(
   };
 }
 
+/** Two entries of one repository may except the same file: both reasons are said. */
+function reasonsByWorkflow(exceptions: readonly WorkflowException[]): Map<string, string> {
+  const reasons = new Map<string, Set<string>>();
+  for (const { workflow, reason } of exceptions) reasons.set(workflow, (reasons.get(workflow) ?? new Set()).add(reason));
+  return new Map([...reasons].map(([workflow, said]) => [workflow, [...said].join('; ')]));
+}
+
 function uselessExceptions(declared: ReadonlyMap<string, string>, reports: readonly WorkflowReport[]): UselessException[] {
   return [...declared].flatMap(([workflow, reason]) => {
     const report = reports.find(({ path }) => path === workflow);
@@ -943,7 +950,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   const environmentMap = new Map(environments.map((environment) => [environment.name, environment] as const));
   const factory = factoryBranches(options.naming ?? DEFAULT_BRANCH_NAMING);
   const permissionsRead = installation.permissions !== undefined;
-  const exceptions = new Map(options.exceptions?.map(({ workflow, reason }) => [workflow, reason]));
+  const exceptions = reasonsByWorkflow(options.exceptions ?? []);
   const reports = workflows.map((workflow) => analyzeWorkflow(workflow, environmentMap, factory, permissionsRead, exceptions.get(workflow.path)));
   const useless = uselessExceptions(exceptions, reports);
   const excepted = reports.filter((report) => report.verdict === 'warning').map((report) => report.path);
@@ -1000,7 +1007,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
         );
         out(`  protected environment: ${report.protected ? 'yes' : 'no'}`);
         out(`  verdict: ${report.verdict} — ${report.reasons.join(' ')}`);
-        if (report.exception) out(`  exception (factory.yml): ${report.exception.reason}`);
+        if (report.exception) out(`  exception (factory.yml): ${report.exception.reason.replace(/\s*[\r\n]\s*/g, ' ')}`);
         out('');
       }
     }
