@@ -6,6 +6,7 @@ import type { RunHandle, RunResult } from '../adapters/runner/types.js';
 import { DEFAULT_REQUIREMENTS, PACK_TARGET, REFUSALS_TARGET, SANDBOX_HOME, SETTINGS_TARGET, WORKSPACE_TARGET, type Sandbox, type SandboxProvider } from '../adapters/sandbox/types.js';
 import { ExecFailure } from '../adapters/exec.js';
 import { ActivityRelay, composedActivity } from '../adapters/tracker/activity-relay.js';
+import type { TrackerDocument } from '../adapters/tracker/types.js';
 import type { Workspace } from '../adapters/workspace/types.js';
 import type { RepoVariables } from '../config/repo-variables.js';
 import { isRepoConfigFault, RepoConfigRefusal, setupOf, ticketTokenCap } from '../config/repo-config.js';
@@ -665,21 +666,20 @@ export abstract class DaemonLaunch extends DaemonEffects {
   }
 
   /**
-   * The documents attached to the ticket (ORC-508). Never dropped without a word: one the factory cannot read, or cannot give
-   * whole, is told in the log and the ticket's session. A transient read error retries the start, as for the CI failures.
+   * The documents attached to the ticket (ORC-508), as `read` gave them. Never dropped without a word: one the factory cannot
+   * read, or cannot give whole, is told in the log and the ticket's session.
    */
-  private async documentsOf(t: TicketState, sessionId: string): Promise<PromptInput['documents']> {
+  private async documentsOf(t: TicketState, sessionId: string, read: () => Promise<TrackerDocument[] | 'unread'>): Promise<PromptInput['documents']> {
     let documents: PromptInput['documents'];
     let problem: string | undefined;
-    try {
-      const fitted = fitDocuments(await this.d.tracker.attachedDocuments(t.ticketId));
-      if (fitted.some((d) => d.cut)) problem = 'The documents attached to this ticket are too long for the agent: it reads them truncated.';
-      documents = fitted.length ? fitted : undefined;
-    } catch (err) {
-      if (isTransient(err)) throw err;
+    const found = await read();
+    if (found === 'unread') {
       documents = 'unread';
       problem = 'The factory could not read the documents attached to this ticket: the agent works without them.';
-      this.log('warn', `documents of ${t.ticketId} unread: ${err instanceof Error ? err.message : String(err)}`);
+    } else {
+      const fitted = fitDocuments(found);
+      if (fitted.some((d) => d.cut)) problem = 'The documents attached to this ticket are too long for the agent: it reads them truncated.';
+      documents = fitted.length ? fitted : undefined;
     }
     if (!problem) return documents;
     if (documents !== 'unread') this.log('warn', `${t.ticketId}: ${problem}`);
@@ -768,6 +768,16 @@ export abstract class DaemonLaunch extends DaemonEffects {
       return undefined;
     };
 
+    // The ticket's documents, read once for the launch: by the pickup check when the description is not enough, then by the prompt.
+    // A transient read error retries the start, as for the CI failures.
+    let reading: Promise<TrackerDocument[] | 'unread'> | undefined;
+    const attached = () =>
+      (reading ??= tracker.attachedDocuments(ticketId).catch((err: unknown) => {
+        if (isTransient(err)) throw err;
+        this.log('warn', `documents of ${ticketId} unread: ${err instanceof Error ? err.message : String(err)}`);
+        return 'unread' as const;
+      }));
+
     // Up to the workspace: a launch that lost does nothing.
     const head = await (async () => {
       let t = await state(this.ticket(project.id, ticketId));
@@ -807,15 +817,18 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // Fetched by that read only when a reader of the repository is wired: without one, `prepare` fetches as before.
       const fetched = worktree && !!this.d.repoConfig;
       const naming = early?.branches;
-      // The duplicate search of intake (ORC-207), and the ticket's own branches for `not_started`, read together. Neither for a
-      // replayed ticket (ORC-376): the forge and the tracker hold now the human's PR and branch, the very work it is compared with.
-      const [search, ownBranches] = guarded && !project.replayed
+      // The duplicate search of intake (ORC-207), and the ticket's own branches for `not_started`, read together, with the ticket's
+      // documents when its pickup needs them. None of it for a replayed ticket (ORC-376): the forge and the tracker hold now the
+      // human's PR and branch, the very work it is compared with.
+      const [search, ownBranches, documents] = guarded && !project.replayed
         ? await Promise.all([
             intake ? searchDuplicates(issue, project.github, { forge, tracker }, naming) : undefined,
             checks.includes('not_started') ? ticketBranches(forge, project.github, issue.identifier, naming) : undefined,
+            // A document stands for the description (ORC-518): read only when the description alone fails.
+            pickupFailures(checks, issue).length ? attached() : undefined,
           ])
         : [];
-      const failures = guarded ? pickupFailures(checks, issue, ownBranches && ownWork(issue.identifier, ownBranches, search?.prs ?? [], naming)) : [];
+      const failures = guarded ? pickupFailures(checks, issue, ownBranches && ownWork(issue.identifier, ownBranches, search?.prs ?? [], naming), documents) : [];
       const blockers = guarded ? openBlockers(issue) : [];
       if (!intake && failures.length) return refuse(t, 'pickup', blockFacts({ reason: failures.join(' '), step: 'intake', tried: failures, question: 'Can you fix this, then reply here?' }), 'the refused pickup of');
       if (!intake && blockers.length) {
@@ -947,7 +960,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // those that test and build it (ORC-517). None for a replayed ticket (ORC-376): the tracker holds them as they are now, not
       // as of its start.
       const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft' || ((job.step === 'tests' || job.step === 'build') && !t.spec?.approval)) && !project.replayed;
-      const documents = readsDocuments ? await this.documentsOf(t, linearSessionId) : undefined;
+      const documents = readsDocuments ? await this.documentsOf(t, linearSessionId, attached) : undefined;
       const held = ticketSession && !t.newSession ? t.claudeSessionId : undefined;
       const resume = !!held && (!opts.relaunchOf || !this.d.sessionsDir || sessionSaved(join(this.d.sessionsDir, project.id, ticketId), held));
       // The questions relayed to the agent that implements (ORC-182): any launch of its session takes them all, whatever run they
