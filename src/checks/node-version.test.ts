@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { declaredNode, nodeVersionWarnings } from './node-version.js';
 
 const reads = (files: Record<string, string>) => async (path: string) => files[path];
-const warnings = async (files: Record<string, string>, runner: string | undefined = 'v24.22.1') => nodeVersionWarnings(await declaredNode(reads(files)), runner, 'factory-runner');
+const answers = (version: string | undefined) => async () => ({ code: version === undefined ? 1 : 0, stdout: `${version ?? ''}\n` });
+const warnings = async (files: Record<string, string>, runner: string | undefined = 'v24.22.1') => nodeVersionWarnings(await declaredNode(reads(files)), answers(runner), 'factory-runner');
 
 describe('the Node version a repository asks for (ORC-532)', () => {
   it('warns with both versions and what to do', async () => {
@@ -46,7 +47,7 @@ describe('the Node version a repository asks for (ORC-532)', () => {
   });
 
   it("says that the runner's version could not be read", async () => {
-    const [warning] = nodeVersionWarnings(await declaredNode(reads({ '.nvmrc': '22' })), undefined, 'factory-runner');
+    const [warning] = await nodeVersionWarnings(await declaredNode(reads({ '.nvmrc': '22' })), answers(undefined), 'factory-runner');
     expect(warning).toContain('could not be read');
     expect(warning).toContain('.nvmrc asks for Node 22');
   });

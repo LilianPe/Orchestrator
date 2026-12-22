@@ -1266,10 +1266,9 @@ export async function nodeWarnings(checkout: string, env: NodeJS.ProcessEnv, run
     const read = await run('git', ['-C', checkout, 'show', `${ref}:${path}`]);
     return read.code === 0 ? read.stdout : undefined;
   });
-  if (!declared.length) return [];
   // An engine that cannot be run rejects: said as an image that does not answer, never thrown.
-  const node = await run(sandbox.cli, ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'node', sandbox.image, '--version'], { timeoutMs: 60_000 }).catch(() => undefined);
-  return nodeVersionWarnings(declared, node?.code === 0 ? node.stdout : undefined, sandbox.image);
+  const ask = () => run(sandbox.cli, ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'node', sandbox.image, '--version'], { timeoutMs: 60_000 }).catch(() => ({ code: null, stdout: '' }));
+  return nodeVersionWarnings(declared, ask, sandbox.image);
 }
 
 /**

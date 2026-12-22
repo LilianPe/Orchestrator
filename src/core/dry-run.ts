@@ -442,9 +442,7 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
     // `-c`: the clone's config is ours.
     const out = await sandboxes.exec(id, ['git', ...IN_SANDBOX, 'checkout', '--quiet', '--detach', sha]);
     if (out.code !== 0) throw new Error(`git checkout (sandbox): ${out.stderr.trim()}`);
-    if (!declaredVersions.length) return;
-    const node = await sandboxes.exec(id, ['node', '--version']);
-    warnings = nodeVersionWarnings(declaredVersions, node.code === 0 ? node.stdout : undefined, req.image);
+    warnings = await nodeVersionWarnings(declaredVersions, () => sandboxes.exec(id, ['node', '--version']), req.image);
     for (const warning of warnings) req.log(warning);
   });
   // Read before any of its code runs, and before the setup opens services that a failure here would leave behind.

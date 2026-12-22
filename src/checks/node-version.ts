@@ -8,7 +8,7 @@ const SOURCES: { path: string; label: string; read: (content: string) => string 
 ];
 
 /** nvm's names of the LTS lines; `lts/*`, `node` and the like name no version to compare. */
-const LTS: Record<string, string> = { 'lts/fermium': '14', 'lts/gallium': '16', 'lts/hydrogen': '18', 'lts/iron': '20', 'lts/jod': '22', 'lts/krypton': '24' };
+const LTS: Record<string, string> = { 'lts/hydrogen': '18', 'lts/iron': '20', 'lts/jod': '22', 'lts/krypton': '24' };
 
 export interface NodeDeclaration {
   label: string;
@@ -42,16 +42,19 @@ export async function declaredNode(read: (path: string) => Promise<string | unde
 
 /**
  * The warning of a repository whose declarations the runner image's Node does not satisfy, at the precision they are written
- * (`22` is any 22.x): the factory chooses no version (ORC-532). `output`: what `node --version` printed in the image,
- * undefined when it could not be asked.
+ * (`22` is any 22.x): the factory chooses no version (ORC-532). `ask`: `node --version` in the image, run only for a
+ * repository that declares one.
  */
-export function nodeVersionWarnings(declared: readonly NodeDeclaration[], output: string | undefined, image: string): string[] {
+export async function nodeVersionWarnings(declared: readonly NodeDeclaration[], ask: () => Promise<{ code: number | null; stdout: string }>, image: string): Promise<string[]> {
   if (!declared.length) return [];
   const asks = (list: readonly NodeDeclaration[]) => list.map((d) => `${d.label} asks for Node ${d.value}`).join(', ');
-  const version = semver.valid(output?.trim());
+  const node = await ask();
+  const version = node.code === 0 ? semver.valid(node.stdout.trim()) : null;
   if (!version) return [`Warning: ${asks(declared)}, and the Node version of the runner image ${image} could not be read: compare them by hand.`];
   const unmet = declared.filter(({ value }) => {
-    const range = LTS[value.toLowerCase()] ?? value;
+    const name = value.toLowerCase();
+    // A line this table does not name, older or newer, is not the image's: said.
+    const range = LTS[name] ?? (/^lts\/[a-z]+$/.test(name) ? '<0.0.0' : value);
     return semver.validRange(range) !== null && !semver.satisfies(version, range);
   });
   if (!unmet.length) return [];

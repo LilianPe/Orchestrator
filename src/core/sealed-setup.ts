@@ -19,7 +19,7 @@ const SETUP_HOME = '/tmp/setup-home';
  * nothing younger than `RELEASE_AGE_DAYS`. Measured on npm 11.19, pnpm 10.20, Yarn 1.22 and 4.5, uv 0.13:
  * pnpm reads `npm_config_*` and not `pnpm_config_*`, and npm warns of the ones it does not know: pnpm's release age is in
  * `SETUP_RC`, and here only over a `.npmrc` that sets it (`overridden`, ORC-532); `npm ci` keeps its lockfile whatever `before` says;
- * `YARN_IGNORE_SCRIPTS`, which Yarn 1 would read, makes Yarn 4 refuse to run (see `YARN1_NO_SCRIPTS`).
+ * `YARN_IGNORE_SCRIPTS`, which Yarn 1 would read, makes Yarn 4 refuse to run (see `SETUP_RC`).
  * `HOME` under `/tmp`: writable on any image, and gone with the container.
  */
 export function setupEnv(now: Date, o: { overridden?: boolean } = {}): Record<string, string> {
@@ -145,8 +145,11 @@ async function npmrcSetsReleaseAge(root: string): Promise<boolean> {
   for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
     for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
       const path = join(dir, entry.name);
-      if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== '.git') pending.push(path);
-      if (entry.name !== '.npmrc' || entry.isDirectory()) continue;
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && entry.name !== '.git') pending.push(path);
+        continue;
+      }
+      if (entry.name !== '.npmrc') continue;
       if (!entry.isFile() || /minimum-?release-?age/i.test(await readFile(path, 'utf8').catch(() => 'minimum-release-age'))) return true;
     }
   }
