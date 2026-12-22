@@ -22,9 +22,10 @@ import { cliLinearTracker } from './linear.js';
 import type { LinearTracker } from '../adapters/tracker/linear/tracker.js';
 import { carriesOne } from '../core/pickup.js';
 import { originGithub, sameGithub } from '../app/project-github.js';
+import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
 import { makeRepoConfig } from '../app/repo-variables.js';
 import { browserImage, sandboxConfig, sandboxLimits, visualProofLine } from '../app/sandbox-wiring.js';
-import { ignoredWorkflowFiles, ignoredWorkflowWarning, setupOf, setupSecretsRefusal, testCommandWarnings, type RepoConfig } from '../config/repo-config.js';
+import { ignoredWorkflowFiles, ignoredWorkflowWarning, setupOf, setupSecretsRefusal, readOnDefaultBranch, RepoConfigError, testCommandWarnings, type RepoConfig } from '../config/repo-config.js';
 import { branchNameOfType, branchSpaces, branchTypes, DEFAULT_BRANCH_NAMING, LEGACY_BRANCHES, legacyBranchName, type BranchNaming } from '../core/naming.js';
 
 /**
@@ -240,6 +241,8 @@ export interface DoctorOptions {
   naming?: BranchNaming;
   /** factory.yml's `workflow_exceptions` of the repository (ORC-514): the server's file, never the repository's. */
   exceptions?: readonly WorkflowException[];
+  /** The default branch `.factory/config.yml` was read on, named by what is said of the file (ORC-523); `origin/main` by default. */
+  configRef?: string;
   /** The repository's commands (`.factory/config.yml`): a warning without `test`, the red check's command (ORC-412). */
   commands?: Readonly<Record<string, string>>;
   /** The repository's `setup` (`setupOf`) and `setup_secrets`: a warning when verify refuses the one for the other (ORC-461). */
@@ -903,9 +906,9 @@ function errorMessage(error: unknown): string {
 }
 
 /** Said whatever the verdict (ORC-461): a ticket's verify refuses a setup that declares `setup_secrets`, and with sandboxes the dry run is red on it. */
-function setupSecretsWarnings(o: DoctorOptions['setupSecrets']): string[] {
+function setupSecretsWarnings(ref: string, o: DoctorOptions['setupSecrets']): string[] {
   const withheld = o && setupSecretsRefusal(o.setup, o.secrets);
-  return withheld ? [`Warning: ${withheld}. With sandboxes, the dry run is red on it, and no ticket of the repository starts.`] : [];
+  return withheld ? [`Warning: ${withheld}. With sandboxes, the dry run is red on it, and no ticket of the repository starts. Read on ${readOnDefaultBranch(ref)}.`] : [];
 }
 
 export async function runDoctor(options: DoctorOptions): Promise<number> {
@@ -913,7 +916,8 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   // A workflow file an older factory read (ORC-388): named whatever the verdict, never read.
   const ignored = ignoredWorkflowFiles(checkout);
   // Neither is part of the verdict: said whatever it is.
-  const warnings = [...testCommandWarnings(options.commands), ...setupSecretsWarnings(options.setupSecrets)];
+  const configRef = options.configRef ?? 'origin/main';
+  const warnings = [...testCommandWarnings(options.commands, configRef), ...setupSecretsWarnings(configRef, options.setupSecrets)];
   if (!options.json) for (const line of [...ignored.map(ignoredWorkflowWarning), ...warnings]) out(line);
   // Read beside the workflows; an unreadable protection is a refusal with its reason, the other verdicts still told.
   const protectionRead = api.branchProtection(github).then(judgeProtection, (error: unknown): BranchProtectionReport => ({
@@ -1301,11 +1305,15 @@ export async function runDoctorCommand(options: DoctorCommandOptions): Promise<n
     ...(options.now ? { now: options.now } : {}),
   });
   let config: RepoConfig;
+  const exec = options.exec ?? execCmd;
   try {
     // The checkout it runs in stands for the daemon's mirror (ORC-479): its `origin/HEAD`, never fetched.
     config = await makeRepoConfig(options.exec ? { exec: options.exec } : {})({ mirror: options.checkout }, { fetch: false });
   } catch (error) {
-    return doctorFailure(report, `Cannot read the repository's branch naming: ${errorMessage(error)}`);
+    // An unreadable branch is named by its own message; a file refused is not (ORC-523).
+    const where = error instanceof RepoConfigError ? `\nRead on ${readOnDefaultBranch((await originHeadOf(exec, options.checkout)).name)}.` : '';
+    return doctorFailure(report, `Cannot read the repository's branch naming: ${errorMessage(error)}${where}`);
   }
-  return runDoctor({ ...report, github, ...(knowledge ? { knowledge } : {}), ...(githubApp.installationId ? { installationId: githubApp.installationId } : {}), api, host: await checkHost(env, options.exec), naming: config.branches, exceptions: projects.flatMap((p) => p.workflowExceptions ?? []), commands: config.commands, setupSecrets: { setup: setupOf(config, workflowSetup), secrets: config.setupSecrets } });
+  const { name: configRef } = await originHeadOf(exec, options.checkout);
+  return runDoctor({ ...report, github, ...(knowledge ? { knowledge } : {}), ...(githubApp.installationId ? { installationId: githubApp.installationId } : {}), api, host: await checkHost(env, options.exec), naming: config.branches, configRef, exceptions: projects.flatMap((p) => p.workflowExceptions ?? []), commands: config.commands, setupSecrets: { setup: setupOf(config, workflowSetup), secrets: config.setupSecrets } });
 }

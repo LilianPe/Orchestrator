@@ -212,7 +212,7 @@ Server secrets:
 These warnings are expected on a workstation. Two other warnings must not be there for a first run:
 
 - `Warning: pilot: no spec validator (authz.validators in factory.yml): …`, or `one spec validator`: item 11. With none, every ticket stops at the spec gate; with one, the tickets they delegate.
-- `` Warning: .factory/config.yml has no `commands.test`: … ``: item 2, or the file is not yet on `origin/HEAD` (`git fetch`).
+- `` Warning: there is no `commands.test` in .factory/config.yml on origin/main, … ``: item 2, or the file is not yet on that branch: merge it, then `git fetch`. A local file or a branch not merged is not read.
 
 `Warning: pilot: the Linear team … has no status « Spec », …` shows on a connected factory whose team lacks that status: the spec shows it by default (ORC-457), and « Connect Linear » and the daemon's start create it, so it goes once the daemon has started after the upgrade, unless Linear refused (the start logs why). Before « Connect Linear », `doctor` says `Linear statuses not checked: Linear not connected: …` instead. To keep tickets in Todo through their spec instead, set `statuses: { spec_draft: off }` in `factory.yml`.
 
