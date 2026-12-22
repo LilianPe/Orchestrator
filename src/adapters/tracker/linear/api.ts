@@ -129,8 +129,11 @@ export class LinearApi {
       if (res.ok) throw err;
       return {};
     })) as { data?: T; errors?: LinearGqlError[] };
-    if (json.errors?.length) throw new LinearApiError(json.errors.map((e) => e.message).join('; '), json.errors, res.status, retryInMs);
-    if (!res.ok) throw new LinearApiError(`HTTP ${res.status}`, [], res.status, retryInMs);
+    // Which query was refused, for the journal (ORC-535): Linear's own message does not say.
+    const name = /^\s*(?:query|mutation)\s+(\w+)/.exec(query)?.[1];
+    const prefix = name ? `Linear ${name}: ` : '';
+    if (json.errors?.length) throw new LinearApiError(prefix + json.errors.map((e) => e.message).join('; '), json.errors, res.status, retryInMs);
+    if (!res.ok) throw new LinearApiError(`${prefix}HTTP ${res.status}`, [], res.status, retryInMs);
     return json.data as T;
   }
 

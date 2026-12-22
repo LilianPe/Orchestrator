@@ -20,7 +20,7 @@ interface IssueNode {
   /** In the trash: deleted, until Linear purges it 30 days later. */
   trashed?: boolean | null;
   state: { id: string; name: string; type: string };
-  /** Linear's default page of them: `withAllPages` reads the rest (ORC-347). */
+  /** Linear's first page of them: `withAllPages` reads the rest (ORC-347). */
   labels: Connection<LabelNode>;
   /** Linear's first page of them: `withAllPages` reads the rest (ORC-363). */
   inverseRelations: Connection<RelationNode>;

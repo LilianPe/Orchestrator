@@ -136,3 +136,17 @@ describe('LinearApi under its rate limit (ORC-350)', () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+describe('LinearApi refusals (ORC-535)', () => {
+  const refused: Answer = { status: 400, body: { errors: [{ message: 'Query too complex' }] } };
+
+  it('names the query Linear refused', async () => {
+    const { api } = linear([refused]);
+    await expect(api.gql('query TeamMembers($key: String!) { x }')).rejects.toThrow('Linear TeamMembers: Query too complex');
+  });
+
+  it('names the mutation behind an HTTP status without GraphQL errors', async () => {
+    const { api } = linear([{ status: 502, body: {} }]);
+    await expect(api.gql('mutation IssueUpdate { x }')).rejects.toThrow('Linear IssueUpdate: HTTP 502');
+  });
+});
