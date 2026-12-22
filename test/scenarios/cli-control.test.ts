@@ -207,6 +207,7 @@ describe('factory dry-run', () => {
     it('no control character of what the code printed reaches the terminal', async () => {
       const { c } = asked({ ...dryRun(false), target: 'commit', commands: ['npm test\r\u001b[2K'], breaks: [{ kind: 'failure', step: 'command', command: 'npm test', detail: 'bell\u0007', output: '\u001b]52;c;eHg=\u0007\u009b31mFAIL\ta\rDry run of p: green.' }] });
       await runDryRunCommand(c, 'p', { sha: 'c'.repeat(40) });
+      // eslint-disable-next-line no-control-regex -- what must not reach the terminal.
       expect(c.lines.join('\n')).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/);
       expect(c.lines).toContain('    | ]52;c;eHg=31mFAIL\ta');
       expect(c.lines).toContain('    | Dry run of p: green.');
