@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessment, chainHarness, delegate, drafted, toBuild } from '../helpers/chain.js';
+import { approveSpec, assessment, chainHarness, delegate, drafted, RED_ASSERTION, tested, toBuild } from '../helpers/chain.js';
 import { createHarness } from '../helpers/harness.js';
 
 const DESCRIPTION = 'Export the audits as CSV from the audit list.\n\nAcceptance criteria:\n1. A CSV button downloads the list.';
@@ -33,13 +33,30 @@ describe('the labels a repository requires to start a ticket (ORC-509)', () => {
     expect((await h.ticket()).blocked).toBe(false);
   });
 
-  it('starts a ticket that carries one of them, and does not ask for it again once its session is open', async () => {
+  it('starts a ticket that carries one of them', async () => {
     const h = chainHarness({ requiredLabels: ['Ready'] });
     h.tracker.addIssue({ ...issue, labels: ['Ready'] });
     h.runner.enqueue(assessment(), drafted());
     await delegate(h);
     await toBuild(h, { build: [{ events: [{ kind: 'text', text: 'Done.' }] }] });
     expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft', '/factory:tests', '/factory:build']);
+  });
+
+  it('asks for one again before `tests`, while no session is open yet', async () => {
+    const h = chainHarness({ requiredLabels: ['Ready'] });
+    h.tracker.addIssue({ ...issue, labels: ['Ready'] });
+    h.runner.enqueue(assessment(), drafted());
+    await delegate(h);
+    setLabels(h);
+    await approveSpec(h);
+    expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft']);
+    expect(await h.ticket()).toMatchObject({ blocked: true, blockKind: 'pickup', blockedJob: 'tests' });
+
+    setLabels(h, 'Ready');
+    h.checks.failNext(RED_ASSERTION);
+    h.runner.enqueue(tested(), { events: [{ kind: 'text', text: 'Done.' }] });
+    await reply(h);
+    expect(skills(h).slice(2)).toEqual(['/factory:tests', '/factory:build']);
   });
 
   it('changes nothing for a repository without the option', async () => {

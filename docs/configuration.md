@@ -142,10 +142,10 @@ repos:
     required_labels: [Ready for agent, No design needed]
 ```
 
-A delegated ticket carrying none of them is blocked before any agent reads it, `intake` included: no workspace is prepared and no run starts. Its block comment names the expected labels. Add one, then reply on the ticket: the refused job starts again and reads the labels afresh ([resuming the blocked step](preset.md#resuming-the-blocked-step-orc-196)).
+A delegated ticket carrying none of them is blocked before any agent works on it, `intake` included: no workspace is prepared and no run starts. Its block comment names the expected labels. Add one, then reply on the ticket: the refused job starts again and reads the labels afresh ([resuming the blocked step](preset.md#resuming-the-blocked-step-orc-196)).
 
 - Labels are matched by their name, whatever its case; for a label of a group, the label's own name, not the group's.
-- They are asked for until the ticket's agent session opens (at `tests`, or at `build` on a chain with no `tests` before it). Past that point, removing the label holds nothing back. Questions asked in a mention are answered either way, and the [replay of closed tickets](ghost-replay.md) does not ask for them.
+- They are asked for until the ticket's agent session opens (at `tests`, or at `build` on a chain with no `tests` before it). Past that point, removing the label holds nothing back. A mention that asks a question is answered as usual until the ticket is blocked; on a blocked ticket it is a reply like any other, which resumes the refused job. The [replay of closed tickets](ghost-replay.md) does not ask for them.
 - Without the key, nothing changes. An empty list, an empty name or anything but a list of names stops `factory up`, naming the key.
 - It is set on the server only, never in `.factory/config.yml`: a PR of the agent's cannot loosen it.
 
