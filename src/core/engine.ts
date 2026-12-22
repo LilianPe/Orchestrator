@@ -2149,7 +2149,8 @@ export const ACK_BODY = 'Got it.';
  * plan when it starts a run; any other trigger only the session's. An event already answered in its session (a
  * refusal, a run already active) gets no ack: nothing was taken. An event no webhook brought has no one waiting, and
  * a row journaled before ORC-171 asks for none: it replays as it was decided. A delegation that follows one with nothing
- * run since (ORC-536) writes no comment (`silent`): its session alone is answered, with the block the ticket is still under.
+ * run since (ORC-536) writes no comment (`silent`): its session alone is answered. The ack of a delegation on a ticket still
+ * blocked says why.
  */
 function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | undefined): void {
   const { ack, linearSessionId, kind, commentId, waitedIn } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string; waitedIn?: string };
@@ -2163,9 +2164,10 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   let body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
   // Out of a wait held in another project: the comment was written there, on the same ticket.
   const silent = delegation && (!!state?.acked || !!waitedIn);
-  if (silent) {
+  if (delegation) {
     const after = afterDecision(state, event, out);
-    if (after?.blocked) body = `${ACK_BODY} ${stillBlockedAck(after.blockReason)}`;
+    // Blocked before it, or answered with no comment: the ack is where the person who delegated reads that nothing starts.
+    if (after?.blocked && (silent || state?.blocked)) body = `${ACK_BODY} ${stillBlockedAck(after.blockReason)}`;
   }
   if (delegation && !state?.acked) out.events.push({ type: 'ticket.patched', patch: { acked: true } });
   out.effects.unshift({
