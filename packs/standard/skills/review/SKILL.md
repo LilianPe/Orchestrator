@@ -49,4 +49,4 @@ End your turn with `mcp__factory__submit_result`, nothing else is read:
   - `fact`: only when the prompt gives you a checklist of facts and the finding violates one: its id.
 - the other fields as the schema requires them, empty: `tests_added`, `assumptions`, `risks`, `untested`, `review_hints` (`[]`), `why` (`""`).
 
-In English. The factory publishes the findings on the PR: write them for the human who will read them, without quoting secrets you may have come across.
+In the factory rules' language. The factory publishes the findings on the PR: write them for the human who will read them, without quoting secrets you may have come across.

@@ -135,6 +135,8 @@ The caps, in `OUTPUT_LIMITS` (`src/publish/output-limits.ts`, proposed values, t
 
 **The live feed.** During a run, the session still shows what the agent is doing, at most every 2 seconds: the kind of action, in the factory's words (« Running a command », « Reading the code », « Searching the code », « Editing files », « Following a method skill », « Working with a subagent », « Submitting its result », « Using a tool » for any other), and the step (`step build`). What it no longer shows: the agent's thoughts (its text between tools) and the parameters of its tools (the command, the path, the search). Both stay in the dashboard's live session and the run's transcript, which do not leave the factory. The feed's words are the factory's alone, so it does not go through the policy.
 
+**Language (ORC-512).** A repository declares the language its agent writes in with [`agent_language`](repository-configuration.md#the-agents-language) in `.factory/config.yml`: the spec, the questions and the summaries are asked in it. What the factory composes itself stays in English, as do the commands you reply (`/approve`, `/changes`, `/reject`, `/refreeze`, `/status`, `/stop`).
+
 ### The blocking comment (ORC-196)
 
 Every block is reported in the same place and the same way, in a comment on the ticket, the only escalation channel, with the `Bloqué` label next to the status:

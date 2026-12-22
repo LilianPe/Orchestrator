@@ -1138,6 +1138,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
           // First: a variable of the repository never replaces one of the factory. Never its secrets (ORC-211).
           ...vars.env,
           ...this.d.agentEnv(run),
+          // Read by the pack's session-start hook (ORC-512): none, and its rules say English.
+          ...(config.agentLanguage ? { FACTORY_AGENT_LANGUAGE: config.agentLanguage } : {}),
           // In a sandbox, the run's refusals log, on the host: it outlives the sandbox (ORC-217).
           ...(sandbox ? { FACTORY_REFUSALS_LOG: `${REFUSALS_TARGET}/refusals.jsonl` } : {}),
           ...this.fullReadEnvOf(t, sandbox ? WORKSPACE_TARGET : resolve(ws.path)),

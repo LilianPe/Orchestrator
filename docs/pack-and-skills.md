@@ -26,7 +26,7 @@ Two families:
 
 ### Job skills
 
-None of them pushes, opens a PR, reruns a CI or calls `gh` (the runner image has none), and none launches a subagent: the session of a ticket is one loop, the review is the factory's, by fresh sessions, and the work is split by the engine (ORC-191, `src/pack.test.ts` checks it). All of them end on `submit_result`, whose summary, in English, is what the factory posts in the Linear session, composed and checked by its `OutputPolicy` (ORC-214): nothing the agent writes as a message is posted. When the agent asks a question (a blocked `submit_result`, ORC-192), the ticket is blocked and that summary is **not** posted: the question must stand on its own.
+None of them pushes, opens a PR, reruns a CI or calls `gh` (the runner image has none), and none launches a subagent: the session of a ticket is one loop, the review is the factory's, by fresh sessions, and the work is split by the engine (ORC-191, `src/pack.test.ts` checks it). All of them end on `submit_result`, whose summary, in the repository's [`agent_language`](repository-configuration.md#the-agents-language) (English by default), is what the factory posts in the Linear session, composed and checked by its `OutputPolicy` (ORC-214): nothing the agent writes as a message is posted. When the agent asks a question (a blocked `submit_result`, ORC-192), the ticket is blocked and that summary is **not** posted: the question must stand on its own.
 
 | Skill | Job(s) | Workspace | Role | Method loaded |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ Full text: `packs/standard/skills/<name>/SKILL.md`.
 `hooks/session-start.mjs` injects at the start of each run:
 
 - the current ticket (`FACTORY_TICKET`);
-- the rules: text meant for Linear in English, never merge or force-push, modify nothing outside the working directory, never declare done without tests run and read, read no Linear (the prompt carries the ticket), ask **one** question rather than invent by ending the run with `submit_result`, `status: "blocked"` and the `question` (ORC-192), nothing written as a message is published: Linear shows what the factory composes from `submit_result`, whose summary, for a reply, reads on its own (ORC-214);
+- the rules: text meant for Linear in the repository's `agent_language` (English by default; no skill names a language), never merge or force-push, modify nothing outside the working directory, never declare done without tests run and read, read no Linear (the prompt carries the ticket), ask **one** question rather than invent by ending the run with `submit_result`, `status: "blocked"` and the `question` (ORC-192), nothing written as a message is published: Linear shows what the factory composes from `submit_result`, whose summary, for a reply, reads on its own (ORC-214);
 - the method: before each step, load the method skill that applies (`factory:tdd`, `factory:debugging`, `factory:verification`, `factory:code-review`, `factory:receiving-review`), the repository's conventions (`CLAUDE.md`, `AGENTS.md`, given as data in the prompt) governing style, commands, tests and commits where the skills leave the choice, never the factory's rules; if the Skill tool is unavailable, read the skill's file (the hook gives the absolute path of the `skills/` folder);
 - no longer the knowledge base index: the server hands it to the session in its system prompt (`--append-system-prompt`, 8,000 characters at most, a cut marked and logged), and the notes are searched with the MCP's `kb_search` (ORC-232).
 

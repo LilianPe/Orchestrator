@@ -32,6 +32,7 @@ dependencies: { allow: { npm: [zod, "@types/node"], pypi: [requests] } }   # the
 tools: { per_step: { build: [Read, Grep, Glob, Edit, Write] } }          # can only restrict a step's tools
 branches: { pattern: "{type}/{id}-{slug}", types: { Bug: fix, default: feat } }   # the default
 pr_title: { pattern: "{type}({scope}): {title} ({id})", scopes: { API: api } }   # none by default
+agent_language: fr                           # the language the agent writes in; en by default
 ```
 
 ## Keys
@@ -56,6 +57,7 @@ pr_title: { pattern: "{type}({scope}): {title} ({id})", scopes: { API: api } }  
 | `dependencies.allow` | `{ npm, pypi }`, lists of names | none | The packages a branch may add, exact names (PyPI compared after normalisation, `Typing_Extensions` is `typing-extensions`). An ecosystem without a list allows nothing there. See [Dependencies](#dependencies). |
 | `branches` | `{ pattern, types }` | `{type}/{id}-{slug}`, `{ Bug: fix, default: feat }` | How the factory names a ticket's branch. See [Branch names](#branch-names). |
 | `pr_title` | `{ pattern, scopes }` | none: `<ID> <title>` | How the factory titles its PRs. See [PR titles](#pr-titles). |
+| `agent_language` | `en`, `fr`, `de`, `es`, `it`, `pt` or `nl` | `en` | The language the agent writes its texts for people in. See [The agent's language](#the-agents-language). |
 
 ## Variables and secrets
 
@@ -137,6 +139,22 @@ A ticket with the labels `Bug` and `API` then gives `fix(api): Export CSV (ORC-1
 - Past GitHub's 256 characters, the ticket's title is clipped (`…`) and the rest of the model kept, so the identifier stays. A model that leaves the title no room is not followed: the PR takes the default title.
 - The model is the one the run's launch read on the default branch; the labels are read on the ticket when the PR is opened, so a label changed since the branch was named may give another type than the branch's. An open PR keeps its title.
 - The tracker reads words such as `fix` or `closes` right before an identifier as closing the ticket: keep them away from `{id}` (`{type}: {id}` would write `fix: ORC-12`).
+
+## The agent's language
+
+The factory writes in English. A team that reads another language declares the one its agent writes in (ORC-512):
+
+```yaml
+agent_language: fr
+```
+
+- **What follows it**: what the agent writes itself: the spec, its questions and their options, the summary of a run, the answers to a question asked in Linear, `why`, the assumptions, risks and points to review, the findings of the AI review. The session-start rules of every run name the language.
+- **What stays in English**: every message the factory composes itself (its comments, activities and plan, the fixed sentences and section titles around the agent's texts). The names of the checks and of the commands do not change with it. There is no translation catalogue.
+- **The PR is concerned**: its description and the review's comments are built from the same fields of the agent's result, so they carry the agent's sentences in that language, under the factory's English titles.
+- **What never changes**: what the agent writes in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, the JSON keys and enum values of `submit_result`, and what the agent copies word for word, such as the answered questions a spec lists (`spec_check` compares them character for character).
+- **Supported**: `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, the languages in the Latin script (the [output policy](linear.md#what-the-factory-publishes-orc-214)'s blob check was calibrated on it). Any other value refuses the launch (`agent_language: one of … expected`), as any invalid configuration.
+
+Read at each launch on the default branch, as the rest of the file: a run started after the merge writes in the new language.
 
 ## What a configuration cannot do
 

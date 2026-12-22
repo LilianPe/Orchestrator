@@ -63,6 +63,21 @@ describe('parseRepoConfig (.factory/config.yml, ORC-209)', () => {
     }
   });
 
+  describe("the language of the agent's texts (ORC-512)", () => {
+    it('is absent unless declared, and for `en`: English is what the rules already say', () => {
+      expect(parseRepoConfig(undefined).agentLanguage).toBeUndefined();
+      expect(parseRepoConfig('agent_language: en').agentLanguage).toBeUndefined();
+    });
+
+    it.each([['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch']])('reads %s as %s', (code, name) => {
+      expect(parseRepoConfig(`agent_language: ${code}`).agentLanguage).toBe(name);
+    });
+
+    it.each(['ja', 'French', 'FR', 'constructor', '[fr]', '12'])('refuses %s, naming the languages supported', (value) => {
+      expect(violations(`agent_language: ${value}`)).toEqual(['agent_language: one of en, fr, de, es, it, pt, nl expected']);
+    });
+  });
+
   describe("the model of the PR's title (ORC-511)", () => {
     const refused = (pattern: string) => violations(`pr_title: { pattern: "${pattern}" }`);
 
