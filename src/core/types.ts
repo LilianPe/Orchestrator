@@ -195,6 +195,8 @@ export interface EffectResultPayload {
    * nothing was written again, and `ref` names what was found (ORC-138, option B3).
    */
   deduplicated?: true;
+  /** Set when the effect was not made: a move back from a merge that failed, on a ticket no longer in Done (ORC-515). */
+  dropped?: true;
   /** The external object the effect made or found (a comment id, a PR number…), when the adapter tells it. */
   ref?: string;
 }

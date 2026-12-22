@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Store } from '../../src/store/types.js';
+import { measureTicket } from '../../src/core/measures.js';
 import { createHarness } from '../helpers/harness.js';
 
 /**
@@ -454,4 +455,42 @@ describe('a merge retried after an outage, on a ticket taken out of Done meanwhi
       expect(comments(h).at(-1)).toMatch(/^I could not merge PR #3: GitHub unavailable\./);
     });
   }
+
+  const dead = { effectRetry: { attempts: 3, transientWindowMs: 0, baseMs: 1_000, capMs: 1_000 } };
+
+  it('a move back that reached Linear but not the factory is recorded by its replay', async () => {
+    const h = await inHumanReview(dead);
+    outages.GitHub(h);
+    const real = h.tracker.moveTo.bind(h.tracker);
+    vi.spyOn(h.tracker, 'moveTo').mockImplementationOnce(async (id, state) => {
+      await real(id, state);
+      throw new Error('answer lost');
+    });
+    await done(h);
+    await retry(h);
+    expect((await h.ticket()).logical).toBe('human_review');
+  });
+
+  it('a dropped move back is no handover to a human, and the journal does not call it a move', async () => {
+    const h = await inHumanReview(dead);
+    const before = (await measureTicket(h.store, 'p', 'REL-1')).reviewRounds.human;
+    outages.GitHub(h);
+    await done(h);
+    await moveOut(h, false);
+    await retry(h);
+    expect((await measureTicket(h.store, 'p', 'REL-1')).reviewRounds.human).toBe(before);
+    const { events } = await h.store.measureFacts('p', 'REL-1');
+    expect(events.filter((e) => e.type === 'effect.done' && e.payload.dropped)).toHaveLength(1);
+  });
+
+  it('the move back of a refusal, retried once the ticket left Done, moves it nowhere', async () => {
+    const h = await inHumanReview(retried);
+    h.forge.setPr(BRANCH, { ...PR, state: 'OPEN', headSha: 'abc123', checks: 'fail', failedChecks: ['test'] });
+    const write = vi.spyOn(h.tracker, 'moveTo').mockRejectedValueOnce(new Error('Linear unavailable'));
+    await done(h);
+    await moveOut(h, false);
+    await retry(h);
+    write.mockRestore();
+    expect(h.tracker.issues.get('REL-1')!.stateName).toBe('In Progress');
+  });
 });

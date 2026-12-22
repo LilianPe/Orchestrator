@@ -331,9 +331,13 @@ export abstract class DaemonEffects extends DaemonChecks {
         return;
       }
       case 'move':
-        if (c.ifDone && (await tracker.getIssue(ticketId)).stateName !== project.workflow.states.done) {
-          this.log('info', `move of ${ticketId} to ${c.to} dropped: the ticket is no longer in Done`);
-          return;
+        if (c.ifDone) {
+          // A status already the target's is this move's own write, met again by its replay: it goes on, and records it.
+          const { stateName } = await tracker.getIssue(ticketId);
+          if (stateName !== project.workflow.states.done && stateName !== project.workflow.states[c.to]) {
+            this.log('info', `move of ${ticketId} to ${c.to} dropped: the ticket is no longer in Done`);
+            return { dropped: true };
+          }
         }
         await this.move(project, t, c.to, c.keepReviewSha);
         // The factory's own work ended; a move back after a refusal concludes nothing.

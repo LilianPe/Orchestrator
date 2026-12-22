@@ -1990,14 +1990,15 @@ function pushChecked(out: Decision, event: FactoryEvent<'verify.passed' | 'verif
 }
 
 /**
- * The ticket goes back to Human Review (ORC-148): nothing merged, `reason` answered in the ticket. `ifDone`: nothing was
- * read in Linear since the failure, so the move is made only on a ticket still in Done there (ORC-515).
+ * The ticket goes back to Human Review (ORC-148): nothing merged, `reason` answered in the ticket. `ifDone`: the move
+ * follows a merge and may be retried long after it, so it is made only on a ticket still in Done in Linear (ORC-515).
+ * `unread`: the merge died, nothing was read in Linear since, and the answer does not claim the move.
  */
-function backToReview(out: Decision, reason: string, o: { ifDone?: true } = {}): Decision {
+function backToReview(out: Decision, reason: string, o: { ifDone?: true; unread?: true } = {}): Decision {
   out.trace.push(`not merged: ${reason}`);
   // The commit under review stays the one shown: a head pushed since is never taken as reviewed.
-  const back = o.ifDone ? 'A ticket still in Done goes back to Human Review.' : 'The ticket goes back to Human Review.';
-  out.effects.push({ kind: 'move', to: 'human_review', keepReviewSha: true, ...o }, { kind: 'comment', body: `${reason} ${back}` });
+  const back = o.unread ? 'A ticket still in Done goes back to Human Review.' : 'The ticket goes back to Human Review.';
+  out.effects.push({ kind: 'move', to: 'human_review', keepReviewSha: true, ...(o.ifDone ? { ifDone: true as const } : {}) }, { kind: 'comment', body: `${reason} ${back}` });
   return out;
 }
 
@@ -2052,7 +2053,8 @@ function mergeRefused(out: Decision, event: FactoryEvent<'pr.merge_refused'>, ti
     out.effects.push({ kind: 'comment', body: refused });
     return out;
   }
-  return event.payload.headMoved ? backThroughAiReview(out, event, ticket, workflow, refused, { pushed: true }) : backToReview(out, refused);
+  // The move back may be retried long after the merge read the ticket in Done (ORC-515).
+  return event.payload.headMoved ? backThroughAiReview(out, event, ticket, workflow, refused, { pushed: true, ifDone: true }) : backToReview(out, refused, { ifDone: true });
 }
 
 /**
@@ -2060,12 +2062,12 @@ function mergeRefused(out: Decision, event: FactoryEvent<'pr.merge_refused'>, ti
  * one at the Rapide level, goes back to Human Review. So does a push since the review (`pushed`): the review reads only what the
  * factory published (ORC-183), it can neither take the push in nor verify it, which the implementer's feedback run does.
  */
-function backThroughAiReview(out: Decision, event: FactoryEvent, ticket: TicketState, workflow: Workflow, refused: string, o: { pushed?: true } = {}): Decision {
+function backThroughAiReview(out: Decision, event: FactoryEvent, ticket: TicketState, workflow: Workflow, refused: string, o: { pushed?: true; ifDone?: true } = {}): Decision {
   // The reaction to a human's move from Done to AI Review, read on the ticket as it would then be.
   const moved: FactoryEvent<'status.changed'> = { ...event, type: 'status.changed', payload: { from: 'done', to: 'ai_review' } } as FactoryEvent<'status.changed'>;
   const job = reviewAgain(moved, { ...ticket, logical: 'ai_review' }, workflow)?.job;
-  if (!job || ticket.blocked) return backToReview(out, refused);
-  if (o.pushed) return backToReview(out, `${refused} ${PUSH_NOT_REVIEWED}`);
+  if (!job || ticket.blocked) return backToReview(out, refused, o.ifDone ? { ifDone: true } : {});
+  if (o.pushed) return backToReview(out, `${refused} ${PUSH_NOT_REVIEWED}`, o.ifDone ? { ifDone: true } : {});
   out.trace.push(`not merged: ${refused}, back to the AI review`);
   out.effects.push({ kind: 'move', to: 'ai_review' }, { kind: 'comment', body: `${refused} The new commits go through the AI review again.` });
   startRun(out, event, ticket, job, { input: job.input });
@@ -2727,7 +2729,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       // human took it out of Done meanwhile, the merge was given up: only answered, as a late refusal is.
       if (kind === 'merge' && ticket.prState !== 'MERGED') {
         const failed = `I could not merge PR #${ticket.prNumber}: ${error}.`;
-        if (ticket.logical === 'done') return backToReview(out, failed, { ifDone: true });
+        if (ticket.logical === 'done') return backToReview(out, failed, { ifDone: true, unread: true });
         out.trace.push(`merge died, the ticket left Done (${ticket.logical}): answered only`);
         out.effects.push({ kind: 'comment', body: failed });
         return out;

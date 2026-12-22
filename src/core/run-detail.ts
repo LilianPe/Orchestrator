@@ -300,6 +300,7 @@ export function stepCosts(attempts: RunMeasure[]): StepCost[] {
  */
 function movedTo(e: FactoryEvent, effects: ReadonlyMap<string, OutboxRow>): Gate['to'] | undefined {
   if (e.type === 'effect.done') {
+    if (e.payload.dropped) return undefined;
     const row = effects.get(e.payload.effectId);
     return row?.status === 'done' && row.effect.kind === 'move' ? row.effect.to : undefined;
   }
