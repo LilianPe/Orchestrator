@@ -292,8 +292,8 @@ export function claudeToken(value: string | undefined, from: string): string | u
 }
 
 /** The models `claude` sets for the workflow's steps (ORC-538), none without it. */
-export function modelsOf(claude: FactoryLimits['claude']): StepSettings['models'] {
-  return claude && { default: claude.defaultModel, ...(claude.perStep ? { perStep: claude.perStep } : {}) };
+function modelsOf(claude: FactoryYml['claude']): StepSettings['models'] {
+  return claude && { default: claude.defaultModel, perStep: claude.perStep };
 }
 
 /** What the workflow's agent steps read of the file (ORC-136): no per-step cap when it is `off` (ORC-381). */
@@ -401,7 +401,7 @@ export function parseInstanceKeys(text: string): FactoryYml {
 }
 
 /** What `factory validate` reads of `factory.yml`: of `claude`, its models alone. */
-export type FactoryLimits = Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'> & { claude?: Pick<NonNullable<FactoryYml['claude']>, 'defaultModel' | 'perStep'> };
+export type FactoryLimits = Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'> & { models?: StepSettings['models'] };
 
 const STUB_TOKEN = 'STUB';
 
@@ -420,7 +420,7 @@ export function loadFactoryLimits(home: string): FactoryLimits {
   const text = factoryYmlText(home);
   // Only these keys are parsed: the result holds nothing else.
   const { claude, ...limits } = (text === undefined ? undefined : parseSection(text, ['budgets', 'max_diff', 'tools', 'claude'], { [STUB_TOKEN]: '-' }, undefined, withoutAccounts)) ?? {};
-  return { ...limits, ...(claude ? { claude: { defaultModel: claude.defaultModel, ...(claude.perStep ? { perStep: claude.perStep } : {}) } } : {}) };
+  return { ...limits, ...(claude ? { models: modelsOf(claude) } : {}) };
 }
 
 /** Why a source's credential option (`credentialOptions`) not written `env:NAME` is refused (ORC-418). */
