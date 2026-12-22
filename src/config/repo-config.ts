@@ -108,7 +108,7 @@ export function missingTestCommand(head: ConfigHead | undefined): string {
   const missing = head
     ? `there is no \`commands.test\` in ${REPO_CONFIG_PATH} on ${readOnDefaultBranch(head)}:`
     : `no command that runs the tests detected, to declare as \`commands.test\` in ${REPO_CONFIG_PATH}: without it on the default branch,`;
-  return `Warning: ${missing} the red check of the tests step cannot run, and every ticket blocks there (repo_config). Declare the command that runs the tests in that file on the default branch, e.g. \`commands: { test: npm test }\`.`;
+  return `Warning: ${missing} the red check of the tests step cannot run, and every ticket blocks there (repo_config). Declare the command that runs the tests in that file, e.g. \`commands: { test: npm test }\`.`;
 }
 
 /** `missingTestCommand` when the repository's commands have no `test`: none when they could not be read. */

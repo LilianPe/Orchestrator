@@ -125,6 +125,7 @@ async function doctor(
   const code = await runDoctor({
     checkout: options.checkout ?? '/repo',
     github: 'acme/app',
+    configHead: MAIN,
     api,
     host: options.host ?? goodHost,
     out: (line) => lines.push(line),

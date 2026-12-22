@@ -241,7 +241,7 @@ export interface DoctorOptions {
   naming?: BranchNaming;
   /** factory.yml's `workflow_exceptions` of the repository (ORC-514): the server's file, never the repository's. */
   exceptions?: readonly WorkflowException[];
-  /** Where `.factory/config.yml` was read, named by what is said of the file (ORC-523); `origin/main` by default. */
+  /** Where `.factory/config.yml` was read, named by what is said of the file (ORC-523); without it, `origin/main`, said as assumed. */
   configHead?: ConfigHead;
   /** The repository's commands (`.factory/config.yml`): a warning without `test`, the red check's command (ORC-412). */
   commands?: Readonly<Record<string, string>>;
@@ -916,7 +916,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   // A workflow file an older factory read (ORC-388): named whatever the verdict, never read.
   const ignored = ignoredWorkflowFiles(checkout);
   // Neither is part of the verdict: said whatever it is.
-  const head = options.configHead ?? { name: 'origin/main', set: true };
+  const head = options.configHead ?? { name: 'origin/main', set: false };
   const warnings = [...testCommandWarnings(options.commands, head), ...setupSecretsWarnings(head, options.setupSecrets)];
   if (!options.json) for (const line of [...ignored.map(ignoredWorkflowWarning), ...warnings]) out(line);
   // Read beside the workflows; an unreadable protection is a refusal with its reason, the other verdicts still told.
@@ -1305,15 +1305,15 @@ export async function runDoctorCommand(options: DoctorCommandOptions): Promise<n
     ...(options.now ? { now: options.now } : {}),
   });
   let config: RepoConfig;
-  const exec = options.exec ?? execCmd;
+  // The branch the file is read on, named by what is said of it (ORC-523).
+  const configHead = await originHeadOf(options.exec ?? execCmd, options.checkout);
   try {
     // The checkout it runs in stands for the daemon's mirror (ORC-479): its `origin/HEAD`, never fetched.
     config = await makeRepoConfig(options.exec ? { exec: options.exec } : {})({ mirror: options.checkout }, { fetch: false });
   } catch (error) {
     // An unreadable branch is named by its own message; a file refused is not (ORC-523).
-    const where = error instanceof RepoConfigError ? `\nRead on ${readOnDefaultBranch(await originHeadOf(exec, options.checkout))}.` : '';
+    const where = error instanceof RepoConfigError ? `\nRead on ${readOnDefaultBranch(configHead)}.` : '';
     return doctorFailure(report, `Cannot read the repository's branch naming: ${errorMessage(error)}${where}`);
   }
-  const configHead = await originHeadOf(exec, options.checkout);
   return runDoctor({ ...report, github, ...(knowledge ? { knowledge } : {}), ...(githubApp.installationId ? { installationId: githubApp.installationId } : {}), api, host: await checkHost(env, options.exec), naming: config.branches, configHead, exceptions: projects.flatMap((p) => p.workflowExceptions ?? []), commands: config.commands, setupSecrets: { setup: setupOf(config, workflowSetup), secrets: config.setupSecrets } });
 }
