@@ -65,6 +65,8 @@ A variable only enters the runner if **the repository declares its name** here a
 
 Refused: a name that is not made of uppercase letters, digits and `_`; names reserved for the factory (proxy and authority, `PATH`, `LD_*`, `NODE_OPTIONS`, `ANTHROPIC_*`, `CLAUDE*`, `FACTORY_*`, `LINEAR_*`, `GH_*`, `GITHUB_*`, `GIT_*`, `PIP_*`, `UV_*`, `YARN_*`, `NPM_CONFIG_*`…); under `env`, a secret name (`*_TOKEN`, `*_KEY`, `*_SECRET`, `DATABASE_URL`…), which the agent would see, and a name also present under `setup_secrets`.
 
+Under a memory limit, the factory sets `NODE_OPTIONS` itself, to give Node a heap that follows the sandbox's memory: a repository that needs more asks the server to raise [`FACTORY_SANDBOX_MEMORY`](configuration.md). Without a limit (`0` or `none`), the factory sets nothing.
+
 ## The `setup`
 
 The `setup` runs in its own container, at network level `limited`, with the worktree writable and its `.git` directory **read-only**: a command that writes into `.git` (`git submodule update`, `git lfs pull`, a hook installed by husky) fails. This container is destroyed at the end, along with its `$HOME` (`/tmp/setup-home`) and its `/tmp`: the agent only finds what the `setup` wrote into the worktree.

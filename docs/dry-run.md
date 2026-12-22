@@ -130,7 +130,8 @@ the config's blob.
 No gate without sandboxes, where no dry run can run (the test harness's fake runner), nor for a replayed ticket
 ([ORC-231](ghost-replay.md)). A ticket already under way is never stopped by a red dry run: the gate is at its first run only.
 
-What the fingerprint does not see (a variable's value in `factory.yml`, a registry that refused, a flaky test now on the known
+What the fingerprint does not see (a variable's value in `factory.yml`, the sandbox's memory limit and the Node heap that
+follows it, a registry that refused, a flaky test now on the known
 list) needs `factory dry-run <project>` once fixed; the refused tickets then start on a reply.
 
 ## Where it is kept

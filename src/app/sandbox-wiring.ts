@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { execCmd, mustExec, type Exec } from '../adapters/exec.js';
-import { CONTAINER_SERVICES, ContainerSandboxProvider, defaultLimits, type SandboxLimits } from '../adapters/sandbox/docker-rootless.js';
+import { bytes, CONTAINER_SERVICES, ContainerSandboxProvider, defaultLimits, type SandboxLimits } from '../adapters/sandbox/docker-rootless.js';
 import { SandboxRouter } from '../adapters/sandbox/router.js';
 import type { SandboxProvider } from '../adapters/sandbox/types.js';
 import type { Egress } from '../network/proxy-service.js';
@@ -175,5 +175,3 @@ function limit<T extends number | string>(
 
 /** Docker and Podman refuse a `--memory` under 6 MiB: refused at the start, not at the first run (ORC-452). */
 const MIN_MEMORY = '6m';
-const MEMORY_UNITS: Record<string, number> = { b: 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 };
-const bytes = (size: string): number => Number.parseInt(size, 10) * (MEMORY_UNITS[size.slice(-1).toLowerCase()] ?? 1);

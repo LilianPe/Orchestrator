@@ -369,16 +369,19 @@ export class ContainerSandboxProvider implements SandboxProvider {
   }
 
   private runArgs(req: SandboxRequest, image: string, mounts: string[], egress: string | undefined, service?: string): string[] {
+    const limits = this.opts.limits ?? defaultLimits();
     return [
       'run', '-d',
       '--label', `${ATTEMPT}=${req.runId}`, '--label', `factory.ticket=${req.ticketId}`, '--label', `${NETWORK}=${req.network}`,
       ...(req.allow?.length ? ['--label', `${ALLOW}=${req.allow.join(',')}`] : []),
       ...(this.opts.instance ? ['--label', `${INSTANCE}=${this.opts.instance}`] : []),
       '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-      ...limitArgs(this.opts.limits ?? defaultLimits()),
+      ...limitArgs(limits),
       // keep-id maps the daemon's uid into the user namespace, so files written in /work are the daemon's on the host.
       ...(this.podman ? ['--userns=keep-id'] : []), '--user', `${this.opts.uid}:${this.opts.gid}`,
       '-e', `HOME=${SANDBOX_HOME}`,
+      // The container's, so every `exec` inherits it; a command's own `env` still wins.
+      ...nodeHeapEnv(limits.memory),
       ...mounts.flatMap((m) => ['--mount', m]),
       ...(egress
         ? [
@@ -521,6 +524,18 @@ function limitArgs(l: SandboxLimits): string[] {
     ...(l.memory === undefined ? [] : ['--memory', l.memory, '--memory-swap', l.memory]),
     ...(l.cpus === undefined ? [] : ['--cpus', String(l.cpus)]),
   ];
+}
+
+const MEMORY_UNITS: Record<string, number> = { b: 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 };
+/** A size in the engine's syntax (`4g`, `512m`, `6291456`), in bytes. */
+export const bytes = (size: string): number => Number.parseInt(size, 10) * (MEMORY_UNITS[size.slice(-1).toLowerCase()] ?? 1);
+
+/**
+ * Node's heap under the memory limit (ORC-520): left to itself it stops around 2 GB in a far larger container. Three
+ * quarters, in MiB: the rest is for what a process holds outside its heap and for the other processes. No limit, no flag.
+ */
+function nodeHeapEnv(memory: string | undefined): string[] {
+  return memory === undefined ? [] : ['-e', `NODE_OPTIONS=--max-old-space-size=${Math.floor((bytes(memory) * 0.75) / 1024 ** 2)}`];
 }
 
 function mountArg(m: SandboxMount): string {
