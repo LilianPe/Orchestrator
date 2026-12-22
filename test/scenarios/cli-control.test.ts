@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { nothingReached, runDryRunCommand, runStatusCommand, runStopCommand, type ControlDeps, dryRunWaitMs } from '../../src/cli/control.js';
+import { nothingReached, runDryRunCommand, runStatusCommand, runStopCommand, type ControlDeps, dryRunWaitMs, delay } from '../../src/cli/control.js';
 import type { DryRun } from '../../src/core/dry-run.js';
 import { EventBus } from '../../src/server/live-feed.js';
 import { newTicketState, type FactoryEvent } from '../../src/core/types.js';
@@ -385,6 +385,8 @@ const STUCK = 'it may be stuck, check its log or restart it';
 
 // ORC-529: a dry run of long commands must not be given up on by the CLI.
 it("the CLI's wait for a dry run follows the instance's limit, never under two hours", () => {
+  expect(delay(dryRunWaitMs(20 * 60_000))).toBe('160 min');
+  expect(delay(dryRunWaitMs())).toBe('2 h');
   expect(dryRunWaitMs()).toBe(2 * 60 * 60_000);
   expect(dryRunWaitMs(60_000)).toBe(2 * 60 * 60_000);
   expect(dryRunWaitMs(60 * 60_000)).toBe(8 * 60 * 60_000);

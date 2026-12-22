@@ -76,7 +76,7 @@ interface State {
 const minutes = (ms: number) => Math.max(0, Math.round(ms / 60_000));
 
 /** A delay as the CLI tells it: in hours, minutes or seconds. */
-const delay = (ms: number) => (ms >= 3_600_000 ? `${ms / 3_600_000} h` : ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 1000} s`);
+export const delay = (ms: number) => (ms >= 3_600_000 && ms % 3_600_000 === 0 ? `${ms / 3_600_000} h` : ms >= 60_000 ? `${ms / 60_000} min` : `${ms / 1000} s`);
 
 /** A run in one line: what it runs, since when, and whether the heartbeat still holds it (ORC-220). */
 function runLine(run: Omit<RunRecord, 'token'>, now: number): string {
