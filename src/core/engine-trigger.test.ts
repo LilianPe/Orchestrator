@@ -74,6 +74,8 @@ describe('decide — one « Got it. » comment for delegations with nothing run 
   it.each([
     ['work ran', ran('dev')],
     ['a human stopped it', { type: 'ticket.blocked', reason: 'Stopped.', kind: 'stopped', at: 1000 }],
+    ['a human paused it from the dashboard', { type: 'ticket.blocked', reason: 'Paused.', kind: 'paused', at: 1000 }],
+    ['a human took it over', { type: 'ticket.blocked', reason: 'Taken over.', kind: 'taken_over', at: 1000 }],
     ['it was cancelled', ev('status.changed', { cancelled: true } as EventPayloads['status.changed'])],
   ])('comments again once %s', (_, event) => {
     // As if that work were over: only the series is under test.
