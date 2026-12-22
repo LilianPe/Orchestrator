@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -330,6 +330,42 @@ describe('runDryRun (ORC-408)', () => {
       side(origin, { '.factory/config.yml': `${CONFIG}setup_secrets: [NPM_TOKEN]\n` });
       const run = await runDryRun({ ...req, branch: 'feat/side' });
       expect(run.breaks).toEqual([expect.objectContaining({ kind: 'secret', step: 'config' })]);
+      expect(sandboxes.ran).toEqual([]);
+    });
+
+    it("its setup's model calls are not signed; the default branch's are as before", async () => {
+      const opened = async (branch?: string) => {
+        const { req, origin, sandboxes } = forge();
+        side(origin, { 'state.txt': 'green, on a side\n' });
+        const create = vi.spyOn(sandboxes, 'create');
+        await runDryRun(branch === undefined ? req : { ...req, branch });
+        return create.mock.calls.map(([r]) => r).filter((r) => r.network !== 'none').map((r) => r.unsigned ?? false);
+      };
+      expect(await opened('feat/side')).toEqual([true]);
+      expect(await opened()).toEqual([false]);
+    });
+
+    it('a branch pattern that collides with the default branch is red, as a launch would refuse it once merged', async () => {
+      const { req, origin, sandboxes } = forge();
+      side(origin, { '.factory/config.yml': `${CONFIG}branches:\n  pattern: "main/{id}"\n` });
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run.breaks).toEqual([expect.objectContaining({ kind: 'failure', step: 'config', output: expect.stringContaining('collides with the default branch main') })]);
+      expect(sandboxes.ran).toEqual([]);
+    });
+
+    it.each([
+      ['.factory', '.factory is not a folder'],
+      ['.factory/config.yml', '.factory/config.yml is not a file'],
+    ])('%s as a link is red, never read as no config', async (path, said) => {
+      const { req, origin, sandboxes } = forge();
+      git(origin, 'checkout', '-q', '-b', 'feat/side');
+      rmSync(join(origin, path), { recursive: true });
+      symlinkSync('elsewhere', join(origin, path));
+      git(origin, 'add', '-A');
+      git(origin, 'commit', '-q', '-m', 'link');
+      git(origin, 'checkout', '-q', 'main');
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run.breaks).toEqual([expect.objectContaining({ step: 'config', detail: expect.stringContaining(said) })]);
       expect(sandboxes.ran).toEqual([]);
     });
   });

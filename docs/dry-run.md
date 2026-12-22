@@ -49,7 +49,10 @@ reads it.
 
 **A commit or a branch nobody merged** (ORC-524) is code nobody reviewed. It runs as the default branch does, with no secret: a
 `setup` that declares `setup_secrets` stays refused (ORC-461). Its variables are those its own `.factory/config.yml` declares
-under `env`, with the values of `factory.yml`'s `repos[].env`, which holds no secret; `repos[].secrets` are never read. It is
+under `env`, with the values of `factory.yml`'s `repos[].env`, which holds no secret; `repos[].secrets` are never read. Its
+setup's calls to the Claude API are not signed with the factory's token. Its `.factory/config.yml` is checked as a launch would
+check it after the merge: a file in a folder, not a link, and branch names that do not collide with the default branch. These
+runs go one at a time by project, apart from the default branch's, which they never delay. It is
 recorded apart: it does not replace the default branch's last dry run, does not set the `main` maturity card, and neither refuses
 nor accepts a ticket.
 

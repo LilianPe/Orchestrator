@@ -144,6 +144,8 @@ export interface SealedSetupRequest {
   secrets: Record<string, string>;
   /** The repository's (ORC-309): started for the attempt, `DATABASE_URL` in the setup's environment, kept for its agent. */
   services?: readonly string[];
+  /** As `SandboxRequest.unsigned`. */
+  unsigned?: boolean;
   now: Date;
 }
 
@@ -167,6 +169,7 @@ export async function runSealedSetup(sandboxes: Pick<SandboxProvider, 'create' |
     requirements: { ...DEFAULT_REQUIREMENTS, services },
     ...(services.length ? { servicesOf: req.runId } : {}),
     mounts: req.mounts,
+    ...(req.unsigned ? { unsigned: true } : {}),
   });
   try {
     const purged = await setUpIn(sandboxes, box.id, req);

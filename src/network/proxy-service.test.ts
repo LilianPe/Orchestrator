@@ -88,6 +88,9 @@ describe('the egress proxy as a service of its own (ORC-203)', () => {
     try {
       expect(await modelCall(await daemon.open('run-1', LIMITED))).toBe('Bearer sk-ant-oat01-daemon');
       expect(await modelCall(await bare.open('run-2', LIMITED))).toBe('undefined');
+      // A run asked unsigned (ORC-524) gets no token, from the daemon or the proxy's own.
+      expect(await modelCall(await daemon.open('run-3', LIMITED, true))).toBe('undefined');
+      expect(await modelCall(await tokened.open('run-4', LIMITED, true))).toBe('undefined');
     } finally {
       await daemon.closeAll();
       await bare.closeAll();

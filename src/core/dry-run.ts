@@ -7,9 +7,9 @@ import { SHA } from '../adapters/workspace/git-workspaces.js';
 import { runAndRerun, settle, type CommandRun, type KnownFlaky, type Standing } from '../checks/flaky.js';
 import { isLockfile } from '../checks/diff-size.js';
 import { ANSI, logExcerpt } from '../checks/log-excerpt.js';
-import { parseRepoConfig, REPO_CONFIG_PATH, RepoConfigError, setupOf, setupSecretsRefusal, type RepoConfig } from '../config/repo-config.js';
+import { parseRepoConfig, REPO_CONFIG_DIR, REPO_CONFIG_PATH, RepoConfigError, setupOf, setupSecretsRefusal, type RepoConfig } from '../config/repo-config.js';
 import { IN_SANDBOX } from '../publish/extract.js';
-import { BASE, boxOpener, cloneGit, fetchFromForge, initHardenedClone, reportRun, show, testCommands, verifyCommand, withDeadline, within, zFields, type CloneGit } from './clean-verify.js';
+import { BASE, boxOpener, cloneGit, fetchFromForge, forgeDefaultBranch, initHardenedClone, reportRun, show, testCommands, verifyCommand, withDeadline, within, zFields, type CloneGit } from './clean-verify.js';
 import { MAIN_UNCHECKED } from './maturity.js';
 import { isBranchRefName } from './naming.js';
 import { utc } from './prompt.js';
@@ -397,14 +397,26 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   const git = cloneGit(req, cloneDir);
   await initHardenedClone(git);
   const sha = await fetchCommit(req, git, cloneDir);
+  // Code nobody reviewed: what a launch would refuse of it is said now, and its setup gets no model token either.
+  const aside = req.sha !== undefined || req.branch !== undefined;
   const files = await fingerprintFiles((...args) => git.raw('ls-tree', ...args), sha);
   const dryRun = (breaks: DryRunBreak[], ranSetup: readonly string[], ran: readonly string[]): DryRun => ({
-    id: req.runId, projectId: req.projectId, sha, ...(req.branch === undefined ? {} : { branch: req.branch }), target: req.sha || req.branch !== undefined ? 'commit' : 'main', ok: !breaks.length,
+    id: req.runId, projectId: req.projectId, sha, ...(req.branch === undefined ? {} : { branch: req.branch }), target: aside ? 'commit' : 'main', ok: !breaks.length,
     fingerprint: dryRunFingerprint({ setup: ranSetup, image: req.image, ...files }), breaks, commands: [...ran], startedAt, endedAt: req.now(),
   });
   let config: RepoConfig;
   try {
-    config = parseRepoConfig(await show(git, sha, REPO_CONFIG_PATH));
+    let defaultBranch: string | undefined;
+    if (aside) {
+      // As the launch reads it on the default branch (`makeRepoConfig`), once this is merged there.
+      const entry = async (path: string) => git.raw('ls-tree', '-z', sha, '--', path);
+      const dir = await entry(REPO_CONFIG_DIR);
+      if (dir && !dir.startsWith('040000 tree ')) throw new RepoConfigError([`${REPO_CONFIG_DIR} is not a folder (symbolic link, file or submodule)`]);
+      const file = await entry(REPO_CONFIG_PATH);
+      if (file && !/^100(?:644|755) blob /.test(file)) throw new RepoConfigError([`${REPO_CONFIG_PATH} is not a file (symbolic link, folder or submodule)`]);
+      defaultBranch = await within(forgeDefaultBranch(req, cloneDir), req.deadlineMs ?? DEADLINE_MS, "the forge no longer responds: the forge's default branch");
+    }
+    config = parseRepoConfig(await show(git, sha, REPO_CONFIG_PATH), defaultBranch === undefined ? {} : { defaultBranch });
   } catch (err) {
     if (!(err instanceof RepoConfigError)) throw err;
     const broke: DryRunBreak = { kind: 'failure', step: 'config', command: REPO_CONFIG_PATH, detail: brief(err.message.replaceAll('\n', ' ')), output: err.message };
@@ -432,7 +444,7 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   const vars: DryRunVariables = { env: config.env, provided: Object.keys(env), secrets: config.setupSecrets };
   if (setup.length) {
     try {
-      await runSealedSetup(sandboxes, { runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services: config.services, now: new Date(req.now()) });
+      await runSealedSetup(sandboxes, { runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
     } catch (err) {
       if (!(err instanceof SetupFailure)) throw err;
       const broke: DryRunBreak = err.exitCode === null
