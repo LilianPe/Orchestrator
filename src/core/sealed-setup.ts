@@ -215,7 +215,9 @@ async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id:
       const exitCode = cappedExit(code, started);
       if (exitCode === null) throw new SetupFailure(command, null, stdout + stderr, `${command} (timed out after ${VERIFY_TIMEOUT_MS / 60_000} min)`);
       // A cap of the counted reads is named (ORC-528): a ticket shows this message alone, never the output.
-      const refused = code === 0 ? undefined : TOO_MANY_READS.exec(stdout + stderr)?.[1];
+      // Never one that spells a secret of the setup: the output is the setup's own to write.
+      const said = code === 0 ? undefined : TOO_MANY_READS.exec(stdout + stderr)?.[1];
+      const refused = said && !Object.values(req.secrets).some((value) => holdsSecret(Buffer.from(said), value)) ? said : undefined;
       if (code !== 0) throw new SetupFailure(command, exitCode, stdout + stderr, refused ? `${command} (egress proxy: ${refused})` : command);
     }
   } finally {
