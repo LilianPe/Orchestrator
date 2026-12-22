@@ -9,7 +9,6 @@ import type { ActivityInput } from '../adapters/tracker/types.js';
 import { KEPT_PR, type EffectOutcome, type OutboxRow, type RunRecord } from '../store/types.js';
 import { describePr, START_SAID, verifySummary, type PrFacts } from '../publish/describe.js';
 import { composeResult, OutputRefused } from '../publish/output-policy.js';
-import { isRepoConfigFault } from '../config/repo-config.js';
 import type { Effect } from '../core/decision.js';
 import { blockFacts, composeBlockComment, type BlockFacts, type BlockStatus } from '../core/block-comment.js';
 import { mayPublish, RECONCILE_MS, reconcileTicket } from '../core/engine.js';
@@ -83,24 +82,17 @@ const bundleKey = (projectId: string, ticketId: string): string => `bundle-${pro
 export abstract class DaemonEffects extends DaemonChecks {
   /** All a PR about to be shown is composed from: what the event says, its title's model and its captures. */
   private async prFacts(project: ProjectRuntime, t: TicketState, c: Extract<Effect, { kind: 'publish' }>): Promise<PrFacts> {
-    const [title, captures] = await Promise.all([this.titleFormat(project, t), this.hostCaptures(project, t, c)]);
+    const [title, captures] = await Promise.all([this.titleFormat(t, c.runId), this.hostCaptures(project, t, c)]);
     return { ...publishFacts(t, c), ...title, ...captures };
   }
 
   /**
-   * The repository's model of the PR's title (ORC-511), from its config on the default branch, with what the ticket's labels
-   * give now; the tracker is read only for a repository that declares one. A config refused since `verify` costs the model, not the PR.
+   * The repository's model of the PR's title (ORC-511), from the config the run's launch read and kept, with what the ticket's
+   * labels give now; the tracker is read only for a repository that declares one.
    */
-  private async titleFormat(project: ProjectRuntime, t: TicketState): Promise<Pick<PrFacts, 'titleFormat'>> {
-    let config;
-    try {
-      config = await this.repoConfigOf(project, { fetch: false });
-    } catch (err) {
-      if (!isRepoConfigFault(err)) throw err;
-      this.log('warn', `${t.ticketId}: PR titled without the repository's model: ${err.message}`);
-      return {};
-    }
-    if (!config.prTitle) return {};
+  private async titleFormat(t: TicketState, runId: string): Promise<Pick<PrFacts, 'titleFormat'>> {
+    const config = (await this.d.store.getRun(runId))?.repoConfig;
+    if (!config?.prTitle) return {};
     const { labels } = await this.d.tracker.getIssue(t.ticketId);
     const scope = labelled(labels, config.prTitle.scopes);
     return { titleFormat: { pattern: config.prTitle.pattern, type: branchType(labels, config.branches), ...(scope ? { scope } : {}) } };
