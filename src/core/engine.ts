@@ -746,6 +746,7 @@ function stuckPending(out: Decision, ticket: TicketState, workflow: Workflow, { 
     return out;
   }
   const reason = `Error: the pending ${pending.job} could not be started: ${error}`;
+  if (pending.askedBy) out.effects.push({ kind: 'activity', type: 'response', body: reason, linearSessionId: pending.askedBy });
   return block(out, workflow, {
     kind: 'stuck',
     reason,
@@ -1711,7 +1712,7 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
   // Off the ticket with this decision: the start it makes is the outbox's now, at least once.
   out.events.push({ type: 'pending.cleared', job: pending });
   // A round was counted when it was decided; a human reply gave the rounds back (`unblock`): this start is the first of the new ones (ORC-190).
-  if (relaunchedByHuman(event, ticket)) humanRound(out, ticket, workflow, job, () => startAs(out, event, ticket, job, pending));
+  if (relaunchedByHuman(event, ticket)) humanRound(out, ticket, workflow, job, () => startAs(out, event, ticket, job, askedAgain(pending, event)));
   else startAs(out, event, ticket, job, pending);
   return out;
 }
@@ -1722,9 +1723,15 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
  */
 function liftOnWait(out: Decision, event: FactoryEvent, ticket: TicketState, lift: PendingJob): void {
   if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket);
-  const askedBy = askingSession(event);
-  out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift: askedBy ? { ...lift, askedBy } : lift } } });
+  const kept = relaunchedByHuman(event, ticket) ? askedAgain(lift, event) : lift;
+  out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift: kept } } });
   out.trace.push(`${LIFT_ON_WAIT}: ${lift.job}`);
+}
+
+/** A pending job a human relaunches is asked from where they do it: an earlier session was answered by the block, a comment has none (ORC-540). */
+function askedAgain({ askedBy: _, ...pending }: PendingJob, event: FactoryEvent): PendingJob {
+  const askedBy = askingSession(event);
+  return askedBy ? { ...pending, askedBy } : pending;
 }
 
 /** Starts `job` as `pending` was set aside: its input and its restrictions. */

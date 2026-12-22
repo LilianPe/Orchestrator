@@ -369,6 +369,19 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
       expect(out.events).toContainEqual({ type: 'ticket.patched', patch: { waitingOn: expect.objectContaining({ lift: { job: 'dev', input: 'feedback', askedBy: 's-dev' } }) } });
     });
 
+    it('a comment that resumes a pending job tells no earlier asker, a reply in a session does', () => {
+      const pendingJob = { job: 'dev-feedback', askedBy: 's-old' };
+      const state = blockedOn('dev-feedback', { blockKind: 'stuck', pendingJob });
+      expect(starts(decide(state, comment(), workflow))[0]).not.toHaveProperty('askedBy');
+      expect(starts(decide(state, reply(), workflow))[0]).toMatchObject({ askedBy: 's-dev' });
+    });
+
+    it('a pending job no settle could start is told to who asked for it', () => {
+      const dead = ev('effect.failed', { effectId: 'REL-1:1:0', kind: 'settle', eventId: 'e1', attempts: 3, error: 'database down' });
+      const out = decide(ticket({ activeRunId: undefined, activeJob: undefined, pendingJob: { job: 'dev-feedback', askedBy: 's-m' } }), dead, workflow);
+      expect(out.effects).toContainEqual({ kind: 'activity', type: 'response', linearSessionId: 's-m', body: expect.stringContaining('database down') });
+    });
+
     it('a start that died is told in it, with the reason of the block', () => {
       const dead = ev('effect.failed', { effectId: 'REL-1:1:0', kind: 'start_run', eventId: 'e1', attempts: 3, error: 'database down', askedBy: 's-m' });
       const out = decide(ticket({ activeRunId: undefined, activeJob: undefined }), dead, workflow);
