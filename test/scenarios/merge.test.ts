@@ -330,7 +330,7 @@ describe('the labels a repository requires to merge (ORC-510)', () => {
     expect(read).toHaveBeenCalled();
     expect(ready).not.toHaveBeenCalled();
     expect(h.forge.merges).toEqual([]);
-    expect(comments(h).at(-1)).toBe('I could not merge PR #3: Linear unavailable. A ticket still in Done goes back to Human Review.');
+    expect(comments(h).at(-1)).toBe('I could not merge PR #3: Linear unavailable. The ticket goes back to Human Review, unless it has left Done since.');
     expect(lastMove(h)).toBe('Human Review');
   });
 

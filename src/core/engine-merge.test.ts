@@ -165,7 +165,7 @@ describe('decide — Done by a human merges the PR (ORC-148)', () => {
     // Nothing was read in Linear since the failure: the move is made only on a ticket still in Done there (ORC-515).
     expect(decide(inReview({ logical: 'done' }), failed, workflow).effects).toEqual([
       { kind: 'move', to: 'human_review', keepReviewSha: true, ifDone: true },
-      { kind: 'comment', body: expect.stringMatching(/could not merge PR #7: GitHub API PUT \/pulls\/7\/merge: 502\. A ticket still in Done goes back to Human Review\./) },
+      { kind: 'comment', body: expect.stringMatching(/could not merge PR #7: GitHub API PUT \/pulls\/7\/merge: 502\. The ticket goes back to Human Review, unless it has left Done since\./) },
     ]);
     // Once a human took the ticket out of Done, the dead merge is only answered: no block, the ticket where the human put it.
     expect(decide(inReview({ logical: 'human_review' }), failed, workflow)).toMatchObject({ events: [], effects: [{ kind: 'comment', body: expect.stringMatching(/could not merge PR #7/) }] });

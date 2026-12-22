@@ -333,8 +333,8 @@ export abstract class DaemonEffects extends DaemonChecks {
       case 'move':
         if (c.ifDone) {
           // A status already the target's is this move's own write, met again by its replay: it goes on, and records it.
-          const { stateName } = await tracker.getIssue(ticketId);
-          if (stateName !== project.workflow.states.done && stateName !== project.workflow.states[c.to]) {
+          const { issue, left } = await this.doneInLinear(project, ticketId);
+          if (left && issue.stateName !== project.workflow.states[c.to]) {
             this.log('info', `move of ${ticketId} to ${c.to} dropped: the ticket is no longer in Done`);
             return { dropped: true };
           }
