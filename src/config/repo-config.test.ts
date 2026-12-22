@@ -69,12 +69,12 @@ describe('parseRepoConfig (.factory/config.yml, ORC-209)', () => {
       expect(parseRepoConfig('agent_language: en').agentLanguage).toBeUndefined();
     });
 
-    it.each([['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch']])('reads %s as %s', (code, name) => {
+    it.each([['fr', 'French'], ['de', 'German'], ['es', 'Spanish'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'], ['auto', 'auto']])('reads %s as %s', (code, name) => {
       expect(parseRepoConfig(`agent_language: ${code}`).agentLanguage).toBe(name);
     });
 
     it.each(['ja', 'French', 'FR', 'constructor', '[fr]', '12'])('refuses %s, naming the languages supported', (value) => {
-      expect(violations(`agent_language: ${value}`)).toEqual(['agent_language: one of en, fr, de, es, it, pt, nl expected']);
+      expect(violations(`agent_language: ${value}`)).toEqual(['agent_language: one of en, fr, de, es, it, pt, nl, auto expected']);
     });
   });
 
