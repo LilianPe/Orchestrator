@@ -259,6 +259,27 @@ Nothing else protects a job (ORC-283). A job-level or step-level `if:` on `githu
 
 When in doubt, `doctor` refuses: invalid or ambiguous YAML (multi-document, dynamic `on`, mistyped filters), environment not found or without required reviewers, `secrets: inherit` without a protected environment, `permissions:` it cannot read, a `GITHUB_TOKEN` without `permissions:`, GitHub API error, unreadable API response (never read as "no workflow", "no environment", "no reviewer" or "protected"), more than 1000 environments. A 404 on `.github/workflows` means "no CI"; a 404 on the App's installation or on its token is a configuration error: `doctor` refuses.
 
+### Exceptions (ORC-514)
+
+Some workflows are exposed on purpose, the deployment of a preview for one. `repos[].workflow_exceptions` of `factory.yml` records that choice, so that `doctor` stays green on it and a new refusal is not lost among the known ones:
+
+```yaml
+repos:
+  - id: app
+    github: org/app
+    linear_team: ENG
+    workflow_exceptions:
+      - workflow: .github/workflows/preview.yml
+        reason: Deploys the preview of a PR, with a token limited to the preview project
+```
+
+- Each names one workflow file by its path, never a pattern, and carries a reason: without one, or with a `*` or a `?`, the configuration is refused, by `factory up` as by `doctor`.
+- The workflow it names is shown as `verdict: warning`, with why it is exposed and the reason of the exception, and no longer fails the command. `Result: accepted` names the workflows excepted.
+- It covers the exposure of secrets or of a writable GITHUB_TOKEN alone: a workflow `doctor` cannot read stays refused.
+- An exception naming a workflow absent from the default branch, or accepted without it, is warned about as useless.
+- It is set on the server only, never in the repository: a PR of the agent's cannot grant itself one. The exception holds for the file whatever it becomes: review a change to an excepted workflow as one that reads secrets on the factory's branches.
+- Several entries of `repos` may name the checked repository: their exceptions add up.
+
 ### Examples
 
 Refusal:
@@ -295,7 +316,7 @@ jobs:
 
 `factory doctor` then displays `secrets: yes`, `protected environment: yes` and `verdict: accepted`. The CI without secrets can still run on the factory's branches beside it, in another job or workflow, without approval.
 
-`--json` produces the same verdict in an object `{ repoPath, accepted, host: { engine?, cgroupV2?, controllers?, rootless?, verdict, reasons }, branchProtection: { branch, classic, rules, pullRequestRulesets: [{ id, bypass }], verdict, reasons, warnings? }, installation: { id?, pinned?, permissions?, verdict (accepted, refused or unchecked), reasons, warnings? }, knowledge?: { github, installation?, pinned?, verdict, reasons }, workflows: [{ path, triggers, secrets, githubToken, factoryBranches, environments, protected, verdict, reasons }] }`, without any secret value (`githubToken`: the jobs whose token can write, with their rights; `host`: what the engine reported, its fields absent when it could not be asked or read).
+`--json` produces the same verdict in an object `{ repoPath, accepted, host: { engine?, cgroupV2?, controllers?, rootless?, verdict, reasons }, branchProtection: { branch, classic, rules, pullRequestRulesets: [{ id, bypass }], verdict, reasons, warnings? }, installation: { id?, pinned?, permissions?, verdict (accepted, refused or unchecked), reasons, warnings? }, knowledge?: { github, installation?, pinned?, verdict, reasons }, workflows: [{ path, triggers, secrets, githubToken, factoryBranches, environments, protected, verdict (accepted, warning or refused), reasons, exception?: { reason } }], uselessExceptions?: [{ workflow, reason, why }] }`, without any secret value (`githubToken`: the jobs whose token can write, with their rights; `host`: what the engine reported, its fields absent when it could not be asked or read).
 
 ### Limitations
 

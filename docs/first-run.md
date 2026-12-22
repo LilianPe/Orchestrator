@@ -226,7 +226,7 @@ GitHub App installation: accepted — installed without the Administration, Work
 
 and, with a knowledge base in `factory.yml`, `Knowledge base <owner>/<name>: accepted — the App's installation covers it with Contents (write): …` (ORC-481)
 
-then each GitHub Actions workflow with its verdict (or `No GitHub Actions workflow found.`), and `Result: accepted — …`, exit code `0`. When GitHub cannot be read, the verdicts above are still told, and the output ends with the error, `Cannot read the workflows: …` (or `Cannot read the environments: …`), without a `Result:` line, exit code `1`. What each refusal means:
+then each GitHub Actions workflow with its verdict (or `No GitHub Actions workflow found.`), and `Result: accepted — …`, exit code `0`. A workflow that exposes a secret or a writable GITHUB_TOKEN on purpose can be excepted in `factory.yml` with a reason: it shows as a warning and no longer refuses ([`github.md`](github.md#exceptions-orc-514)). When GitHub cannot be read, the verdicts above are still told, and the output ends with the error, `Cannot read the workflows: …` (or `Cannot read the environments: …`), without a `Result:` line, exit code `1`. What each refusal means:
 
 | Output | Cause | Fix |
 |---|---|---|
