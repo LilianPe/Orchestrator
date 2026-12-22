@@ -36,7 +36,7 @@ export const READ_REPEATS_MAX = 5;
 /** The places a lockfile can raise a cap to (ORC-528): the repository writes it, and it must not lift the cap altogether. */
 export const REPEAT_PLACES_MAX = 50;
 
-/** A refusal of `ReadCounter` in a command's output, the package's or asset's name as it is: no control character, and none of a link's or of markup's. */
+/** A refusal of `ReadCounter` in a command's output, the package's or asset's name as it is: no control character, no bracket, no backtick (who shows it quotes it as code). */
 export const TOO_MANY_READS = /egress proxy: (suspicious: [^\x00-\x1f\x7f\[\]<>`]{1,300}? in this run(?:, past its limit of \d+)?)/;
 
 /** The packages and repositories a run's counter follows: past them, a new one is refused (the proxy's memory). A big install reads ~3 000. */

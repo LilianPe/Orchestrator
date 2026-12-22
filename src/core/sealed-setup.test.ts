@@ -194,7 +194,7 @@ describe('runSealedSetup', () => {
     const refusal = 'suspicious: npm package ms 2.1.3 read 6 times in this run, past its limit of 5';
     const sandboxes = new FakeSandboxProvider();
     sandboxes.execResult = (argv) => ({ stdout: '', stderr: argv[0] === 'timeout' ? `npm error 403 403 egress proxy: ${refusal} - GET https://registry.npmjs.org/ms/-/ms-2.1.3.tgz\n` : '', code: argv[0] === 'timeout' ? 1 : 0 });
-    await expect(runSealedSetup(sandboxes, request(tree({}), { commands: ['npm ci'] }))).rejects.toThrow(`The worktree setup failed: npm ci (egress proxy: ${refusal})`);
+    await expect(runSealedSetup(sandboxes, request(tree({}), { commands: ['npm ci'] }))).rejects.toThrow(`The worktree setup failed: npm ci (egress proxy: \`${refusal}\`)`);
   });
 
   it('keeps any name a refusal carries, and none that spells a secret of the setup (ORC-528)', async () => {
@@ -204,7 +204,7 @@ describe('runSealedSetup', () => {
       return (await runSealedSetup(sandboxes, request(tree({}), { commands: ['npm ci'], secrets })).catch((e: Error) => e)) as Error;
     };
     const named = 'suspicious: repository o/r v1/foo_1.0~rc1.deb read 6 times in this run, past its limit of 5';
-    expect((await fail(named)).message).toBe(`The worktree setup failed: npm ci (egress proxy: ${named})`);
+    expect((await fail(named)).message).toBe(`The worktree setup failed: npm ci (egress proxy: \`${named}\`)`);
     expect((await fail(`suspicious: ${SECRET} in this run`, { TOKEN: SECRET })).message).toBe('The worktree setup failed: npm ci');
   });
 

@@ -218,7 +218,7 @@ async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id:
       // Never one that spells a secret of the setup: the output is the setup's own to write.
       const said = code === 0 ? undefined : TOO_MANY_READS.exec(stdout + stderr)?.[1];
       const refused = said && !Object.values(req.secrets).some((value) => holdsSecret(Buffer.from(said), value)) ? said : undefined;
-      if (code !== 0) throw new SetupFailure(command, exitCode, stdout + stderr, refused ? `${command} (egress proxy: ${refused})` : command);
+      if (code !== 0) throw new SetupFailure(command, exitCode, stdout + stderr, refused ? `${command} (egress proxy: \`${refused}\`)` : command);
     }
   } finally {
     // Its failure wins over the setup's: a container still alive holds the secret and can still write it, no agent may start.
