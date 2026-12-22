@@ -37,8 +37,7 @@ services:
       # OAuth client, from factory.yml (github.client_id, client_secret: env:...) or from these. Unset here, unset in the container.
       GH_APP_CLIENT_ID:
       GH_APP_CLIENT_SECRET:
-      # The App itself and its webhooks, as factory.yml names them or as their fallback. A GH_APP_KEY given as a path is read in this
-      # container: under ${FACTORY_DIR}/data. Unset here, unset in the container.
+      # A GH_APP_KEY given as a path is read in this container: under ${FACTORY_DIR}/data. Unset here, unset in the container.
       GH_APP_ID:
       GH_APP_KEY:
       GH_WEBHOOK_SECRET:
@@ -61,7 +60,6 @@ services:
       FACTORY_RUNNER_IMAGE: ${FACTORY_RUNNER_IMAGE:?définissez FACTORY_RUNNER_IMAGE (voir docker/runner.Dockerfile)}
       # The visual proof's capture image (ORC-404, docker/browser.Dockerfile): unset, a required proof stays unavailable, indicative.
       FACTORY_BROWSER_IMAGE:
-      # The limits of each run's container. Unset here, unset in the container, so the factory's defaults apply.
       FACTORY_SANDBOX_MEMORY:
       FACTORY_SANDBOX_CPUS:
       FACTORY_SANDBOX_PIDS:

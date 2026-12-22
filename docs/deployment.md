@@ -130,7 +130,11 @@ In a `.env` file next to `compose.yaml` (not versioned). `docker compose` refuse
 
 ### The App's private key
 
-`GH_APP_KEY` (or `github.private_key`) takes the PEM itself, or the path of the `.pem` file as `factoryd` sees it: a path of the host that compose does not mount does not exist in the container. Put the file under `$FACTORY_DIR/data`, mounted at the same path on both sides (`GH_APP_KEY=/srv/factory/data/github-app.pem` with `FACTORY_DIR=/srv/factory`), before the `chown` of the [first start](#first-start), then `chmod 600` it as `secrets.json`.
+`GH_APP_KEY` (or `github.private_key`) takes the PEM itself, or the path of the `.pem` file as `factoryd` sees it. Put the file under `$FACTORY_DIR/data`, mounted at the same path on both sides (`GH_APP_KEY=/srv/factory/data/github-app.pem` with `FACTORY_DIR=/srv/factory`). Once [the directories](#first-start) belong to the containers' uid 1000, only a container writes there:
+
+```bash
+docker run --rm -i -v "$FACTORY_DIR:/base" node:24.22.1-bookworm-slim sh -c 'umask 077 && cat > /base/data/github-app.pem && chown 1000:1000 /base/data/github-app.pem' < github-app.pem
+```
 
 ## First start
 
@@ -241,6 +245,8 @@ docker compose up -d
 ```
 
 Each image has its copy of the installation in `$FACTORY_DIR/install`. The old ones remain, since a container may still be running from one of them: remove them by hand once the update is done.
+
+**When moving to ORC-513:** compose now passes `GH_APP_ID`, `GH_APP_KEY`, `GH_WEBHOOK_SECRET` and `FACTORY_SANDBOX_*` to `factoryd`. A value left in `.env`, ignored until now, takes effect, and may prevent the start: a `GH_APP_KEY` path [the container does not have](#the-apps-private-key), an App id without its key or the reverse, a malformed limit. Check them before `docker compose up -d`. A `compose.override.yaml` that only passed them through can be removed.
 
 **When moving to ORC-317:** workspaces become separate repositories. A ticket whose directory is still a `git worktree` is refused at launch (« is not the one the factory created »): delete `workspaces/<project>/<ticket>/` and `workspaces/<project>/_trunk/`, then `git -C <repo_path> worktree prune`. An unpushed commit there would be lost: push it first, by hand. And an agent may have written into the git directory of a repository already entrusted to the factory: check its `config`, its `hooks/` and `info/attributes`, or better, reclone it. The fix protects against what an agent will write, not against what it has already left behind.
 
