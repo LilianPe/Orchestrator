@@ -24,6 +24,8 @@ Linear and GitHub call the server directly, in HTTPS (ORC-221): `<public_url>/we
 - **the host's reverse proxy** (the default): the server's own nginx, Caddy, Traefik or Apache, the operator's choice, forwards the public name to `http://127.0.0.1:4100`;
 - **the `caddy` service** of `compose.yaml`, for a server without one: `docker compose --profile tls up -d` (or `COMPOSE_PROFILES=tls` in `.env`). It takes ports 80 and 443 and a Let's Encrypt certificate for `FACTORY_PUBLIC_HOST` (`docker/Caddyfile`), and refuses to start without it.
 
+A server with no port open to the internet takes the first one, behind [Tailscale Funnel](#with-no-open-port-tailscale-funnel); `tailscaled` then holds the certificate, not the proxy.
+
 What the proxy must do, and nothing more:
 
 - **pass the `Host` on as the client sent it** (the public name, with its port when it is not 443). The interface refuses a write whose `Origin` is not that name (CSRF); the webhooks do not care. Caddy, Traefik and the `tls` profile keep it by default; nginx needs `proxy_set_header Host $http_host;`, Apache `ProxyPreserveHost On`;
@@ -68,9 +70,68 @@ usine.exemple.fr {
 }
 ```
 
-Both examples take `127.0.0.1:4100`: the port of `FACTORY_LOOPBACK_PORT` if it is set. To check it: `curl -sS https://usine.exemple.fr/health` answers `{"ok":…,"store":…,"takingTickets":…}` (from `factoryd`, not the proxy: open, the state alone, ORC-405) and `curl -sS https://usine.exemple.fr/api/state` 401 `{"error":"sign in with GitHub first"}`, and the deliveries of a Linear webhook (the application's page) and of a GitHub webhook (the App's *Advanced* tab) show a 200. A 401 there is the signature's (secret, clock), not the proxy's.
+Both examples take `127.0.0.1:4100`: the port of `FACTORY_LOOPBACK_PORT` if it is set. To check it: `curl -sS https://usine.exemple.fr/health` answers `{"ok":…,"store":…,"takingTickets":…}` (from `factoryd`, not the proxy: open, the state alone, ORC-405) and `curl -sS https://usine.exemple.fr/api/state` 401 `{"error":"sign in with GitHub first"}`, and the deliveries of a Linear webhook (the application's page) and of a GitHub webhook (the App's *Advanced* tab) show a 200. A 401 there is the signature's (secret, clock), not the proxy's. To check that `/agent` is blocked, ask for `/agent/mcp`: `curl -sS -o /dev/null -w '%{http_code}\n' https://usine.exemple.fr/agent/mcp` prints `404`, and `405` when the request reaches `factoryd` (which answers 404 by itself on every other path under `/agent`, so those prove nothing).
 
 **Smee and ngrok are for a workstation only, never the server** (ORC-221): `relay: { kind: none }` in production. The daemon refuses to start a smee relay with `dev: false` or with `dev: true` beside a `public_url`, and warns of one without `dev: true`, the development mode `factory init --dev` writes (ORC-444, ORC-446); `factory doctor` warns and fails as the start does. A smee channel is public, and it relays a re-encoded body ([`linear.md`](linear.md#3-webhooks-production-and-development)).
+
+### With no open port: Tailscale Funnel
+
+[Tailscale Funnel](https://tailscale.com/kb/1223/funnel) relays the public HTTPS to the server, which opens no port to the internet. `tailscaled`, on the server, terminates TLS with the tailnet's certificate and passes plain HTTP to a local port. Funnel goes through a Caddy on the host, never straight to `factoryd`: that would publish `/agent/mcp`.
+
+```
+Internet ──HTTPS──> Funnel relay ──HTTPS──> tailscaled ──HTTP──> Caddy (127.0.0.1:4180) ──> factoryd (127.0.0.1:4100)
+```
+
+**This example has not been tried on a real server**: it follows the documentation of Tailscale and Caddy, and, for the `Host`, the source of Tailscale.
+
+1. Caddy: add this block to `/etc/caddy/Caddyfile`, in place of the default `:80` site and of a public site of the factory (other sites stay), then `sudo systemctl reload caddy`. The site address is a port alone: Caddy then asks for no certificate and takes any `Host`, the public name included, and passes it on. `bind` keeps it on the loopback. `4100` is `FACTORY_LOOPBACK_PORT` if it is set.
+
+   ```caddyfile
+   :4180 {
+   	bind 127.0.0.1
+   	@agent path /agent /agent/*
+   	respond @agent 404
+   	reverse_proxy 127.0.0.1:4100
+   }
+   ```
+
+   `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4180/agent/mcp` prints `404` before anything is public.
+
+2. Funnel, in the background: it stays on after a reboot. It needs Tailscale 1.52 or later (the version that brought this command syntax), and MagicDNS, HTTPS certificates and the `funnel` node attribute on the tailnet ([prerequisites](https://tailscale.com/kb/1223/funnel)).
+
+   ```bash
+   sudo tailscale funnel --bg 4180        # prints the public URL, on port 443
+   sudo tailscale funnel status
+   sudo tailscale funnel --https=443 off  # to unpublish
+   ```
+
+   On port 8443 or 10000 instead, add `--https=8443` (or `--https=10000`) to the first command, and give that port to the last one.
+
+3. Set `public_url` in `data/factory.yml` to the URL Funnel printed, without a trailing `/`, and use that URL for the Linear application, the GitHub App and their webhooks ([First start](#first-start)):
+
+   ```yaml
+   public_url: https://usine.mon-tailnet.ts.net
+   ```
+
+   On a factory already running, `data/` is modified from a container only ([First start](#first-start)), and `public_url` is read at start: `docker compose restart factoryd`.
+
+4. Check from a machine outside the tailnet (the public name may take up to 10 minutes to resolve):
+
+   ```bash
+   curl -sS https://usine.mon-tailnet.ts.net/health                                             # {"ok":…}: the factory answers
+   curl -sS -o /dev/null -w '%{http_code}\n' https://usine.mon-tailnet.ts.net/agent/mcp         # 404: /agent is blocked
+   ```
+
+   A `405` on the second one means Funnel reaches `factoryd` without Caddy's block.
+
+Funnel's limits:
+
+- **ports**: only 443, 8443 or 10000; with 8443 or 10000, put the port in `public_url`;
+- **name**: the machine's, under the tailnet's domain (`<machine>.<tailnet>.ts.net`), not a domain of yours;
+- **size and duration of requests**: Tailscale documents no limit, and none was measured here. GitHub sends up to 25 MB and a take-over bundle up to 100 MB: check that they get through;
+- **bandwidth**: limited, not configurable, figures unpublished.
+
+The live stream (`/api/events`) needs no setting: Caddy does not buffer it. Whether it stays live through Funnel has not been checked.
 
 ## Why the same paths on both sides
 
