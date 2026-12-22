@@ -21,6 +21,12 @@ export interface TrackerIssue {
   creator?: { id: string; name: string; url: string };
 }
 
+/** A document linked to a ticket in the tracker (ORC-508), written by a human: untrusted, as the description is. */
+export interface TrackerDocument {
+  title: string;
+  content: string;
+}
+
 /** A ticket with its comments, each dated (ORC-376): what the replay of a closed ticket reads of it and of its linked tickets. */
 export interface DatedIssue {
   identifier: string;
@@ -91,6 +97,11 @@ export const teamOf = (identifier: string): string => identifier.split('-')[0]!;
  */
 export interface Tracker {
   getIssue(identifier: string): Promise<TrackerIssue>;
+  /**
+   * The documents linked to the ticket (ORC-508), oldest first, those the factory wrote itself left out (`document`): its specs
+   * are no design to read back. Rejects when they cannot all be read, never answers part of them.
+   */
+  attachedDocuments(identifier: string): Promise<TrackerDocument[]>;
   /**
    * The ticket with its comments, and the tickets related to it with theirs (ORC-376), each dated: the replay of a closed ticket
    * keeps what was there at its start (`ghost/history.ts`). Rejects an unknown ticket with `IssueNotFoundError`.
