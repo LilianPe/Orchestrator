@@ -14,6 +14,8 @@ const budgeted = (perTicketTokens = 44_000): FactoryYml => ({ budgets: { perStep
 const WITHIN = 'Worst case of factory/default: 44000 tokens and 4050 turns per ticket, within budgets.per_ticket_tokens 44000.';
 /** What it shows of the default tools of each agent step (ORC-383). */
 const TOOLS = ['Tools of each agent step of factory/default:', ...factoryDefault.steps.filter(isAgentStep).map((s) => `- ${s.id}: ${stepTools(s).join(', ')}`)];
+/** What it shows of the preset's models (ORC-538), after the tools. */
+const MODELS = ['Models of each step of factory/default:', '- intake: sonnet', '- spec_draft: sonnet', '- tests: sonnet', '- build: sonnet', '- review: opus', '- fix: sonnet', '- rebase: sonnet', '- ask: sonnet'];
 
 function repo(config?: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'factory-validate-'));
@@ -43,7 +45,7 @@ describe('factory validate (ORC-209)', () => {
       '.factory/config.yml valid: it only adds checks or prohibitions to the baseline.',
       'Warning, ignored entries (a branch that took untrusted content is refused until they are fixed):',
       '- sensitive_paths[1]: "../x": a path from the repository root is expected (no drive, no `..`, no absolute path in a brace)',
-      ...TOOLS,
+      ...TOOLS, ...MODELS,
       WITHIN,
     ]);
   });
@@ -145,7 +147,7 @@ describe('factory validate: the worst case of the preset (ORC-216)', () => {
   it('refuses a preset whose worst case exceeds the ticket cap', () => {
     expect(run(repo(), budgeted(43_999))).toEqual({
       code: 1,
-      out: ['no .factory/config.yml: the factory/default baseline applies as is.', ...TOOLS, 'Budgets of factory/default refused:', "- worst case 44000 tokens per ticket exceeds budgets.per_ticket_tokens 43999: lower a step's per_step_tokens or a counter of factory/default"],
+      out: ['no .factory/config.yml: the factory/default baseline applies as is.', ...TOOLS, ...MODELS, 'Budgets of factory/default refused:', "- worst case 44000 tokens per ticket exceeds budgets.per_ticket_tokens 43999: lower a step's per_step_tokens or a counter of factory/default"],
     });
   });
 
@@ -161,7 +163,7 @@ describe('factory validate: the worst case of the preset (ORC-216)', () => {
   it('refuses while the caps are still to set, rather than passing', () => {
     const { code, out } = run(repo(), {});
     expect(code).toBe(1);
-    expect(out.slice(1 + TOOLS.length)).toEqual([
+    expect(out.slice(1 + TOOLS.length + MODELS.length)).toEqual([
       'Budgets of factory/default refused:',
       ...AGENTS.map((s) => `- budgets.per_step_tokens.${s}: not set; the worst case of factory/default has no bound without it`),
       '- budgets.per_ticket_tokens: not set; the worst case of factory/default has no bound without it',
@@ -174,7 +176,7 @@ describe('factory validate: the worst case of the preset (ORC-216)', () => {
     it('says so, and still validates the rest', () => {
       expect(run(repo(), { ...budgeted(), maxDiff: 'off' })).toEqual({
         code: 0,
-        out: ['no .factory/config.yml: the factory/default baseline applies as is.', 'Disabled in factory.yml: max_diff.', ...TOOLS, WITHIN],
+        out: ['no .factory/config.yml: the factory/default baseline applies as is.', 'Disabled in factory.yml: max_diff.', ...TOOLS, ...MODELS, WITHIN],
       });
     });
 
@@ -184,7 +186,7 @@ describe('factory validate: the worst case of the preset (ORC-216)', () => {
         out: [
           'no .factory/config.yml: the factory/default baseline applies as is.',
           'Disabled in factory.yml: budgets.per_ticket_tokens.',
-          ...TOOLS,
+          ...TOOLS, ...MODELS,
           'Worst case of factory/default: 44000 tokens and 4050 turns per ticket, under no ticket cap.',
         ],
       });
@@ -199,7 +201,7 @@ describe('factory validate: the worst case of the preset (ORC-216)', () => {
         out: [
           'no .factory/config.yml: the factory/default baseline applies as is.',
           'Disabled in factory.yml: max_diff, budgets.per_step_tokens, budgets.per_ticket_tokens.',
-          ...TOOLS,
+          ...TOOLS, ...MODELS,
           'No worst case of factory/default in tokens: budgets.per_step_tokens is disabled.',
         ],
       });
@@ -265,5 +267,46 @@ describe('factory validate: the tools of each step (ORC-383)', () => {
     const { code, out } = run(repo('tools: { per_step: { review: [Read, Bash] } }\n'));
     expect(code).toBe(1);
     expect(out).toEqual(['.factory/config.yml refused:', expect.stringMatching(/^- tools\.per_step\.review: Bash: /)]);
+  });
+});
+
+describe('factory validate, the models (ORC-538)', () => {
+  const claude = (defaultModel: string, perStep?: Record<string, string>): FactoryYml => ({
+    ...budgeted(),
+    claude: { runtime: 'claude-code', accounts: [], active: 'a', defaultModel, ...(perStep ? { perStep } : {}) },
+  });
+
+  it('shows the model of each step, without a warning when the review keeps its own', () => {
+    const { code, out } = run(repo(), claude('m-default', { review: 'claude-opus-5-5' }));
+    expect(code).toBe(0);
+    expect(out).toContain('Models of each step of factory/default:');
+    expect(out).toContain('- build: m-default');
+    expect(out).toContain('- review: claude-opus-5-5');
+    expect(out).toContain('- ask: m-default');
+    expect(out.join('\n')).not.toContain('Warning: factory.yml: claude.default_model');
+  });
+
+  it("shows the preset's models without a claude section", () => {
+    const { out } = run(repo());
+    expect(out).toContain('- review: opus');
+    expect(out).toContain('- build: sonnet');
+  });
+
+  it('warns when default_model takes the review off its preset model', () => {
+    const { code, out } = run(repo(), claude('claude-sonnet-5-5'));
+    expect(code).toBe(0);
+    expect(out.join('\n')).toContain('Warning: factory.yml: claude.default_model (claude-sonnet-5-5)');
+  });
+
+  it('refuses a step the preset does not have', () => {
+    const { code, out } = run(repo(), claude('m', { reviw: 'm' }));
+    expect(code).toBe(1);
+    expect(out).toContain('- claude.per_step.reviw: not an agent step of factory/default');
+  });
+
+  it("reads them from factory.yml without its accounts' secrets", () => {
+    const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
+    writeFileSync(join(home, 'factory.yml'), 'claude: { runtime: claude-code, default_model: m, per_step: { review: r }, active: a, accounts: [{ name: a, token: env:UNSET_CLAUDE_TOKEN }] }\n');
+    expect(loadFactoryLimits(home).claude).toEqual({ defaultModel: 'm', perStep: { review: 'r' } });
   });
 });

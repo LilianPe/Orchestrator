@@ -134,6 +134,22 @@ describe('a restart during a run', () => {
     await h.orch.drained();
   });
 
+  it('reattaches with the model the attempt was launched with, not the one set since (ORC-538)', async () => {
+    const h = createHarness();
+    const runId = await heldRun(h);
+    const run = (await h.store.getRun(runId))!;
+    // A ticket with no frozen version reads the daemon's workflow, whose models factory.yml may have changed meanwhile.
+    await h.store.putTicket({ ...(await h.ticket()), workflowHash: undefined });
+    h.project.workflow.jobs[run.job]!.model = 'm-since';
+    const seen: unknown[] = [];
+    const attach = h.runner.attach.bind(h.runner);
+    h.runner.attach = (req) => (seen.push(req.model), attach(req));
+    await h.restart({ mode: 'brutal' });
+    expect(seen).toEqual(['sonnet']);
+    h.runner.release(runId);
+    await h.orch.drained();
+  });
+
   it('a start out of the queue without an effect, cut once launched, is not handed out to run again', async () => {
     const faults = new Faults({ point: 'run.written', mode: 'kill', nth: 2 });
     const h = createHarness({ faults, effectLeaseMs: 60_000 });

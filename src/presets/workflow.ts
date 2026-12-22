@@ -16,6 +16,8 @@ class WorkflowError extends Error {}
 
 /** What `factory.yml` says of the agent steps (ORC-136), by step name. */
 export interface StepSettings {
+  /** The model of each step, `default` for the others and `ask` (ORC-538). Neither: the job's own. */
+  models?: { default?: string | undefined; perStep?: Record<string, string> | undefined } | undefined;
   effort?: { default?: Effort; perStep?: Record<string, Effort> | undefined } | undefined;
   budgets?: { maxTurns?: Record<string, number> | undefined; perStepTokens?: Record<string, number> | undefined } | undefined;
   /** The built-in tools of a step, in place of its default (ORC-383): never more than the step and its network allow. */
@@ -45,8 +47,8 @@ const agentStepOf = (p: Preset, name: string): AgentStep | undefined => {
 export const agentStep = (name: string): AgentStep | undefined => agentStepOf(preset, name);
 
 /** A step named in `factory.yml` that the preset does not have would silently cap nothing. */
-function checkStepSettings({ effort, budgets, tools }: StepSettings): void {
-  const named = { 'claude.effort.per_step': effort?.perStep, 'budgets.max_turns': budgets?.maxTurns, 'budgets.per_step_tokens': budgets?.perStepTokens, 'tools.per_step': tools?.perStep };
+function checkStepSettings({ models, effort, budgets, tools }: StepSettings): void {
+  const named = { 'claude.per_step': models?.perStep, 'claude.effort.per_step': effort?.perStep, 'budgets.max_turns': budgets?.maxTurns, 'budgets.per_step_tokens': budgets?.perStepTokens, 'tools.per_step': tools?.perStep };
   for (const [where, steps] of Object.entries(named)) {
     for (const name of Object.keys(steps ?? {})) {
       if (!agentStep(name)) throw new WorkflowError(`factory.yml: ${where}.${name}: not an agent step of ${preset.name}`);
@@ -122,12 +124,13 @@ export function missingStatusWarning(p: { id: string; teamKey: string }, states:
 }
 
 /**
- * What a job takes from its agent step. The step sets the effort, `factory.yml` may change it; the step's turns are a
- * ceiling that `factory.yml` only lowers, as a step only narrows the network.
+ * What a job takes from its agent step. The step sets the effort, `factory.yml` may change it and the job's model; the
+ * step's turns are a ceiling that `factory.yml` only lowers, as a step only narrows the network.
  */
-function fromStep(step: AgentStep, own: RunLimits, settings: StepSettings): Pick<JobSpec, 'effort' | 'limits' | 'network' | 'tools'> {
+function fromStep(step: AgentStep, model: string, own: RunLimits, settings: StepSettings): Pick<JobSpec, 'model' | 'effort' | 'limits' | 'network' | 'tools'> {
   const tokens = settings.budgets?.perStepTokens?.[step.id];
   return {
+    model: settings.models?.perStep?.[step.id] ?? settings.models?.default ?? model,
     network: step.network,
     tools: settings.tools?.perStep?.[step.id] ?? stepTools(step),
     effort: settings.effort?.perStep?.[step.id] ?? step.effort,
@@ -161,7 +164,7 @@ function jobOf(p: Preset, name: string, b: Binding, perRun: RunLimits, settings:
   const red = redOf(p, step);
   return {
     name, step: step.id, queue, model, workspace, session, skill: skillOf(step, b), lens, cause, input, verify: [], repoChecks,
-    pickup, structuredOutput, red, ...fromStep(step, perRun, settings),
+    pickup, structuredOutput, red, ...fromStep(step, model, perRun, settings),
   };
 }
 
@@ -245,7 +248,7 @@ export function presetWorkflow(given: Preset, settings: StepSettings = {}, entry
     limits,
     workspace: { setup: [], portBase: 4200 },
     // The answer agent at every level: a question in a ticket's thread starts it directly (`askInThread`).
-    jobs: Object.fromEntries([...jobs, ASK].map((j) => [j.name, j])),
+    jobs: Object.fromEntries([...jobs, { ...ASK, model: settings.models?.default ?? ASK.model }].map((j) => [j.name, j])),
     ...(relay ? { relayJob: relay.name } : {}),
     preset: p,
     entry,
@@ -262,4 +265,25 @@ export function presetWorkflow(given: Preset, settings: StepSettings = {}, entry
  */
 export function defaultWorkflow(settings: StepSettings = {}): Workflow {
   return presetWorkflow(preset, settings);
+}
+
+/** The model each agent step that runs, and `ask`, gets in `wf`, in the preset's order (ORC-538). */
+export function stepModels(wf: Workflow): [string, string][] {
+  const jobs = Object.values(wf.jobs);
+  return [...wf.preset.steps.map((s) => s.id), ASK.name].flatMap((id) => {
+    const model = jobs.find((j) => (j.step ?? j.name) === id)?.model;
+    return model ? [[id, model] as [string, string]] : [];
+  });
+}
+
+/**
+ * The warning of a `claude.default_model` that alone takes the review off its preset model (ORC-538): `factory.yml` files
+ * written before it was applied hold one, and no `per_step.review`.
+ */
+export function reviewModelWarning(models: StepSettings['models']): string | undefined {
+  const review = agentStep('review')!.model;
+  const given = models?.default;
+  // The preset's own, or the alias of the review's job, which names the same family.
+  if (!given || models.perStep?.['review'] || given === review || given === BINDINGS['review']!.model) return undefined;
+  return `Warning: factory.yml: claude.default_model (${given}) replaces the preset's model of the review (${review}): set claude.per_step.review to keep it.`;
 }

@@ -42,7 +42,7 @@ import { ignoredWorkflowFilesOn, makeDryRunFiles, makeOriginUrl, makeRepoConfig,
 import { currentProjectIds, daemonSecretValues, effectiveInstance, homePaths, linearSettings, saveLinearTokens, sealSecretsAtRest, validatorWarnings } from '../config/instance.js';
 import { githubWebhookSecret, resolveGithubApp } from '../config/github-app.js';
 import { fantome, isFantome, projectEffects } from '../presets/fantome.js';
-import { defaultWorkflow, missingStatusWarning, presetWorkflow } from '../presets/workflow.js';
+import { defaultWorkflow, missingStatusWarning, presetWorkflow, reviewModelWarning, stepModels } from '../presets/workflow.js';
 import type { Workflow } from '../core/workflow.js';
 import { Replays, SANDBOXES_META } from '../ghost/delegate.js';
 import { startTime } from '../ghost/history.js';
@@ -261,6 +261,9 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
     const disabled = disabledControls(yml);
     const ticketCap = ticketCapOf(yml);
     if (disabled.length) log(`Disabled in factory.yml: ${disabled.join(', ')}.`);
+    log(`Models of each step: ${stepModels(workflow).map(([step, model]) => `${step} ${model}`).join(', ')}.`);
+    const reviewModel = reviewModelWarning(settings.models);
+    if (reviewModel) log(reviewModel);
     if (sandboxes && !claudeTokenOf()) log('Warning: no Claude token (claude.active in factory.yml, or CLAUDE_CODE_OAUTH_TOKEN): sandboxed runs will not be able to authenticate.');
     // No sandboxes only under the test harness's fake runner: `claude` runs in a sandbox or not at all (ORC-179).
     const runner: Runner = sandboxes
