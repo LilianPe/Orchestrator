@@ -193,7 +193,7 @@ export function parseAgentOutput(raw: unknown): { ok: true; output: AgentOutput 
 /**
  * Fields each under their cap can still add up past what the factory publishes of them (ORC-214, ORC-195): the recap past a
  * comment's cap, the PR description past a body's less `FACTS_ROOM`, the room the factory's own facts take, the spec past its
- * message's less `SPEC_FRAME` (ORC-212). Checked when the agent
+ * message's `SPEC_ROOM` (ORC-212). Checked when the agent
  * submits, so it shortens them within its run; never on a stored result, which was valid when it was written.
  */
 function publishedSizeIssues(o: AgentOutput): string[] {
