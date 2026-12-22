@@ -1,4 +1,4 @@
-import type { FeedbackItem, MessageKind } from './types.js';
+import type { ClarifyAnswer, FeedbackItem, MessageKind } from './types.js';
 
 /** The commands a message can be, answered by the factory itself, no model and no agent. */
 export const STOP_COMMAND = '/stop';
@@ -57,4 +57,9 @@ export function asksForChange(items: readonly FeedbackItem[]): boolean {
  */
 export function carriedAtLaunch(items: readonly FeedbackItem[]): FeedbackItem[] {
   return items.some(classified) ? forAgent(items) : [];
+}
+
+/** `items` without the replies that are decisions of the ticket (`clarify`, ORC-210): a run is given those as decisions. */
+export function undecided(items: readonly FeedbackItem[], decisions: readonly ClarifyAnswer[] = []): FeedbackItem[] {
+  return items.filter((i) => !decisions.some((d) => d.at === i.at && d.answer === i.body));
 }

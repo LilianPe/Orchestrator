@@ -158,6 +158,8 @@ A new run starts again from its own level (ORC-365). A delegation whose decision
 
 Each later attempt of the ticket carries its risk in its labels (`risk`, ORC-226).
 
+A ticket blocked at `intake` is relaunched by a reply, which may hold guidance for the work itself. `intake` reads it and leaves it in the human inbox: the spec drafted next gets it too, or the tests or the build when no spec comes first (ORC-516, [details](linear.md#human-messages-during-a-run)).
+
 Then the guard before In Progress: a failed deterministic check, a probable duplicate, a ticket out of scope or an incomplete ticket does not start, it goes to `clarify` ([below](#clarify-questions-reminder-and-expiry-orc-210)); nothing moves to In Progress. A complete ticket starts the spec (ORC-395). The guard's deterministic checks and the « blocked by » wait hold before the ticket's first run only: a ticket delegated again, whose ticket session the tests step started (ORC-217), is not checked again, nor is `dev` after `tests`.
 
 `intake` is the preset's entry, and a delegation starts it (ORC-395): its end goes on to `clarify`, then to the spec. The ticket stays in Todo through `intake` and `clarify`, then shows Spec from the spec's start until the build (Todo with `statuses: { spec_draft: off }`, ORC-457): the end that reaches `build` moves it to In Progress. A chain started at `build`, as only tests start it, has no intake before it: `dev`'s pickup checks then block directly, as before.

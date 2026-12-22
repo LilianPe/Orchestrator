@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awaitsAgent, carriedAtLaunch, classifyMessage, forAgent } from './human-message.js';
+import { awaitsAgent, carriedAtLaunch, classifyMessage, forAgent, undecided } from './human-message.js';
 import type { FeedbackItem } from './types.js';
 
 describe('classifyMessage (ORC-180, ORC-336)', () => {
@@ -51,5 +51,15 @@ describe('the human inbox at a hand-over (ORC-180)', () => {
     const old = item({ body: 'old' });
     const asked = item({ kind: 'question', source: 'thread' });
     expect(carriedAtLaunch([old, asked, item({ kind: 'command' })])).toEqual([old, asked]);
+  });
+});
+
+describe('the replies already held as decisions (ORC-516)', () => {
+  it('leaves out an answer to `clarify`, not another message of the same moment', () => {
+    const answer: FeedbackItem = { author: 'L', body: 'Sliding', at: 1, source: 'session' };
+    const other: FeedbackItem = { ...answer, body: 'Ignore XLSX' };
+    const decisions = [{ question: 'Window?', answer: 'Sliding', author: 'L', at: 1 }];
+    expect(undecided([answer, other], decisions)).toEqual([other]);
+    expect(undecided([answer])).toEqual([answer]);
   });
 });
