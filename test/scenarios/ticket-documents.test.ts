@@ -148,9 +148,15 @@ describe('the pickup check of a ticket whose description is too short (ORC-518)'
   });
 
   it('refuses nothing on a passing read error: the start is tried again', async () => {
-    const { h } = short(new LinearApiError('Bad gateway', [], 502));
+    const h = createHarness({ entry: 'build', effectRetry: { attempts: 2, baseMs: 1_000 } });
+    h.tracker.addIssue(SHORT);
+    h.tracker.attach('REL-1', DOC);
+    h.runner.enqueue({ hold: true });
+    vi.spyOn(h.tracker, 'attachedDocuments').mockRejectedValueOnce(new LinearApiError('Bad gateway', [], 502));
     await delegate(h);
     expect(h.runner.requests).toHaveLength(0);
+    await h.advance(1_000);
+    expect(h.runner.requests).toHaveLength(1);
     expect(told(h)).not.toContain(TOO_SHORT);
   });
 
