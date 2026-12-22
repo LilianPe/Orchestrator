@@ -33,6 +33,9 @@ export const READ_CAPS: ReadCaps = { versionsPerPackage: 10, assetsPerRepo: 5 };
  */
 export const READ_REPEATS_MAX = 5;
 
+/** The places a lockfile can raise a cap to (ORC-528): the repository writes it, and it must not lift the cap altogether. */
+export const REPEAT_PLACES_MAX = 50;
+
 /** The packages and repositories a run's counter follows: past them, a new one is refused (the proxy's memory). A big install reads ~3 000. */
 export const READ_NAMES_MAX = 20_000;
 
@@ -196,7 +199,7 @@ function countRepeats(found: readonly CountedRead[], repeats: Record<string, num
     const n = (places.get(readKey(r)) ?? 0) + 1;
     places.set(readKey(r), n);
     const name = `${r.kind}:${r.name}`;
-    if (n > (repeats[name] ?? 1)) repeats[name] = n;
+    if (n > (repeats[name] ?? 1)) repeats[name] = Math.min(n, REPEAT_PLACES_MAX);
   }
 }
 

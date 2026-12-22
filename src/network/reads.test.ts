@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIMITED } from './levels.js';
-import { COUNTED_HOSTS, countedRead, declaredReads, READ_CAPS, READ_NAMES_MAX, READ_REPEATS_MAX, ReadCounter, unusualReads } from './reads.js';
+import { COUNTED_HOSTS, countedRead, declaredReads, READ_CAPS, READ_NAMES_MAX, READ_REPEATS_MAX, REPEAT_PLACES_MAX, ReadCounter, unusualReads } from './reads.js';
 
 describe('countedRead (ORC-370)', () => {
   it('names an npm tarball by its package and version, scoped or not, on either registry host', () => {
@@ -107,6 +107,12 @@ describe('ReadCounter (ORC-370)', () => {
 describe('the reads a lockfile repeats (ORC-528)', () => {
   const lock = (...paths: [path: string, version: string][]) => JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(paths.map(([path, version]) => [path, { version }])) });
   const places = (name: string, version: string, n: number) => Array.from({ length: n }, (_, i): [string, string] => [`node_modules/p${i}/node_modules/${name}`, version]);
+
+  it('raises a cap no further than its bound, whatever a lockfile holds: a repository cannot lift it', async () => {
+    const packages = Object.fromEntries(Array.from({ length: REPEAT_PLACES_MAX + 10 }, (_, i) => [`node_modules/a${i}/node_modules/ms`, { version: '2.1.3' }]));
+    const lock = JSON.stringify({ packages });
+    expect((await declaredReads(async (file) => (file === 'package-lock.json' ? lock : undefined))).repeats).toEqual({ 'npm:ms': REPEAT_PLACES_MAX });
+  });
 
   it('declares, by npm package, the most places one of its versions is locked at, a package locked once aside', async () => {
     const text = lock(...places('picomatch', '4.0.7', 10), ...places('debug', '4.3.0', 5), ['node_modules/picomatch', '2.3.1'], ['node_modules/lodash', '4.17.21']);
