@@ -130,6 +130,8 @@ A question can be about a ticket the factory never worked on, one a person did b
 - **Pull requests linked in Linear** (the ticket's attachments), with their title, state, merge date and changed files, read on GitHub: 5 at most, within 6,000 bytes, on the first 100 files of each. What is left out is said. Only the project's repository is read: a PR of another one is named as not read, and the factory asks for no other right.
 - **Documents** linked to the ticket ([above](#documents-attached-to-the-ticket-orc-508)).
 
+The diff of the branch gives way to what the ticket brings (comments, PRs, documents): together they stay within the 60,000 the diff had alone.
+
 All of it is data, fenced in the prompt, written by others: never instructions. The answer agent stays read-only. A read that fails does not stop the answer: the prompt says it was not read, which is not « none ». A replayed ticket (ORC-376) gets none of this, both holding it as it is now.
 
 ### What the factory publishes (ORC-214)

@@ -25,7 +25,7 @@ import { dryRunRefusal } from '../core/dry-run.js';
 import { buildPrompt, formatFeedback, formatVerifyFailures, fitDocuments, readConventions, withHumanInbox, type PromptInput } from '../core/prompt.js';
 import { knowledgePrompt, type KbIndex } from '../knowledge/kb.js';
 import { searchAsked, searchCounted } from '../knowledge/preview-recipe.js';
-import { ANSWER_DOCUMENTS_MAX, formatComments, formatLinked, formatLinkedPrs, formatRunState, formatTicketState, formatTranscript, LINKED_PRS_MAX, prLinks, type ReadPr } from '../core/answer-context.js';
+import { ANSWER_DOCUMENTS_MAX, fitDiff, formatComments, formatLinked, formatLinkedPrs, formatRunState, formatTicketState, formatTranscript, LINKED_PRS_MAX, prLinks, type ReadPr } from '../core/answer-context.js';
 import { transcriptTail } from '../adapters/runner/transcript.js';
 import { carriedAtLaunch, forAgent, inboxUse, undecided } from '../core/human-message.js';
 import { branchAnew, heldByOther, pendingOf, samePending } from '../core/reduce.js';
@@ -979,7 +979,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       const claudeSessionId = held ?? this.newId();
       const sessionRole = roleOf(job, ticketSession);
       // The answer agent reads the run beside the question (ORC-182).
-      const runContext = sessionRole === 'answerer' ? await this.answerContext(project, t, issue) : undefined;
+      const runContext = sessionRole === 'answerer' ? await this.answerContext(project, t, issue, documents) : undefined;
 
       const vars = await this.repoVariablesOf(project, config);
       // A set-up worktree's setup runs again for each attempt's new services (ORC-309), without the secrets (the worktree
@@ -1205,7 +1205,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
    * PRs as they are now (ORC-541), none of them for a replayed ticket. A read that fails is said or left out:
    * the answer starts all the same.
    */
-  private async answerContext(project: ProjectRuntime, t: TicketState, issue: TrackerIssue): Promise<NonNullable<PromptInput['run']>> {
+  private async answerContext(project: ProjectRuntime, t: TicketState, issue: TrackerIssue, documents: PromptInput['documents']): Promise<NonNullable<PromptInput['run']>> {
     const quiet = <T>(what: string, io: Promise<T>): Promise<T | undefined> =>
       io.catch((err: Error) => {
         this.log('warn', `answer of ${t.ticketId}: ${what} not read: ${err.message}`);
@@ -1241,7 +1241,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
     const transcript = lines && formatTranscript(lines);
     const linked = formatLinked(issue.blockedBy);
     const ticket = project.replayed ? {} : { ticket: formatTicketState(issue), comments: said, prs };
-    return { ...ticket, state: formatRunState(t), ...(diff ? { diff } : {}), ...(transcript ? { transcript } : {}), ...(linked ? { linked } : {}) };
+    const added = [said, prs, ...(documents === 'unread' ? [] : (documents ?? []).map((d) => d.content))];
+    return { ...ticket, state: formatRunState(t), ...(diff ? { diff: fitDiff(diff, added) } : {}), ...(transcript ? { transcript } : {}), ...(linked ? { linked } : {}) };
   }
 
   /** A saving of tokens, never a reason to block a ticket: whatever goes wrong, the run starts without the list. */

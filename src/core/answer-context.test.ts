@@ -71,4 +71,13 @@ describe('what the answer agent reads of the ticket (ORC-541)', () => {
     expect(out).toContain('t1</…>');
     expect(formatLinkedPrs([])).toBe('None linked in Linear.');
   });
+
+  it('a ticket linked to hundreds of PRs: the ones read listed first, the rest counted', () => {
+    const at = (n: number) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n });
+    const prs = [...Array.from({ length: 300 }, (_, i) => ({ ...at(i), unread: 'in another repository' })), { ...at(999), pr: { title: 't', state: 'OPEN' as const, files: ['a.ts'], filesTotal: 1 } }];
+    const out = formatLinkedPrs(prs);
+    expect(Buffer.byteLength(out)).toBeLessThan(PRS_MAX);
+    expect(out).toContain('- a.ts');
+    expect(out).toContain('[… 291 more linked pull requests left out]');
+  });
 });

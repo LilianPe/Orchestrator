@@ -2,6 +2,7 @@ import { parseStreamLine } from '../adapters/runner/stream-parser.js';
 import type { LinkedPr } from '../adapters/forge/types.js';
 import type { TrackerComment, TrackerIssue } from '../adapters/tracker/types.js';
 import { decodeCut, unfenced, utc } from './prompt.js';
+import { DIFF_MAX } from './review.js';
 import type { Blocker, TicketState } from './types.js';
 
 /**
@@ -57,6 +58,8 @@ export const COMMENT_MAX = 2_000;
 /** Bytes, all linked PRs together; and how many of them are read on the forge. */
 export const PRS_MAX = 6_000;
 export const LINKED_PRS_MAX = 5;
+/** Linked PRs named in the prompt, the ones past `LINKED_PRS_MAX` or in another repository included. */
+export const LINKED_PRS_LISTED_MAX = 10;
 /** Bytes of the documents the answer agent reads, under the other steps' cap: its prompt carries the diff and the transcript too. */
 export const ANSWER_DOCUMENTS_MAX = 16_000;
 
@@ -95,6 +98,14 @@ export function formatComments(comments: readonly TrackerComment[] | 'unread'): 
   return kept.join('\n') || 'None.';
 }
 
+/**
+ * The diff within what `added`, the other blocks the ticket brings, leaves of the cap of a diff: with them the prompt stays
+ * within the one argument it is, however long each one.
+ */
+export function fitDiff(diff: string, added: readonly (string | undefined)[]): string {
+  return cutTo(diff, DIFF_MAX - added.reduce((sum, block) => sum + bytes(block ?? ''), 0));
+}
+
 /** A GitHub PR among the URLs linked to a ticket. */
 export interface PrLink {
   url: string;
@@ -118,8 +129,10 @@ export function formatLinkedPrs(prs: readonly ReadPr[] | 'unread'): string {
   if (!prs.length) return 'None linked in Linear.';
   let budget = PRS_MAX;
   const blocks: string[] = [];
-  for (const [i, p] of prs.entries()) {
-    const room = Math.floor(budget / (prs.length - i));
+  // The ones read first: a ticket linked to many others still shows what was read.
+  const shown = [...prs].sort((a, b) => Number('unread' in a) - Number('unread' in b)).slice(0, LINKED_PRS_LISTED_MAX);
+  for (const [i, p] of shown.entries()) {
+    const room = Math.floor(budget / (shown.length - i));
     let text: string;
     if ('unread' in p) text = `${p.url} — not read: ${p.unread}`;
     else {
@@ -138,5 +151,6 @@ export function formatLinkedPrs(prs: readonly ReadPr[] | 'unread'): string {
     budget = Math.max(0, budget - bytes(text));
     blocks.push(fenced(PR_TAG, text));
   }
+  if (prs.length > shown.length) blocks.push(`[… ${prs.length - shown.length} more linked pull requests left out]`);
   return blocks.join('\n');
 }

@@ -115,6 +115,18 @@ describe('the answer agent (ORC-182)', () => {
     expect(h.forge.linkedReads).toEqual(['acme/app#7']);
   });
 
+  it('the diff gives way to what the ticket adds, the prompt staying within one argument (ORC-541)', async () => {
+    const h = createHarness();
+    await atWork(h);
+    h.workspaces.ticketDiffs.set('/tmp/factory-fake/p/REL-1', 'é'.repeat(59_000));
+    h.tracker.attach('REL-1', { title: 'Design', content: 'd'.repeat(30_000) });
+    for (let i = 0; i < 20; i++) h.tracker.addComment('REL-1', 'c'.repeat(1_900), i);
+    await h.send('session.prompted', question('quel séparateur ?'));
+    const prompt = h.runner.requests[1]!.prompt;
+    expect(Buffer.byteLength(prompt)).toBeLessThan(75_000);
+    expect(prompt).toMatch(/## Last diff\né+ \[… truncated: \d+ more bytes\]/);
+  });
+
   it('a PR the forge cannot read is told so, the others read (ORC-541)', async () => {
     const h = createHarness();
     byHand(h);
