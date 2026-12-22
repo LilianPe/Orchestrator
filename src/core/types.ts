@@ -313,9 +313,10 @@ export interface EventPayloads {
   'pr.conflicted': PrPayload & { headSha: string; baseRef: string };
   /**
    * The factory's merge refused (ORC-148): a push since the review, a PR not mergeable. `reason` is for the human;
-   * `headMoved`: refused for a push since the review, whose new commits go through the AI review again.
+   * `headMoved`: refused for a push since the review, whose new commits go through the AI review again. `leftDone` (ORC-515):
+   * a human took the ticket out of Done in Linear, where it stays.
    */
-  'pr.merge_refused': PrPayload & { reason: string; headMoved?: boolean };
+  'pr.merge_refused': PrPayload & { reason: string; headMoved?: boolean; leftDone?: true };
   /** The verified commit is on the forge and its PR open (ORC-125), or the branch holds nothing to publish. The job's end applies (`nextOf`). */
   /**
    * `empty`: the run committed nothing, and no PR was opened (ORC-170). `before`: the head the push went over (ORC-438), none when

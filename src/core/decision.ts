@@ -32,8 +32,8 @@ export type Effect =
    * replace the head the factory published last, and that head only.
    */
   | { kind: 'publish'; runId: string; job: string; sha: string; output?: AgentOutput; commands?: readonly string[]; rewrite?: true; visualProof?: VisualProof; quality?: DiffQuality; properties?: PropertyRerun }
-  /** `keepReviewSha`: a move back to Human Review that concludes no work of the factory keeps the reviewed commit (ORC-148). */
-  | { kind: 'move'; to: LogicalState; keepReviewSha?: true }
+  /** `keepReviewSha`: a move back to Human Review that concludes no work of the factory keeps the reviewed commit (ORC-148). `ifDone`: made only while Linear still shows the ticket in Done (ORC-515). */
+  | { kind: 'move'; to: LogicalState; keepReviewSha?: true; ifDone?: true }
   | { kind: 'labels'; add: string[]; remove: string[] }
   | { kind: 'comment'; body: string }
   /** The standard comment of a block (ORC-196): its fields decided here, its text composed when it is written. */

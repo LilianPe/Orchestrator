@@ -160,11 +160,20 @@ describe('decide — Done by a human merges the PR (ORC-148)', () => {
 
   it('a merge effect that died (GitHub down past its retries) sends the ticket back to Human Review: Done no longer says merged', () => {
     const failed = { ...ev('effect.failed', { effectId: 'REL-1:4:0', kind: 'merge', eventId: 'e-status.changed', attempts: 8, error: 'GitHub API PUT /pulls/7/merge: 502' }), taint: 'trusted' as const };
-    expect(decide(inReview({ logical: 'done' }), failed, workflow).effects).toEqual(backToReview(/could not merge PR #7: GitHub API PUT \/pulls\/7\/merge: 502/));
+    // Nothing was read in Linear since the failure: the move is made only on a ticket still in Done there (ORC-515).
+    expect(decide(inReview({ logical: 'done' }), failed, workflow).effects).toEqual([
+      { kind: 'move', to: 'human_review', keepReviewSha: true, ifDone: true },
+      { kind: 'comment', body: expect.stringMatching(/could not merge PR #7: GitHub API PUT \/pulls\/7\/merge: 502\. A ticket still in Done goes back to Human Review\./) },
+    ]);
     // Once a human took the ticket out of Done, the dead merge is only answered: no block, the ticket where the human put it.
     expect(decide(inReview({ logical: 'human_review' }), failed, workflow)).toMatchObject({ events: [], effects: [{ kind: 'comment', body: expect.stringMatching(/could not merge PR #7/) }] });
     // A ticket delivered after all (merged on GitHub) is left as it is.
     expect(decide(inReview({ logical: 'done', prState: 'MERGED' }), failed, workflow).effects).toEqual([]);
+  });
+
+  it('a merge refused on a ticket Linear no longer shows in Done is only answered, though the factory still knows it there (ORC-515)', () => {
+    const out = decide(inReview({ logical: 'done' }), ev('pr.merge_refused', { number: 7, url: 'u', branch: 'b', reason: 'the ticket is no longer in Done', headMoved: false, leftDone: true }), workflow);
+    expect(out.effects).toEqual([{ kind: 'comment', body: 'I did not merge PR #7: the ticket is no longer in Done.' }]);
   });
 
   it('a merge refused for another reason (PR not mergeable) sends the ticket back to Human Review, the reviewed commit kept', () => {

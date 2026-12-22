@@ -1989,11 +1989,15 @@ function pushChecked(out: Decision, event: FactoryEvent<'verify.passed' | 'verif
   return block(out, workflow, { kind: 'human_push', reason, ...at, tried: [`Checked the pushed commit ${head.slice(0, 12)} in a fresh clone of the forge: green.`], question: `Shall I go on? Move the ticket to AI Review to have your commits reviewed, or ${resume}` });
 }
 
-/** The ticket goes back to Human Review (ORC-148): nothing merged, `reason` answered in the ticket. */
-function backToReview(out: Decision, reason: string): Decision {
+/**
+ * The ticket goes back to Human Review (ORC-148): nothing merged, `reason` answered in the ticket. `ifDone`: nothing was
+ * read in Linear since the failure, so the move is made only on a ticket still in Done there (ORC-515).
+ */
+function backToReview(out: Decision, reason: string, o: { ifDone?: true } = {}): Decision {
   out.trace.push(`not merged: ${reason}`);
   // The commit under review stays the one shown: a head pushed since is never taken as reviewed.
-  out.effects.push({ kind: 'move', to: 'human_review', keepReviewSha: true }, { kind: 'comment', body: `${reason} The ticket goes back to Human Review.` });
+  const back = o.ifDone ? 'A ticket still in Done goes back to Human Review.' : 'The ticket goes back to Human Review.';
+  out.effects.push({ kind: 'move', to: 'human_review', keepReviewSha: true, ...o }, { kind: 'comment', body: `${reason} ${back}` });
   return out;
 }
 
@@ -2032,7 +2036,8 @@ function doneMerge(out: Decision, event: FactoryEvent<'status.changed'>, state: 
  * factory emits no `status.changed`; its success shows the new head in Human Review, the commit the next Done merges.
  * Only that job starts. Any other refusal, a blocked ticket (it waits for a human) or a workflow with no AI
  * review goes back to Human Review, the reviewed commit kept. A refusal that arrives once a human moved the ticket on
- * from Done (an effect replayed late) is only answered: the ticket stays where the human put it. A PR known merged
+ * from Done (an effect replayed late, as the factory knows it or as the merge just read it in Linear, `leftDone`) is only
+ * answered: the ticket stays where the human put it. A PR known merged
  * meanwhile (on GitHub) is delivered: nothing is answered.
  */
 function mergeRefused(out: Decision, event: FactoryEvent<'pr.merge_refused'>, ticket: TicketState | undefined, workflow: Workflow): Decision {
@@ -2042,7 +2047,7 @@ function mergeRefused(out: Decision, event: FactoryEvent<'pr.merge_refused'>, ti
     out.trace.push(`not merged: ${event.payload.reason}, but the PR is merged`);
     return out;
   }
-  if (ticket?.logical !== 'done') {
+  if (event.payload.leftDone || ticket?.logical !== 'done') {
     out.trace.push(`not merged: ${event.payload.reason}, the ticket left where it is`);
     out.effects.push({ kind: 'comment', body: refused });
     return out;
@@ -2722,7 +2727,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       // human took it out of Done meanwhile, the merge was given up: only answered, as a late refusal is.
       if (kind === 'merge' && ticket.prState !== 'MERGED') {
         const failed = `I could not merge PR #${ticket.prNumber}: ${error}.`;
-        if (ticket.logical === 'done') return backToReview(out, failed);
+        if (ticket.logical === 'done') return backToReview(out, failed, { ifDone: true });
         out.trace.push(`merge died, the ticket left Done (${ticket.logical}): answered only`);
         out.effects.push({ kind: 'comment', body: failed });
         return out;

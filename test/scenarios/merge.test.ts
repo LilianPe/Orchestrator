@@ -324,12 +324,12 @@ describe('the labels a repository requires to merge (ORC-510)', () => {
     const h = await inHumanReview(required);
     carry(h, 'Reviewed');
     const ready = vi.spyOn(h.forge, 'markPrReady');
-    const read = vi.spyOn(h.tracker, 'getIssue').mockRejectedValue(new Error('Linear unavailable'));
+    const read = vi.spyOn(h.tracker, 'getIssue').mockRejectedValueOnce(new Error('Linear unavailable'));
     await done(h);
     expect(read).toHaveBeenCalled();
     expect(ready).not.toHaveBeenCalled();
     expect(h.forge.merges).toEqual([]);
-    expect(comments(h).at(-1)).toBe('I could not merge PR #3: Linear unavailable. The ticket goes back to Human Review.');
+    expect(comments(h).at(-1)).toBe('I could not merge PR #3: Linear unavailable. A ticket still in Done goes back to Human Review.');
     expect(lastMove(h)).toBe('Human Review');
   });
 
@@ -357,4 +357,101 @@ describe('the labels a repository requires to merge (ORC-510)', () => {
     expect(h.forge.merges).toEqual([]);
     expect(comments(h).at(-1)).toMatch(/none of the labels this repository requires to merge/);
   });
+});
+
+/** ORC-515: a merge retried after an outage reads the ticket's status in Linear, whatever the factory last knew of it. */
+describe('a merge retried after an outage, on a ticket taken out of Done meanwhile (ORC-515)', () => {
+  const retried = { effectRetry: { attempts: 6, baseMs: 1_000, capMs: 1_000 } };
+  const done = (h: Harness) => h.send('status.changed', { from: 'human_review', to: 'done' }, 'REL-1', { actor: 'user-lilian' });
+  const retry = async (h: Harness, times = 8) => {
+    for (let i = 0; i < times; i++) await h.advance(1_000);
+  };
+  const outages = {
+    Linear: (h: Harness) => vi.spyOn(h.tracker, 'getIssue').mockRejectedValue(new Error('Linear unavailable')),
+    GitHub: (h: Harness) => vi.spyOn(h.forge, 'findPr').mockRejectedValue(new Error('GitHub unavailable')),
+  };
+  /** The human's move in Linear; `heard`: the factory got its webhook too. */
+  const moveOut = async (h: Harness, heard: boolean) => {
+    if (heard) await h.send('status.changed', { from: 'done', to: 'dev' }, 'REL-1', { actor: 'user-lilian' });
+    else h.tracker.issues.get('REL-1')!.stateName = 'In Progress';
+  };
+  const movesAfterDone = (h: Harness, from: number) => h.tracker.calls.slice(from).filter((c) => c.method === 'moveTo');
+
+  for (const [name, outage] of Object.entries(outages)) {
+    for (const heard of [true, false]) {
+      it(`merges nothing after a ${name} outage, the move ${heard ? 'heard' : 'not heard yet'}: the ticket stays where it was put, and says why`, async () => {
+        const h = await inHumanReview(retried);
+        const spy = outage(h);
+        await done(h);
+        await moveOut(h, heard);
+        const calls = h.tracker.calls.length;
+        spy.mockRestore();
+        await retry(h);
+        expect(h.forge.merges).toEqual([]);
+        expect(movesAfterDone(h, calls)).toEqual([]);
+        expect(h.tracker.issues.get('REL-1')!.stateName).toBe('In Progress');
+        expect(comments(h).at(-1)).toBe('I did not merge PR #3: the ticket is no longer in Done, it is in "In Progress" in Linear.');
+      });
+    }
+
+    it(`merges once a ${name} outage ends, the ticket still in Done`, async () => {
+      const h = await inHumanReview(retried);
+      const spy = outage(h);
+      await done(h);
+      expect(h.forge.merges).toEqual([]);
+      spy.mockRestore();
+      await retry(h);
+      expect(h.forge.merges).toEqual([{ number: 3, sha: 'abc123' }]);
+    });
+  }
+
+  it('merges nothing while the status cannot be read, and retries the effect', async () => {
+    const h = await inHumanReview(retried);
+    const read = vi.spyOn(h.tracker, 'getIssue').mockRejectedValue(new Error('Linear unavailable'));
+    const ready = vi.spyOn(h.forge, 'markPrReady');
+    await done(h);
+    await retry(h, 2);
+    expect(read.mock.calls.length).toBeGreaterThan(1);
+    expect(ready).not.toHaveBeenCalled();
+    expect(h.forge.merges).toEqual([]);
+  });
+
+  it('a saved refusal replayed once the ticket left Done moves it nowhere', async () => {
+    let failures = 3;
+    const h = await inHumanReview({
+      ...retried,
+      wrapStore: (inner) =>
+        Object.assign(Object.create(inner) as Store, {
+          appendInbox: async (e: Parameters<Store['appendInbox']>[0]) => {
+            if (e.id.startsWith('merge-refused:') && failures > 0) {
+              failures--;
+              throw new Error('inbox unavailable');
+            }
+            return inner.appendInbox(e);
+          },
+        }),
+    });
+    h.forge.setPr(BRANCH, { ...PR, state: 'OPEN', headSha: 'abc123', checks: 'fail', failedChecks: ['test'] });
+    await done(h);
+    await moveOut(h, false);
+    const calls = h.tracker.calls.length;
+    await retry(h);
+    expect(failures).toBe(0);
+    expect(movesAfterDone(h, calls)).toEqual([]);
+    expect(comments(h).at(-1)).toContain('the ticket is no longer in Done');
+  });
+
+  for (const heard of [true, false]) {
+    it(`a merge dead after its last attempt, the move ${heard ? 'heard' : 'not heard'}, leaves the ticket where it was put`, async () => {
+      const h = await inHumanReview({ effectRetry: { attempts: 3, transientWindowMs: 0, baseMs: 1_000, capMs: 1_000 } });
+      outages.GitHub(h);
+      await done(h);
+      await moveOut(h, heard);
+      const calls = h.tracker.calls.length;
+      await retry(h);
+      expect(h.forge.merges).toEqual([]);
+      expect(movesAfterDone(h, calls)).toEqual([]);
+      expect(comments(h).at(-1)).toMatch(/^I could not merge PR #3: GitHub unavailable\./);
+    });
+  }
 });
