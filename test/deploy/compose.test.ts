@@ -73,6 +73,14 @@ describe('compose.yaml (ORC-203)', () => {
     expect(names.filter((k) => /TOKEN|KEY|SECRET|PASSWORD|DATABASE/.test(k))).toEqual([]);
   });
 
+  it.each(['FACTORY_SANDBOX_MEMORY', 'FACTORY_SANDBOX_CPUS', 'FACTORY_SANDBOX_PIDS', 'GH_APP_ID', 'GH_APP_KEY', 'GH_APP_INSTALLATION_ID', 'GH_WEBHOOK_SECRET', 'FACTORY_POSTGRES_IMAGE', 'FACTORY_MESSAGE_MODEL'])(
+    'passes %s through to factoryd as it is, and to no other service (ORC-513)',
+    (name) => {
+      expect(factoryd.environment).toHaveProperty(name, null);
+      for (const s of [proxy, postgres, caddy]) expect(JSON.stringify(s)).not.toContain(name);
+    },
+  );
+
   it('points factoryd at the proxy service, and the proxy back at the agent API', () => {
     expect(factoryd.environment!['FACTORY_EGRESS_CONTROL']).toMatch(/\/data\/network\/control\.sock$/);
     expect(proxy.environment!['FACTORY_EGRESS_CONTROL']).toBe(factoryd.environment!['FACTORY_EGRESS_CONTROL']);

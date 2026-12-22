@@ -41,6 +41,11 @@ const env = {
   FACTORY_SECRETS_KEY: 'recette-secrets-key-recette-secrets-key-0123',
   POSTGRES_PASSWORD: 'recettepostgres',
   ANTHROPIC_API_KEY: 'sk-recette-unused',
+  // Passed through by compose (ORC-513): emptied, so that the machine's own never reach the daemon.
+  GH_APP_ID: '',
+  GH_APP_KEY: '',
+  GH_APP_INSTALLATION_ID: '',
+  GH_WEBHOOK_SECRET: '',
 };
 
 const compose = (...args: string[]) =>
