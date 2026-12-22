@@ -857,7 +857,10 @@ export abstract class DaemonEffects extends DaemonChecks {
     const saved = key.replay ? await this.d.store.getMeta(mark) : undefined;
     if (saved) {
       const { left } = await this.doneInLinear(project, t.ticketId);
-      return this.refuseMerge(project, t, key, left ?? upcastMergeRefusal(saved));
+      let refusal = left ?? upcastMergeRefusal(saved);
+      // Saved out of Done, the ticket back in it since: said as past, so that it goes back to Human Review rather than stay in Done, unmerged.
+      if (!left && refusal.leftDone) refusal = { reason: 'the ticket had left Done when the merge was tried', headMoved: false };
+      return this.refuseMerge(project, t, key, refusal);
     }
     const writer = this.d.forgeWriter;
     const pr = t.branch ? await this.d.forge.findPr(project.github, t.branch) : undefined;

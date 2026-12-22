@@ -493,4 +493,33 @@ describe('a merge retried after an outage, on a ticket taken out of Done meanwhi
     write.mockRestore();
     expect(h.tracker.issues.get('REL-1')!.stateName).toBe('In Progress');
   });
+
+  it('a saved refusal of a ticket back in Done replays with its move back to Human Review', async () => {
+    let failures = 1;
+    const h = await inHumanReview({
+      ...retried,
+      wrapStore: (inner) =>
+        Object.assign(Object.create(inner) as Store, {
+          appendInbox: async (e: Parameters<Store['appendInbox']>[0]) => {
+            if (e.id.startsWith('merge-refused:') && failures > 0) {
+              failures--;
+              throw new Error('inbox unavailable');
+            }
+            return inner.appendInbox(e);
+          },
+        }),
+    });
+    const spy = outages.GitHub(h);
+    await done(h);
+    const doneName = h.tracker.issues.get('REL-1')!.stateName;
+    await moveOut(h, false);
+    spy.mockRestore();
+    await retry(h, 1);
+    expect(failures).toBe(0);
+    h.tracker.issues.get('REL-1')!.stateName = doneName;
+    await retry(h);
+    expect(h.forge.merges).toEqual([]);
+    expect((await h.ticket()).logical).toBe('human_review');
+    expect(comments(h).at(-1)).toContain('the ticket had left Done when the merge was tried');
+  });
 });
