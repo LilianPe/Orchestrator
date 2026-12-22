@@ -620,7 +620,7 @@ function triggerLabel(name: string, filters: TriggerFilters): string {
  * workflow file on it, and their event names no factory commit nor pull request to check out, unlike `pull_request_target`
  * or `workflow_run`. `workflow_dispatch` runs on the ref a human picks (the App may not dispatch, ORC-443, unless its
  * installation went unread: `exposureReasons`, ORC-482); `workflow_call`
- * gets only the secrets its caller hands it (and an environment's own, see `mayRunOnFactory`), and doctor judges the caller. Every other trigger, an unknown one included,
+ * gets only the secrets its caller hands it (what its own job reads through an unread environment is unsure: `mayRunOnFactory`), and doctor judges the caller. Every other trigger, an unknown one included,
  * counts as reaching the factory's branches (ORC-476).
  */
 const DEFAULT_BRANCH_TRIGGERS = new Set([
@@ -707,7 +707,7 @@ function analyzeWorkflow(
   const what = [...(workflow.hasSecrets ? ['secrets'] : []), ...(workflow.tokenWrites.size > 0 ? ['a writable GITHUB_TOKEN'] : [])].join(' and ');
 
   // Only triggers that cannot run a factory branch make an unread environment harmless (ORC-522). `workflow_call` runs where
-  // its caller does, and its job reads the environment's secrets there.
+  // its caller does, and doctor cannot tell what its job reads through that environment.
   const mayRunOnFactory = exposure.length > 0 || workflow.triggers.size === 0 || workflow.triggers.has('workflow_call');
   const unreadJob = mayRunOnFactory ? workflow.expressionEnvironmentJob : undefined;
 
