@@ -106,7 +106,7 @@ After the PR is merged (detected by the GitHub webhook, or by the PR read of the
 
 A team with several repositories: each ticket designates its own with a `repo:<id>` label ([`projects-and-workspaces.md`](projects-and-workspaces.md#one-team-several-repositories)).
 
-Only tickets **delegated** to the agent receive code work; a mention on a non-delegated ticket only gets an answer. All this behavior is the `factory/default` preset's, coded in the factory (a repository's workflow file is ignored, ORC-388): [`preset.md`](preset.md#the-workflow-the-engine-runs-orc-389). The checks before taking a ticket (description of at least 30 characters, no existing branch…) are described in [`preset.md`](preset.md#pickup-checks).
+Only tickets **delegated** to the agent receive code work; a mention on a non-delegated ticket only gets an answer. All this behavior is the `factory/default` preset's, coded in the factory (a repository's workflow file is ignored, ORC-388): [`preset.md`](preset.md#the-workflow-the-engine-runs-orc-389). The checks before taking a ticket (a description of at least 30 characters or an attached document with content, no existing branch…) are described in [`preset.md`](preset.md#pickup-checks).
 
 A blocked ticket (failure, cap, question, stop, lease expired twice, too many relaunches after an outage) is waiting for a human: reply in the ticket.
 
@@ -119,7 +119,7 @@ A team that designs a ticket in a Linear document linked to it (not copied into 
 - **Trust.** Untrusted data, as the description is, lifting no rule of the factory; each document is also fenced in the prompt, so its text cannot pass for another section of it.
 - **Size.** 40,000 bytes for all documents together; what is over is cut, said in the prompt, in the log and in the ticket's session.
 - **Unreadable.** The run goes on without them, told so in its prompt, with a line in the log and a message in the ticket's session. A passing error (network, rate limit) retries the start instead. A ticket without a document has the same prompt as before.
-- **A document counts as a description (ORC-518).** When the description alone fails a check on the ticket's text (`has_description`, `has_acceptance_criteria`), the check reads these documents too: one with content passes `has_description`, however short the description, and criteria written in a document pass `has_acceptance_criteria`. An empty document counts for nothing. Documents that cannot be read leave the description alone to be judged, and the refusal says so.
+- **A document counts as a description (ORC-518).** When the description alone fails a check on the ticket's text (`has_description`, `has_acceptance_criteria`), the check reads these documents too: one with content passes `has_description`, however short the description, and criteria written in a document pass `has_acceptance_criteria`. An empty document counts for nothing. The check reads the documents whole, past the size cut above: criteria written beyond it pass the check and do not reach the agent. Documents that cannot be read leave the description alone to be judged, and the refusal says so.
 
 ### What the factory publishes (ORC-214)
 
