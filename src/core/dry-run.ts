@@ -10,7 +10,7 @@ import { ANSI, logExcerpt } from '../checks/log-excerpt.js';
 import { parseRepoConfig, REPO_CONFIG_DIR, REPO_CONFIG_PATH, RepoConfigError, setupOf, setupSecretsRefusal, type RepoConfig } from '../config/repo-config.js';
 import { IN_SANDBOX } from '../publish/extract.js';
 import { BASE, boxOpener, cloneGit, fetchFromForge, forgeDefaultBranch, initHardenedClone, reportRun, show, testCommands, verifyCommand, withDeadline, within, zFields, type CloneGit } from './clean-verify.js';
-import { declaredReads } from '../network/reads.js';
+import { declaredReads, TOO_MANY_READS } from '../network/reads.js';
 import { MAIN_UNCHECKED } from './maturity.js';
 import { isBranchRefName } from './naming.js';
 import { utc } from './prompt.js';
@@ -177,8 +177,6 @@ const INSTALL_LINES = [
  */
 const PROXY_REFUSED = /egress proxy:|(?=.*\bCONNECT\b).*\b403\b/;
 const REFUSED_LINES = [PROXY_REFUSED, /\b403\b.*Forbidden/];
-/** A cap of the counted reads (`ReadCounter`, ORC-370): the registry is allowed, the run read too much of it (ORC-528). */
-const TOO_MANY_READS = /egress proxy: (suspicious: .*? in this run(?:, past its limit of \d+)?)/;
 /**
  * Each with the variable's names as its first group, upper case: a lower-case word is not one; the first, a list of them
  * (`Missing environment variables: API_URL, STRIPE_KEY`). Where nothing says it is a variable, its name must hold a `_`:
@@ -297,6 +295,7 @@ function variableCause(lines: readonly string[], vars: DryRunVariables): string 
  */
 export function classifyBreak(output: string, step: DryRunBreak['step'], vars: DryRunVariables): { kind: DryRunBreakKind; detail: string } {
   const lines = linesOf(output);
+  // The registry is allowed, the run read too much of it (ORC-528).
   const tooMany = step === 'setup' ? lines.map((l) => TOO_MANY_READS.exec(l)?.[1]).find(Boolean) : undefined;
   if (tooMany) return { kind: 'failure', detail: `the egress proxy refused too many reads: ${brief(tooMany)}` };
   const dependency = firstLine(lines, step === 'setup' ? [...DEPENDENCY_LINES, ...INSTALL_LINES] : DEPENDENCY_LINES);

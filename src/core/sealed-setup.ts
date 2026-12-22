@@ -1,7 +1,7 @@
 import { open, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_REQUIREMENTS, type SandboxMount, type SandboxProvider } from '../adapters/sandbox/types.js';
-import type { Repeats } from '../network/reads.js';
+import { TOO_MANY_READS, type Repeats } from '../network/reads.js';
 import { cappedCommand, cappedExit, VERIFY_TIMEOUT_MS } from './verify.js';
 
 /**
@@ -214,7 +214,9 @@ async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id:
       const { code, stdout, stderr } = await sandboxes.exec(id, (req.argv ?? cappedCommand)(command), { env });
       const exitCode = cappedExit(code, started);
       if (exitCode === null) throw new SetupFailure(command, null, stdout + stderr, `${command} (timed out after ${VERIFY_TIMEOUT_MS / 60_000} min)`);
-      if (code !== 0) throw new SetupFailure(command, exitCode, stdout + stderr);
+      // A cap of the counted reads is named (ORC-528): a ticket shows this message alone, never the output.
+      const refused = code === 0 ? undefined : TOO_MANY_READS.exec(stdout + stderr)?.[1];
+      if (code !== 0) throw new SetupFailure(command, exitCode, stdout + stderr, refused ? `${command} (egress proxy: ${refused})` : command);
     }
   } finally {
     // Its failure wins over the setup's: a container still alive holds the secret and can still write it, no agent may start.

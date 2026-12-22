@@ -190,6 +190,13 @@ describe('runSealedSetup', () => {
     expect(err).toMatchObject({ message: 'The worktree setup failed: npm ci', command: 'npm ci', exitCode: 1, output: 'npm error code ETARGET\nboom' });
   });
 
+  it('names a cap of the counted reads in its message, which is all a ticket shows (ORC-528)', async () => {
+    const refusal = 'suspicious: npm package ms 2.1.3 read 6 times in this run, past its limit of 5';
+    const sandboxes = new FakeSandboxProvider();
+    sandboxes.execResult = (argv) => ({ stdout: '', stderr: argv[0] === 'timeout' ? `npm error 403 403 egress proxy: ${refusal} - GET https://registry.npmjs.org/ms/-/ms-2.1.3.tgz\n` : '', code: argv[0] === 'timeout' ? 1 : 0 });
+    await expect(runSealedSetup(sandboxes, request(tree({}), { commands: ['npm ci'] }))).rejects.toThrow(`The worktree setup failed: npm ci (egress proxy: ${refusal})`);
+  });
+
   it('a command over its cap fails as a timeout', async () => {
     const sandboxes = new FakeSandboxProvider();
     // The factory's clock past the cap while the command runs: an expiry, as the factory sees one (ORC-348).
