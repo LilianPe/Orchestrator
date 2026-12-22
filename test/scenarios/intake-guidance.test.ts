@@ -51,6 +51,25 @@ describe('guidance in the reply to a ticket blocked at intake (ORC-516)', () => 
     expect(h.runner.requests[2]!.prompt).toContain(GUIDANCE);
   });
 
+  it.each([
+    ['blocks on a question, then is relaunched by a reply', BLOCKED, 'Try again.'],
+    ['is refused by spec_check, then redrafts', drafted({ ...SPEC, criteria: [] }), undefined],
+  ])('is still read by the draft that succeeds when the first one %s', async (_how, first, again) => {
+    const h = await blockedAtIntake();
+    h.runner.enqueue(assessment(), first, ...(again ? [] : [drafted()]));
+    await reply(h, GUIDANCE, 'instruction', 'untrusted');
+    if (again) {
+      h.runner.enqueue(drafted());
+      await reply(h, again, 'instruction');
+    }
+
+    expect(skills(h).slice(2)).toEqual(['/factory:spec-draft', '/factory:spec-draft']);
+    const redraft = h.runner.requests[3]!;
+    expect(redraft.prompt).toContain(GUIDANCE);
+    expect((await h.store.getRun(redraft.runId))?.sensitivePaths).toBeTruthy();
+    expect((await h.ticket()).humanInbox).toEqual([]);
+  });
+
   it('keeps its taint in each step that reads it', async () => {
     const h = await blockedAtIntake();
     h.runner.enqueue(assessment(), drafted());

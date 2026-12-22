@@ -391,6 +391,9 @@ function specEnd(out: Decision, at: { event: FactoryEvent; ticket: TicketState |
     ? { job: job.name, version, spec: { ...spec, assumed: [...new Set([...(spec.assumed ?? []), ...(ticket?.assumed ?? [])])] }, at: event.at, approval: { author: FANTOME_APPROVER, at: event.at } }
     : { job: job.name, version, spec, at: event.at };
   out.events.push({ type: 'ticket.patched', patch: { spec: written, ...(ticket?.specCheckReturns ? { specCheckReturns: 0 } : {}) } });
+  // What the drafts read is in this spec now (ORC-516): the steps that follow work on it.
+  const drafted = ticket?.humanInbox.filter((i) => i.drafting) ?? [];
+  if (drafted.length) out.events.push({ type: 'feedback.consumed', items: drafted });
   if (approved) {
     out.trace.push(`spec_review: version ${version} approved by ${FANTOME_APPROVER} (level rapide), ${written.spec.assumed!.length} assumption(s)`);
     return success(out, at, job, p.runId);

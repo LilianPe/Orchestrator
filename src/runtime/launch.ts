@@ -1106,7 +1106,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
       at.renew = undefined;
       await store.putRun(run);
       // Only what this launch read: a message that came in since stays for the next run (ORC-339).
-      if (consumes) await this.apply(await this.ticket(project.id, ticketId), { type: 'feedback.consumed', items: t.humanInbox });
+      // A draft of the spec may yield none: what it read is consumed by the spec that passes (ORC-516).
+      if (consumes) await this.apply(await this.ticket(project.id, ticketId), { type: job.step === 'spec_draft' ? 'feedback.held' : 'feedback.consumed', items: t.humanInbox });
       // Handed to this run: its end answers them (`decide`), a question relayed since waits for the next launch.
       if (relayed.length) await this.apply(await this.ticket(project.id, ticketId), { type: 'relay.handed', runIds: relayed.map((q) => q.id), to: runId });
       const step = planStepOfJob(job, wf);

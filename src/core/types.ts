@@ -120,6 +120,8 @@ export interface FeedbackItem {
    * resolved meanwhile is not fixed. Kept in the inbox all the same, as what started the round.
    */
   thread?: true;
+  /** Read by a draft of the spec (ORC-516): it stays until a spec passes `spec_check`, so that the next draft reads it again. */
+  drafting?: true;
   /**
    * Taint of the event that brought the item; a run that consumes the pending feedback is as untrusted
    * as its least trusted item (I12). Absent on items written before ORC-269, when no source marked an
@@ -548,6 +550,8 @@ export type ShellEvent =
    * in since stays for the next run (ORC-339); absent, the whole inbox.
    */
   | { type: 'feedback.consumed'; items?: readonly FeedbackItem[] }
+  /** Read by a draft of the spec and kept (ORC-516): consumed once a spec passes `spec_check`. */
+  | { type: 'feedback.held'; items: readonly FeedbackItem[] }
   /** The active run is gone without a `run.finished` (launch failure, or a launch cut before its run was written). */
   | { type: 'run.cleared' }
   /** The relayed questions given to a launch of the ticket session (ORC-182), by the answer agent's runs: its end answers them. */

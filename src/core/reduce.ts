@@ -212,6 +212,10 @@ function internal(t: TicketState, e: InternalEvent): TicketState {
       const read = new Set(e.items.map(itemKey));
       return { ...t, humanInbox: t.humanInbox.filter((i) => !read.has(itemKey(i))) };
     }
+    case 'feedback.held': {
+      const held = new Set(e.items.map(itemKey));
+      return { ...t, humanInbox: t.humanInbox.map((i) => (held.has(itemKey(i)) ? { ...i, drafting: true as const } : i)) };
+    }
     case 'relay.handed':
       return { ...t, relayed: (t.relayed ?? []).map((r) => (e.runIds.includes(r.runId) ? { ...r, handedTo: e.to } : r)) };
     case 'run.cleared':
