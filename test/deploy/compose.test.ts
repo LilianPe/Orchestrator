@@ -73,7 +73,7 @@ describe('compose.yaml (ORC-203)', () => {
     expect(names.filter((k) => /TOKEN|KEY|SECRET|PASSWORD|DATABASE/.test(k))).toEqual([]);
   });
 
-  it.each(['FACTORY_SANDBOX_MEMORY', 'FACTORY_SANDBOX_CPUS', 'FACTORY_SANDBOX_PIDS', 'GH_APP_ID', 'GH_APP_KEY', 'GH_APP_INSTALLATION_ID', 'GH_WEBHOOK_SECRET'])(
+  it.each(['FACTORY_SANDBOX_MEMORY', 'FACTORY_SANDBOX_CPUS', 'FACTORY_SANDBOX_PIDS', 'GH_APP_ID', 'GH_APP_KEY', 'GH_APP_INSTALLATION_ID', 'GH_WEBHOOK_SECRET', 'FACTORY_POSTGRES_IMAGE', 'FACTORY_MESSAGE_MODEL'])(
     'passes %s through to factoryd as it is, and to no other service (ORC-513)',
     (name) => {
       expect(factoryd.environment).toHaveProperty(name, null);
