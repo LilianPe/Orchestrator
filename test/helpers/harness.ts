@@ -26,7 +26,7 @@ import { fantome } from '../../src/presets/fantome.js';
 import { preset, presetWorkflow } from '../../src/presets/workflow.js';
 import { Replays } from '../../src/ghost/delegate.js';
 import type { Role } from '../../src/core/authz.js';
-import type { EventPayloads, EventType, FactoryEvent, Taint } from '../../src/core/types.js';
+import type { EventPayloads, EventType, FactoryEvent, LogicalState, Taint } from '../../src/core/types.js';
 import type { VisualShooter } from '../../src/adapters/browser/types.js';
 import type { CleanVerifier, CleanVerifyRequest } from '../../src/core/clean-verify.js';
 import type { Verifier } from '../../src/core/verify.js';
@@ -439,8 +439,16 @@ export function createHarness(
    * resolver stamps them (ORC-186), for a harness without `authz`, which resolves none.
    */
   async function send<T extends EventType>(type: T, payload: EventPayloads[T], ticketId = 'REL-1', signed: { actor?: string; taint?: Taint; roles?: readonly Role[] } = {}): Promise<void> {
+    if (type === 'status.changed') showStatus(ticketId, (payload as EventPayloads['status.changed']).to);
     await orch.accept({ id: `t-${++seq}`, type, at: clock.now(), projectId: 'p', ticketId, ...signed, payload } as FactoryEvent);
     await orch.drained();
+  }
+
+  /** As in Linear, whose webhook follows the change: the fake issue shows the status a `status.changed` tells. */
+  function showStatus(ticketId: string, to: LogicalState | null): void {
+    const issue = tracker.issues.get(ticketId);
+    const name = to && project.workflow.states[to];
+    if (issue && name) issue.stateName = name;
   }
 
   /**

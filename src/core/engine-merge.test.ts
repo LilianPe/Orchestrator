@@ -38,6 +38,8 @@ function inReview(patch: Partial<TicketState> = {}): TicketState {
 const done = (actor = 'u-lead', roles: readonly Role[] | undefined = MERGER) => ev('status.changed', { from: 'human_review', to: 'done' }, actor, roles);
 /** Back to Human Review, the reviewed commit kept: a move that concludes no work of the factory records none. */
 const backToReview = (body: RegExp) => [{ kind: 'move', to: 'human_review', keepReviewSha: true }, { kind: 'comment', body: expect.stringMatching(body) }];
+/** After a merge, the move back is made only on a ticket Linear still shows in Done (ORC-515). */
+const backAfterMerge = (body: RegExp) => [{ kind: 'move', to: 'human_review', keepReviewSha: true, ifDone: true }, { kind: 'comment', body: expect.stringMatching(body) }];
 
 describe('a Done on a commit verify did not find green (ORC-151)', () => {
   const done = (t: TicketState) => decide(t, ev('status.changed', { from: 'human_review', to: 'done' }, 'u-merger', MERGER), workflow);
@@ -103,7 +105,7 @@ describe('decide — Done by a human merges the PR (ORC-148)', () => {
   it('a merge refused for a push since the review goes back to Human Review, saying how the push reaches a merge: the AI review reads only what the factory published (ORC-183)', () => {
     const out = decide(inReview({ logical: 'done' }), { ...ev('pr.merge_refused', pushed), taint: 'trusted' }, workflow);
     expect(out.effects).toEqual([
-      { kind: 'move', to: 'human_review', keepReviewSha: true },
+      { kind: 'move', to: 'human_review', keepReviewSha: true, ifDone: true },
       { kind: 'comment', body: expect.stringMatching(/push since the review.*reads only the commits the factory published.*reply in this thread.*move the ticket to AI Review/) },
     ]);
   });
@@ -146,7 +148,7 @@ describe('decide — Done by a human merges the PR (ORC-148)', () => {
 
   it('a merge refused for a push on a blocked ticket goes back to Human Review: a blocked ticket waits for a human', () => {
     const out = decide(inReview({ logical: 'done', blocked: true, blockReason: 'x' }), { ...ev('pr.merge_refused', pushed), taint: 'trusted' }, workflow);
-    expect(out.effects).toEqual(backToReview(/push since the review/));
+    expect(out.effects).toEqual(backAfterMerge(/push since the review/));
   });
 
   it('a merge refused late, once a human moved the ticket on from Done, starts no AI review', () => {
@@ -160,16 +162,25 @@ describe('decide — Done by a human merges the PR (ORC-148)', () => {
 
   it('a merge effect that died (GitHub down past its retries) sends the ticket back to Human Review: Done no longer says merged', () => {
     const failed = { ...ev('effect.failed', { effectId: 'REL-1:4:0', kind: 'merge', eventId: 'e-status.changed', attempts: 8, error: 'GitHub API PUT /pulls/7/merge: 502' }), taint: 'trusted' as const };
-    expect(decide(inReview({ logical: 'done' }), failed, workflow).effects).toEqual(backToReview(/could not merge PR #7: GitHub API PUT \/pulls\/7\/merge: 502/));
+    // Nothing was read in Linear since the failure: the move is made only on a ticket still in Done there (ORC-515).
+    expect(decide(inReview({ logical: 'done' }), failed, workflow).effects).toEqual([
+      { kind: 'move', to: 'human_review', keepReviewSha: true, ifDone: true },
+      { kind: 'comment', body: expect.stringMatching(/could not merge PR #7: GitHub API PUT \/pulls\/7\/merge: 502\. The ticket goes back to Human Review, unless it has left Done since\./) },
+    ]);
     // Once a human took the ticket out of Done, the dead merge is only answered: no block, the ticket where the human put it.
     expect(decide(inReview({ logical: 'human_review' }), failed, workflow)).toMatchObject({ events: [], effects: [{ kind: 'comment', body: expect.stringMatching(/could not merge PR #7/) }] });
     // A ticket delivered after all (merged on GitHub) is left as it is.
     expect(decide(inReview({ logical: 'done', prState: 'MERGED' }), failed, workflow).effects).toEqual([]);
   });
 
+  it('a merge refused on a ticket Linear no longer shows in Done is only answered, though the factory still knows it there (ORC-515)', () => {
+    const out = decide(inReview({ logical: 'done' }), ev('pr.merge_refused', { number: 7, url: 'u', branch: 'b', reason: 'the ticket is no longer in Done', headMoved: false, leftDone: true }), workflow);
+    expect(out.effects).toEqual([{ kind: 'comment', body: 'I did not merge PR #7: the ticket is no longer in Done.' }]);
+  });
+
   it('a merge refused for another reason (PR not mergeable) sends the ticket back to Human Review, the reviewed commit kept', () => {
     const out = decide(inReview({ logical: 'done' }), ev('pr.merge_refused', { number: 7, url: 'u', branch: 'b', reason: 'GitHub refuses the merge (conflit)' }), workflow);
-    expect(out.effects).toEqual(backToReview(/GitHub refuses the merge \(conflit\)/));
+    expect(out.effects).toEqual(backAfterMerge(/GitHub refuses the merge \(conflit\)/));
   });
 
   it('a ticket cancelled in Human Review writes nothing on the forge: no merge, its PR left open', () => {

@@ -325,9 +325,10 @@ export interface OutboxRow {
 
 /**
  * What an executed effect reports beyond success (ORC-162): `deduplicated` when it found the effect
- * already made by an earlier execution and wrote nothing, `ref` for the object made or found.
+ * already made by an earlier execution and wrote nothing, `dropped` when it was not to be made any more (ORC-515), `ref`
+ * for the object made or found.
  */
-export type EffectOutcome = Pick<EffectResultPayload, 'deduplicated' | 'ref'>;
+export type EffectOutcome = Pick<EffectResultPayload, 'deduplicated' | 'dropped' | 'ref'>;
 
 /**
  * The inbox event that carries an outbox row's result back to the worker (ORC-150), written in the

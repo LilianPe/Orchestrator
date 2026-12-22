@@ -1,5 +1,5 @@
 import type { MeasureFacts } from '../store/types.js';
-import { handedToHuman, mergeTime, ticketMeasures, type Rework, type RunMeasure } from './measures.js';
+import { handovers, mergeTime, ticketMeasures, type Rework, type RunMeasure } from './measures.js';
 import type { ReviewFinding } from './review.js';
 import { checkOf, humanReviewOf, stepCosts, type CheckVerdict, type HumanReview, type StepCost } from './run-detail.js';
 import { DEFECT_CATEGORIES, DEFECT_LEVELS, NO_DEFINITION, type DefectCategory, type DefectLevel, type MissCount, type MissRate } from './serious-defect.js';
@@ -88,7 +88,7 @@ export function prsOf(events: readonly FactoryEvent[]): AuditPr[] {
 
 /** A PR a human reviewed: one reviewed on GitHub, or handed to Human Review by the factory. */
 export function humanReviewed(facts: Pick<MeasureFacts, 'events' | 'effects'>): boolean {
-  return facts.events.some((e) => e.type === 'pr.reviewed') || facts.effects.some(handedToHuman);
+  return facts.events.some((e) => e.type === 'pr.reviewed') || handovers(facts).length > 0;
 }
 
 /** The audit sheet of a ticket from its facts, the findings kept of it and the defects entered (ORC-229). Pure. */

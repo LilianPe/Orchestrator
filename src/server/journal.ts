@@ -107,6 +107,7 @@ function entryOf(e: FactoryEvent, effects: ReadonlyMap<string, OutboxRow>, noEff
   const words = effect?.kind === 'move' ? `move to ${effect.to}` : wordsOf(kind);
   const outside = isKind(kind) && EFFECT_REACH[kind] === 'outside';
   if (outside && noEffect(e.projectId)) return { ...base, kept: true, label: `kept (replay), not sent: ${words}` };
+  if (e.payload.dropped) return { ...base, label: `${words} dropped: the ticket left Done` };
   if (e.payload.deduplicated) return { ...base, label: `${words} found already made, not sent again` };
   if (effect?.kind === 'start_run') return { ...base, label: `${effect.job} started` };
   if (effect?.kind === 'run_verify') return { ...base, label: `check of ${effect.job} started` };

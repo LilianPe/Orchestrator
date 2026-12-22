@@ -193,7 +193,7 @@ export function describe(e: FactoryEvent): string {
     case 'verify.lost':
       return `Check of ${e.payload.job} lost`;
     case 'effect.done':
-      return `Done: ${e.payload.kind}`;
+      return `${e.payload.dropped ? 'Dropped' : 'Done'}: ${e.payload.kind}`;
     case 'effect.failed':
       return `Failed: ${e.payload.kind}`;
     case 'timer.fired':
@@ -300,6 +300,7 @@ export function stepCosts(attempts: RunMeasure[]): StepCost[] {
  */
 function movedTo(e: FactoryEvent, effects: ReadonlyMap<string, OutboxRow>): Gate['to'] | undefined {
   if (e.type === 'effect.done') {
+    if (e.payload.dropped) return undefined;
     const row = effects.get(e.payload.effectId);
     return row?.status === 'done' && row.effect.kind === 'move' ? row.effect.to : undefined;
   }

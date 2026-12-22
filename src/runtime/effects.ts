@@ -5,7 +5,7 @@ import { ArtifactsRefused, ReviewLinesRefused, type MergeResult } from '../adapt
 import { prEventId, pushEventId } from '../adapters/forge/github-webhook.js';
 import { PublishRefused } from '../adapters/publisher/types.js';
 import { DEFAULT_REQUIREMENTS, WORKSPACE_TARGET } from '../adapters/sandbox/types.js';
-import type { ActivityInput } from '../adapters/tracker/types.js';
+import type { ActivityInput, TrackerIssue } from '../adapters/tracker/types.js';
 import { KEPT_PR, type EffectOutcome, type OutboxRow, type RunRecord } from '../store/types.js';
 import { describePr, START_SAID, verifySummary, type PrFacts } from '../publish/describe.js';
 import { composeResult, OutputRefused } from '../publish/output-policy.js';
@@ -331,6 +331,14 @@ export abstract class DaemonEffects extends DaemonChecks {
         return;
       }
       case 'move':
+        if (c.ifDone) {
+          // A status already the target's is this move's own write, met again by its replay: it goes on, and records it.
+          const { issue, left } = await this.doneInLinear(project, ticketId);
+          if (left && issue.stateName !== project.workflow.states[c.to]) {
+            this.log('info', `move of ${ticketId} to ${c.to} dropped: the ticket is no longer in Done`);
+            return { dropped: true };
+          }
+        }
         await this.move(project, t, c.to, c.keepReviewSha);
         // The factory's own work ended; a move back after a refusal concludes nothing.
         if (c.to === 'human_review' && !c.keepReviewSha) {
@@ -828,20 +836,16 @@ export abstract class DaemonEffects extends DaemonChecks {
     return posted.deduplicated ? { deduplicated: true } : undefined;
   }
 
-  /**
-   * Why `repos[].required_merge_labels` (ORC-510) holds the merge back. Read in Linear now, never from what the factory last
-   * knew: a read that fails throws, so that the outbox retries the effect and nothing is merged.
-   */
-  private async mergeLabelRefusal(project: ProjectRuntime, ticketId: string): Promise<string | undefined> {
+  /** Why `repos[].required_merge_labels` (ORC-510) holds the merge back, on the ticket's labels as just read. */
+  private mergeLabelRefusal(project: ProjectRuntime, labels: string[]): string | undefined {
     const required = project.requiredMergeLabels;
-    if (!required) return undefined;
-    const { labels } = await this.d.tracker.getIssue(ticketId);
-    if (carriesOne(required, labels)) return undefined;
+    if (!required || carriesOne(required, labels)) return undefined;
     return `the ticket has none of the labels this repository requires to merge (\`repos[].required_merge_labels\` in factory.yml): ${quoted(required)}. Add one of them, then move the ticket to Done again`;
   }
 
   /**
-   * The `merge` effect (ORC-148). The forge is read first, as only it knows the checks of the reviewed commit: the
+   * The `merge` effect (ORC-148). The ticket is read in Linear at each execution (ORC-515): a retry may come long after
+   * the Done, and nothing is merged once a human took the ticket out of it. The forge is read for the checks of the reviewed commit, as only it knows them: the
    * PR still open, its head still that commit, its checks green; then the ticket's labels, where the repository
    * requires one. Then merged with that head imposed, so a push in between is refused by GitHub itself. A refusal reaches the human through `pr.merge_refused`, and is decided once:
    * its mark, written before the event, makes a replay (a lost lease, a failed inbox write) send the same refusal
@@ -851,7 +855,13 @@ export abstract class DaemonEffects extends DaemonChecks {
     if (t.prNumber === undefined) return;
     const mark = `effect:${key.id}:refused`;
     const saved = key.replay ? await this.d.store.getMeta(mark) : undefined;
-    if (saved) return this.refuseMerge(project, t, key, upcastMergeRefusal(saved));
+    if (saved) {
+      const { left } = await this.doneInLinear(project, t.ticketId);
+      let refusal = left ?? upcastMergeRefusal(saved);
+      // Saved out of Done, the ticket back in it since: said as past, so that it goes back to Human Review rather than stay in Done, unmerged.
+      if (!left && refusal.leftDone) refusal = { reason: 'the ticket had left Done when the merge was tried', headMoved: false };
+      return this.refuseMerge(project, t, key, refusal);
+    }
     const writer = this.d.forgeWriter;
     const pr = t.branch ? await this.d.forge.findPr(project.github, t.branch) : undefined;
     let reason: string;
@@ -863,7 +873,9 @@ export abstract class DaemonEffects extends DaemonChecks {
       this.log('info', `merge of ${t.ticketId} dropped: PR #${pr.number} already merged on ${pr.headSha}`);
       return;
     }
-    if (!t.branch) reason = 'the ticket\'s branch is unknown';
+    const { issue, left } = await this.doneInLinear(project, t.ticketId);
+    if (left) reason = left.reason;
+    else if (!t.branch) reason = 'the ticket\'s branch is unknown';
     else if (pr && pr.number !== t.prNumber) reason = `the branch's PR (#${pr.number}) is not the ticket's (#${t.prNumber})`;
     else if (!writer) reason = "the factory's GitHub App is required to merge";
     else if (pr?.state !== 'OPEN') reason = 'the PR is no longer open';
@@ -877,7 +889,7 @@ export abstract class DaemonEffects extends DaemonChecks {
       reason = `the checks of the reviewed commit are not green (${pr.failedChecks.join(', ') || pr.checks}${unknown})`;
     }
     else {
-      const unlabelled = await this.mergeLabelRefusal(project, t.ticketId);
+      const unlabelled = this.mergeLabelRefusal(project, issue.labels);
       if (unlabelled) reason = unlabelled;
       else {
         // No check at all: the forge merges only in a repository with no CI (`mergePr`, `unchecked`).
@@ -893,13 +905,23 @@ export abstract class DaemonEffects extends DaemonChecks {
             : `GitHub refuses the merge (${res.message})`;
       }
     }
-    const refusal: MergeRefusal = { reason, headMoved };
+    const refusal: MergeRefusal = left ?? { reason, headMoved };
     await this.d.store.setMeta(mark, JSON.stringify(refusal));
     await this.refuseMerge(project, t, key, refusal);
   }
 
+  /**
+   * The ticket as Linear shows it now (ORC-515), never as the factory last knew it: `left` is the refusal of a merge on a
+   * ticket no longer in Done. A read that fails throws, so that the outbox retries the effect and nothing is merged.
+   */
+  private async doneInLinear(project: ProjectRuntime, ticketId: string): Promise<{ issue: TrackerIssue; left?: MergeRefusal }> {
+    const issue = await this.d.tracker.getIssue(ticketId);
+    if (issue.stateName === project.workflow.states.done) return { issue };
+    return { issue, left: { reason: `the ticket is no longer in Done, it is in "${issue.stateName}" in Linear`, headMoved: false, leftDone: true } };
+  }
+
   /** The `pr.merge_refused` of a merge effect, keyed by it. A failed write throws, so that the outbox retries the effect. */
-  private async refuseMerge(project: ProjectRuntime, t: TicketState, key: EffectKey, { reason, headMoved }: MergeRefusal): Promise<void> {
+  private async refuseMerge(project: ProjectRuntime, t: TicketState, key: EffectKey, { reason, headMoved, leftDone }: MergeRefusal): Promise<void> {
     await this.accept({
       ...TRUSTED,
       id: `merge-refused:${key.id}`,
@@ -907,7 +929,7 @@ export abstract class DaemonEffects extends DaemonChecks {
       at: this.d.clock.now(),
       projectId: project.id,
       ticketId: t.ticketId,
-      payload: { number: t.prNumber!, url: t.prUrl ?? '', branch: t.branch ?? '', reason, headMoved },
+      payload: { number: t.prNumber!, url: t.prUrl ?? '', branch: t.branch ?? '', reason, headMoved, ...(leftDone ? { leftDone } : {}) },
     });
   }
 }

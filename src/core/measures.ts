@@ -278,8 +278,14 @@ export const runMeasure = (r: RunRecord): RunMeasure => ({
 /** A review round: a reviewer attempt that ran to its end. */
 const reviewed = (r: RunRecord): boolean => r.sessionRole === 'reviewer' && (r.status === 'success' || r.status === 'failure') && !r.infra;
 
-/** A handover to a human reviewer: a move to Human Review the factory carried out; also what makes a PR reviewed (ORC-229). */
-export const handedToHuman = (row: OutboxRow): boolean => row.status === 'done' && row.effect.kind === 'move' && row.effect.to === 'human_review';
+/**
+ * The handovers to a human reviewer: the moves to Human Review the factory carried out, one dropped (ORC-515) not among
+ * them; also what makes a PR reviewed (ORC-229).
+ */
+export function handovers({ effects, events }: Pick<MeasureFacts, 'effects' | 'events'>): OutboxRow[] {
+  const dropped = new Set(events.flatMap((e) => (e.type === 'effect.done' && e.payload.dropped ? [e.payload.effectId] : [])));
+  return effects.filter((r) => r.status === 'done' && r.effect.kind === 'move' && r.effect.to === 'human_review' && !dropped.has(r.id));
+}
 
 /** States a human sends a ticket back to dev from: its work had been handed over. */
 const HANDED_OVER = new Set<LogicalState>(['human_review', 'ai_review', 'ready', 'done']);
@@ -412,7 +418,7 @@ export function ticketMeasures(projectId: string, ticketId: string, facts: Measu
     leadTimeMs: mergedAt === null || startedAt === null ? null : mergedAt - startedAt,
     workMs: runs.reduce((sum, r) => sum + (r.durationMs ?? 0), 0),
     costUsd: runs.reduce((sum, r) => sum + r.costUsd, 0),
-    reviewRounds: { ai: facts.runs.filter(reviewed).length, human: facts.effects.filter(handedToHuman).length },
+    reviewRounds: { ai: facts.runs.filter(reviewed).length, human: handovers(facts).length },
     runs,
     specs: facts.effects.flatMap((r) => (r.status === 'done' && r.effect.kind === 'publish_spec' ? [{ version: r.effect.version, properties: r.effect.spec.properties?.length ?? 0 }] : [])),
     propertyReruns: events.flatMap((e) => ((e.type === 'verify.passed' || e.type === 'verify.failed') && e.payload.properties ? [{ id: e.id, runs: e.payload.properties.runs, seed: e.payload.properties.seed, found: e.payload.properties.found }] : [])),
