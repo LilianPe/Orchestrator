@@ -33,9 +33,19 @@ export const DEFAULT_BRANCH_NAMING: BranchNaming = { pattern: '{type}/{id}-{slug
 export const LEGACY_BRANCHES = 'factory/';
 
 const VARIABLE = /\{([^{}]*)\}/g;
-const VARIABLES = new Set(['type', 'id', 'slug']);
+const BRANCH_VARIABLES = ['type', 'id', 'slug'];
 
-const render = (pattern: string, values: Partial<Record<string, string>>): string => pattern.replace(VARIABLE, (whole, name: string) => values[name] ?? whole);
+export const render = (pattern: string, values: Partial<Record<string, string>>): string => pattern.replace(VARIABLE, (whole, name: string) => values[name] ?? whole);
+
+/** What is wrong with a pattern's variables and braces, `allowed` being those it may write. */
+function variableErrors(pattern: string, allowed: readonly string[]): string[] {
+  const errors: string[] = [];
+  const unknown = [...pattern.matchAll(VARIABLE)].map((m) => m[1]!).filter((v) => !allowed.includes(v));
+  const names = allowed.map((v) => `{${v}}`);
+  if (unknown.length) errors.push(`unknown variable(s) ${unknown.map((v) => `{${v}}`).join(', ')}: only ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+  if (/[{}]/.test(pattern.replace(VARIABLE, ''))) errors.push('a `{` or `}` that opens or closes no variable');
+  return errors;
+}
 
 /** What the first label of `map` the ticket carries gives, labels compared without case. */
 export function labelled(labels: readonly string[], map: BranchNaming['types']): string | undefined {
@@ -122,11 +132,8 @@ const SAMPLE_SLUGS = ['ticket', slugify('x'.repeat(60))];
  * or one that collides with the default branch (`main` as a branch, or a folder of branches: git keeps one of the two).
  */
 export function branchNamingErrors(naming: BranchNaming, defaultBranch?: string): string[] {
-  const errors: string[] = [];
   const { pattern } = naming;
-  const unknown = [...pattern.matchAll(VARIABLE)].map((m) => m[1]!).filter((v) => !VARIABLES.has(v));
-  if (unknown.length) errors.push(`unknown variable(s) ${unknown.map((v) => `{${v}}`).join(', ')}: only {type}, {id} and {slug}`);
-  if (/[{}]/.test(pattern.replace(VARIABLE, ''))) errors.push('a `{` or `}` that opens or closes no variable');
+  const errors = variableErrors(pattern, BRANCH_VARIABLES);
   const at = pattern.indexOf('{id}');
   // `factory doctor` holds a CI filter under that beginning as reaching the factory's branches, whatever team key it names.
   if (/^\{(id|slug)\}/.test(pattern)) errors.push('the pattern must start with fixed text or {type} (`agent/{id}`, `{type}/{id}`), never with {id} or {slug}');
@@ -155,7 +162,7 @@ export interface PrTitleNaming {
   scopes: BranchNaming['types'];
 }
 
-const TITLE_VARIABLES = new Set(['type', 'scope', 'id', 'title']);
+const TITLE_VARIABLES = ['type', 'scope', 'id', 'title'];
 
 /** A pattern for a ticket without a scope: its brackets gone, with the space before them, or with the separator after them when they open it. */
 export const withoutScope = (pattern: string): string =>
@@ -163,11 +170,8 @@ export const withoutScope = (pattern: string): string =>
 
 /** Why a PR title's pattern cannot be used, empty when it can. */
 export function prTitleErrors(pattern: string): string[] {
-  const errors: string[] = [];
+  const errors = variableErrors(pattern, TITLE_VARIABLES);
   const names = [...pattern.matchAll(VARIABLE)].map((m) => m[1]!);
-  const unknown = names.filter((v) => !TITLE_VARIABLES.has(v));
-  if (unknown.length) errors.push(`unknown variable(s) ${unknown.map((v) => `{${v}}`).join(', ')}: only {type}, {scope}, {id} and {title}`);
-  if (/[{}]/.test(pattern.replace(VARIABLE, ''))) errors.push('a `{` or `}` that opens or closes no variable');
   for (const name of new Set(names.filter((v, i) => names.indexOf(v) !== i))) errors.push(`{${name}} is written more than once`);
   if (withoutScope(pattern).includes('{scope}')) errors.push('{scope} must be written as ({scope}) or [{scope}], removed whole for a ticket without a scope');
   if (!names.includes('id')) errors.push('{id} is required: the title names its ticket');

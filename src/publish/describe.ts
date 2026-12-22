@@ -3,7 +3,7 @@ import type { PropertyRerun } from '../checks/property-runs.js';
 import type { VisualProof } from '../checks/visual-proof.js';
 import type { AgentOutput } from '../core/agent-output.js';
 import type { RunMeasure } from '../core/measures.js';
-import { withoutScope } from '../core/naming.js';
+import { render, withoutScope } from '../core/naming.js';
 import { spentTokens } from '../core/types.js';
 import { OUTPUT_LIMITS } from './output-limits.js';
 
@@ -96,10 +96,7 @@ function prTitle(f: Pick<PrFacts, 'ticketId' | 'title' | 'titleFormat'>): string
   if (!f.titleFormat) return plain;
   const { pattern, type, scope } = f.titleFormat;
   const base = scope ? pattern : withoutScope(pattern);
-  const fill = (t: string) => {
-    const values: Record<string, string | undefined> = { type, scope, id: f.ticketId, title: t };
-    return oneLine(base.replace(/\{(type|scope|id|title)\}/g, (_, name: string) => values[name]!));
-  };
+  const fill = (t: string) => oneLine(render(base, { type, ...(scope ? { scope } : {}), id: f.ticketId, title: t }));
   const room = max - fill('x').length + 1;
   const titled = fill(clip(title, room));
   return room > 0 && titled.length <= max ? titled : plain;
