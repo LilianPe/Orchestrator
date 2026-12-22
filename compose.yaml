@@ -8,6 +8,7 @@ services:
         FACTORY_COMMIT: ${FACTORY_COMMIT:-}
     image: factory-factoryd:local
     # The rootless engine's socket belongs to uid 0, group 0 in a container, mode 0660: the group is all `node` needs.
+    # With a `docker` group on the server, only once the engine is told `"group": "root"` (docs/deployment.md, ORC-521).
     group_add: ["0"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

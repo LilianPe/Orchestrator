@@ -20,11 +20,11 @@ describe.skipIf(process.platform === 'win32')('docker/entrypoint.sh (ORC-203)', 
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  /** A fake engine CLI on the PATH: prints `options`, or fails when there are none. */
-  const run = (env: Record<string, string>, options?: string, argv = ['pwd']) => {
+  /** A fake engine CLI on the PATH: prints `options`, or fails with `error` on its stderr when there are none. */
+  const run = (env: Record<string, string>, options?: string, argv = ['pwd'], error = 'unreachable') => {
     const bin = join(dir, 'bin');
     mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, 'fakedocker'), options === undefined ? '#!/bin/sh\necho unreachable >&2\nexit 1\n' : `#!/bin/sh\necho '${options}'\n`);
+    writeFileSync(join(bin, 'fakedocker'), options === undefined ? `#!/bin/sh\necho '${error}' >&2\nexit 1\n` : `#!/bin/sh\necho '${options}'\n`);
     chmodSync(join(bin, 'fakedocker'), 0o755);
     return spawnSync('sh', [script, ...argv], {
       cwd: app,
@@ -51,10 +51,27 @@ describe.skipIf(process.platform === 'win32')('docker/entrypoint.sh (ORC-203)', 
       expect(run(cli, '[name=rootless]').status).toBe(0);
     });
 
-    it('refuses an engine it cannot reach, saying so', () => {
-      const r = run(cli);
+    // The messages of the Docker CLI 29, read on a socket of each kind (ORC-521).
+    it('says a socket it may not open is refused, and how to fix it', () => {
+      const denied = 'permission denied while trying to connect to the docker API at unix:///var/run/docker.sock';
+      const r = run(cli, undefined, ['pwd'], denied);
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain('fakedocker');
+      expect(r.stderr).toContain(denied);
+      expect(r.stderr).toContain('Permission denied on the engine socket');
+      expect(r.stderr).toContain('{"group": "root"}');
+      expect(r.stderr).toContain('systemctl --user restart docker');
+      expect(r.stderr).toContain('docs/deployment.md');
+    });
+
+    it.each([
+      'failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory',
+      'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?',
+    ])('says nothing of rights of a socket absent or an engine stopped: %s', (error) => {
+      const r = run(cli, undefined, ['pwd'], error);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain(error);
+      expect(r.stderr).toContain('Engine unreachable through fakedocker');
+      expect(r.stderr).not.toMatch(/permission|group|daemon\.json/i);
     });
 
     it('lets a developer machine through only when told', () => {
