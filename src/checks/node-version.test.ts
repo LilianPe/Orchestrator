@@ -22,6 +22,7 @@ describe('the Node version a repository asks for (ORC-532)', () => {
     ['.node-version', '24.1.0\n'],
     ['package.json', '{"engines":{"node":"22.x"}}'],
     ['package.json', '{"engines":{"node":"^20 || ^22"}}'],
+    ['package.json', '\uFEFF{"engines":{"node":"22.x"}}'],
   ])('warns on %s: %s', async (file, content) => {
     expect(await warnings({ [file]: content })).toHaveLength(1);
   });

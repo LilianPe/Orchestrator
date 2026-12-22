@@ -21,7 +21,7 @@ function versionLine(content: string): string | undefined {
 
 function engines(content: string): string | undefined {
   try {
-    const node = (JSON.parse(content) as { engines?: { node?: unknown } } | null)?.engines?.node;
+    const node = (JSON.parse(content.replace(/^\uFEFF/, '')) as { engines?: { node?: unknown } } | null)?.engines?.node;
     return typeof node === 'string' ? node.trim() : undefined;
   } catch {
     return undefined;
