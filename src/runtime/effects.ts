@@ -170,7 +170,7 @@ export abstract class DaemonEffects extends DaemonChecks {
    * The comment of a block, written in full once: the same block again with nothing run since (ORC-536, `TicketState.toldBlock`)
    * gets a short one, on the ticket since a relaunch may come from no session. A refusal for good has its own key, and is left to it.
    */
-  private async blockNotice(t: TicketState, facts: BlockFacts, key: EffectKey): Promise<EffectOutcome | void> {
+  private async blockNotice(t: TicketState, facts: BlockFacts, key: Pick<EffectKey, 'id' | 'replay'>): Promise<EffectOutcome | void> {
     const { step, reason, question, waits } = facts;
     const told = waits === 'never' ? undefined : (await this.ticket(t.projectId, t.ticketId)).toldBlock;
     // A replay of the full comment's own write finds its key, and writes that again.
