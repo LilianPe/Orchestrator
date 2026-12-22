@@ -149,7 +149,7 @@ agent_language: fr
 ```
 
 - **What follows it**: what the agent writes itself: the spec, its questions and their options, the summary of a run, the answers to a question asked in Linear, `why`, the assumptions, risks and points to review, the findings of the AI review. The session-start rules of every run name the language.
-- **What stays in English**: every message the factory composes itself (its comments, activities and plan, the fixed sentences and section titles around the agent's texts, the check names). There is no translation catalogue.
+- **What stays in English**: every message the factory composes itself (its comments, activities and plan, the fixed sentences and section titles around the agent's texts). The names of the checks and of the commands do not change with it. There is no translation catalogue.
 - **The PR is concerned**: its description and the review's comments are built from the same fields of the agent's result, so they carry the agent's sentences in that language, under the factory's English titles.
 - **What never changes**: code, comments, commit messages, branch and file names, test names, the JSON keys and values of `submit_result`, and what the agent copies word for word, such as the answered questions a spec lists (`spec_check` compares them character for character).
 - **Supported**: `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, the languages in the Latin script (the [output policy](linear.md#what-the-factory-publishes-orc-214)'s blob check was calibrated on it). Any other value refuses the launch (`agent_language: one of … expected`), as any invalid configuration.
