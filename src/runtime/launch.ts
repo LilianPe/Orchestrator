@@ -33,7 +33,7 @@ import { advancePlan, planStepOfJob } from '../core/session-plan.js';
 import { startMove } from '../core/chain.js';
 import { approvedProperties, formatSpec } from '../core/spec.js';
 import { propertyFiles } from '../checks/properties.js';
-import { type Blocker, type FeedbackItem, type InputKind, type InternalEvent, type PendingJob, type QueueName, type RelayedQuestion, type FactoryEvent, type TicketState, type VerifyFailure, TRUSTED } from '../core/types.js';
+import { type FeedbackItem, type InputKind, type InternalEvent, type PendingJob, type QueueName, type RelayedQuestion, type FactoryEvent, type TicketState, type VerifyFailure, TRUSTED } from '../core/types.js';
 import { runSealedSetup } from '../core/sealed-setup.js';
 import { servicesUnavailable } from '../core/clean-verify.js';
 import { blockingFindings, contestedInput, findingsInput } from '../core/review.js';
