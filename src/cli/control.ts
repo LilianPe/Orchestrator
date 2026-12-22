@@ -197,6 +197,11 @@ export async function runDryRunCommand(d: ControlDeps, projectId: string, at: Dr
   }
   const run = (await res.json()) as DryRun;
   const verdict = dryRunVerdict(run);
+  // A daemon not restarted since it learned the options ignores them.
+  if (query && run.target !== 'commit') {
+    d.out('The daemon ran the dry run of the default branch instead: restart it, then run this again.');
+    return 1;
+  }
   const sha = run.sha.slice(0, 12);
   const on = run.branch !== undefined ? `branch ${run.branch} (${sha})` : run.target === 'commit' ? `commit ${sha}` : sha;
   d.out(`Dry run of ${projectId} on ${on}: ${verdict}${run.commands.length ? ` (${run.commands.join(' · ')})` : ''}.`);

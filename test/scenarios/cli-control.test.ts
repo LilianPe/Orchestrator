@@ -198,6 +198,12 @@ describe('factory dry-run', () => {
       expect(calls).toEqual([]);
     });
 
+    it('a daemon older than the CLI, which ran the default branch instead, is said: 1', async () => {
+      const { c } = asked(dryRun(true));
+      expect(await runDryRunCommand(c, 'p', { branch: 'feat/x' })).toBe(1);
+      expect(c.lines.at(-1)).toBe('The daemon ran the dry run of the default branch instead: restart it, then run this again.');
+    });
+
     it('the route refuses a query it does not know, never running the default branch in its place', async () => {
       const { c, calls } = asked(dryRun(true));
       expect((await c.app.request('/api/projects/p/dry-run?brnach=x', { method: 'POST' })).status).toBe(400);

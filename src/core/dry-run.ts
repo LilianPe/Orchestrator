@@ -81,11 +81,13 @@ export interface DryRun {
 
 /** What a dry run is asked on (ORC-524): a commit or a branch's head; neither, the forge's default branch. */
 export interface DryRunAt {
-  sha?: string;
-  branch?: string;
+  /** A commit of the forge, its full id. */
+  sha?: string | undefined;
+  /** A branch of the forge, its head run; not with `sha`. */
+  branch?: string | undefined;
 }
 
-export interface DryRunRequest {
+export interface DryRunRequest extends DryRunAt {
   sandboxes: SandboxProvider;
   /** The dry run's id: its sandboxes are `<runId>-prepare`, `<runId>-run-setup` and `<runId>-run`, so `recover()` finds them among the dead. */
   runId: string;
@@ -94,10 +96,6 @@ export interface DryRunRequest {
   originUrl: string;
   /** As `CleanVerifyRequest.forgeEnv`: the App's token for a private forge (ORC-442). */
   forgeEnv?: () => Promise<Record<string, string>>;
-  /** A commit given; without it nor `branch`, the forge's default branch. */
-  sha?: string;
-  /** A branch of the forge, its head run (ORC-524); not with `sha`. */
-  branch?: string;
   /** On the host, empty, and the caller's to remove: the clone the sandboxes mount is in its `clone/`, the host git's config beside it. */
   workDir: string;
   /** The workflow's (`workspace.setup`, `jobs.dev.verify`): what the commit's `.factory/config.yml` does not declare. */

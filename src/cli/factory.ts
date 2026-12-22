@@ -75,7 +75,7 @@ async function main(): Promise<number> {
       return runStopCommand(control, arg);
     case 'dry-run':
       if (!arg) break;
-      return runDryRunCommand(control, arg, { ...(values.sha === undefined ? {} : { sha: values.sha }), ...(values.branch === undefined ? {} : { branch: values.branch }) });
+      return runDryRunCommand(control, arg, { sha: values.sha, branch: values.branch });
     case 'run':
       if (arg === 'repair') return runRepairCommand(positionals.slice(2));
       break;

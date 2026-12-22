@@ -670,9 +670,8 @@ export function createApp(d: ServerDeps): Hono {
     const projectId = c.req.param('projectId');
     const at = dryRunAt.safeParse(c.req.query());
     if (!at.success) return c.json({ error: at.error.issues[0]!.message }, 400);
-    const { sha, branch } = at.data;
     try {
-      return c.json(await d.dryRun(projectId, { ...(sha === undefined ? {} : { sha }), ...(branch === undefined ? {} : { branch }) }));
+      return c.json(await d.dryRun(projectId, at.data));
     } catch (err) {
       return c.json({ error: (err as Error).message }, 409);
     }

@@ -120,8 +120,8 @@ A repository whose `setup` declares `setup_secrets` is printed red, its break a 
 running its setup: a ticket's `verify` would refuse it ([ORC-461](dry-run.md#a-setup-that-declares-setup_secrets-orc-461)).
 
 Exit code 0 when green, 1 when red or when no dry run could run: no sandboxes (`FACTORY_CONTAINER_CLI` and
-`FACTORY_RUNNER_IMAGE`), the container engine, the forge or a registry not answering (`No dry run recorded (409): …`). A dry run of
-the project already under way, started by a delegated ticket, is waited for; then the command runs a new one, which reads what
+`FACTORY_RUNNER_IMAGE`), the container engine, the forge or a registry not answering (`No dry run recorded (409): …`). On the
+default branch, a dry run of the project already under way, started by a delegated ticket, is waited for; then the command runs a new one, which reads what
 changed meanwhile.
 
 Run it before a project's first ticket, to see it green; and after fixing a cause outside the repository that the fingerprint does
@@ -141,7 +141,7 @@ The tickets of app are not affected: only the dry run of the default branch gate
 With `--sha`, the first line says `on commit 9c4e7a12f0b3`. Such a dry run, green or red, changes neither the project's state nor
 the acceptance of its tickets, and gets no secret. A commit or a branch the forge does not hold is said
 (`No dry run recorded (409): the branch feat/nope is not on the forge.`), and the command exits 1; so is a short sha or a name git
-does not take for a branch (400).
+does not take for a branch (400). It waits for no other dry run.
 
 ### `factory replay <journal.json | directory>...` (ORC-174)
 

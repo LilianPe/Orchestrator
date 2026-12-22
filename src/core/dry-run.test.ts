@@ -312,6 +312,13 @@ describe('runDryRun (ORC-408)', () => {
       await expect(runDryRun({ ...req, branch: 'feat/nope' })).rejects.toThrow('the branch feat/nope is not on the forge');
     });
 
+    it('a forge that fails on the branch is not said to lack it', async () => {
+      const { req } = forge();
+      const exec: Exec = (cmd, args, opts) =>
+        args.includes('+refs/heads/feat/side:refs/factory/asked') ? Promise.resolve({ stdout: '', stderr: 'fatal: unable to access', code: 128 }) : execCmd(cmd, args, opts);
+      await expect(runDryRun({ ...req, exec, branch: 'feat/side' })).rejects.toThrow(/the branch feat\/side of the forge not read: .*unable to access/s);
+    });
+
     it('a name git does not take for a branch is refused before anything is fetched', async () => {
       const { req, sandboxes } = forge();
       for (const branch of ['-x', 'a:b', 'a*', 'a b', '../main', 'HEAD', '']) await expect(runDryRun({ ...req, branch })).rejects.toThrow('a branch name expected');
