@@ -1,5 +1,5 @@
 import type { Forge, OpenPr } from '../adapters/forge/types.js';
-import type { Tracker, TrackerIssue } from '../adapters/tracker/types.js';
+import type { Tracker, TrackerDocument, TrackerIssue } from '../adapters/tracker/types.js';
 import type { PickupCheck } from './workflow.js';
 import { formatActiveWork } from './intake-checks.js';
 import type { BranchNaming } from './naming.js';
@@ -68,19 +68,25 @@ export function hasAcceptanceCriteria(description: string): boolean {
 
 /**
  * The checks of `checks` that fail. `ownWork`: the ticket's own work already on the forge, as the duplicate search found it
- * (`ownWork` of intake-checks, ORC-207): the `not_started` failure when that check is listed.
+ * (`ownWork` of intake-checks, ORC-207): the `not_started` failure when that check is listed. `documents`: those attached to
+ * the ticket (ORC-508), one with content standing for its description (ORC-518); `unread`, the description is judged alone.
  */
-export function pickupFailures(checks: PickupCheck[], issue: TrackerIssue, ownWork?: string): string[] {
+export function pickupFailures(checks: PickupCheck[], issue: TrackerIssue, ownWork?: string, documents: readonly TrackerDocument[] | 'unread' = []): string[] {
   const out: string[] = [];
+  const written = documents === 'unread' ? [] : documents.map((d) => d.content).filter((c) => c.trim() !== '');
+  let missed = false;
   for (const check of checks) {
-    if (check === 'has_description' && issue.description.trim().length < 30) {
+    if (check === 'has_description' && issue.description.trim().length < 30 && !written.length) {
+      missed = true;
       out.push('The description is shorter than 30 characters.');
     }
     if (check === 'not_started' && ownWork) out.push(ownWork);
-    if (check === 'has_acceptance_criteria' && !hasAcceptanceCriteria(issue.description)) {
+    if (check === 'has_acceptance_criteria' && ![issue.description, ...written].some(hasAcceptanceCriteria)) {
+      missed = true;
       out.push('The description has no acceptance criteria.');
     }
   }
+  if (missed && documents === 'unread') out.push('The documents attached to the ticket could not be read.');
   return out;
 }
 

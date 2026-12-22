@@ -105,3 +105,72 @@ describe('the documents attached to a ticket (ORC-508)', () => {
     });
   });
 });
+
+describe('the pickup check of a ticket whose description is too short (ORC-518)', () => {
+  const SHORT = { ...ISSUE, description: 'See doc.' };
+  const TOO_SHORT = 'The description is shorter than 30 characters.';
+  const UNREAD = 'The documents attached to the ticket could not be read.';
+  const told = (h: ReturnType<typeof createHarness>) => h.tracker.comments('REL-1').join('\n');
+
+  /** A chain that starts at `build`, its first run held, on a ticket with a short description; `reads` counts the reads of its documents. */
+  function short(read?: () => Promise<never>, description = SHORT.description) {
+    const h = createHarness({ entry: 'build' });
+    h.tracker.addIssue({ ...ISSUE, description });
+    h.runner.enqueue({ hold: true });
+    const reads = { count: 0 };
+    const attached = read ?? h.tracker.attachedDocuments.bind(h.tracker);
+    h.tracker.attachedDocuments = (id) => {
+      reads.count++;
+      return attached(id);
+    };
+    return { h, reads };
+  }
+
+  it('takes a document for a description, read once for the check and the prompt', async () => {
+    const { h, reads } = short();
+    h.tracker.attach('REL-1', DOC);
+    await delegate(h);
+    expect(h.runner.requests).toHaveLength(1);
+    expect(h.runner.requests[0]!.prompt).toContain('### Design\nExport in CSV only.');
+    expect(reads.count).toBe(1);
+  });
+
+  it('refuses the ticket without a document', async () => {
+    const { h, reads } = short();
+    await delegate(h);
+    expect(h.runner.requests).toHaveLength(0);
+    expect(told(h)).toContain(TOO_SHORT);
+    expect(told(h)).not.toContain(UNREAD);
+    expect(reads.count).toBe(1);
+  });
+
+  it('says in the refusal that the documents could not be read', async () => {
+    const { h } = short(async () => { throw new LinearApiError('Forbidden', [], 403); });
+    await delegate(h);
+    expect(h.runner.requests).toHaveLength(0);
+    expect(told(h)).toContain(`${TOO_SHORT} ${UNREAD}`);
+  });
+
+  it('refuses nothing on a passing read error: the start is tried again', async () => {
+    const { h } = short(async () => { throw new LinearApiError('Bad gateway', [], 502); });
+    await delegate(h);
+    expect(h.runner.requests).toHaveLength(0);
+    expect(told(h)).not.toContain(TOO_SHORT);
+  });
+
+  it('reads them once for intake, whose check and prompt both need them', async () => {
+    const h = chainHarness();
+    h.tracker.addIssue(SHORT);
+    h.tracker.attach('REL-1', DOC);
+    h.runner.enqueue(assessment(), { hold: true });
+    let count = 0;
+    const attached = h.tracker.attachedDocuments.bind(h.tracker);
+    h.tracker.attachedDocuments = (id) => {
+      count++;
+      return attached(id);
+    };
+    await delegate(h);
+    expect(h.runner.requests.map((r) => r.prompt.split('\n')[0])).toEqual(['/factory:intake', '/factory:spec-draft']);
+    expect(count).toBe(2);
+  });
+});

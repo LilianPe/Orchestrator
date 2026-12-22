@@ -119,7 +119,7 @@ A team that designs a ticket in a Linear document linked to it (not copied into 
 - **Trust.** Untrusted data, as the description is, lifting no rule of the factory; each document is also fenced in the prompt, so its text cannot pass for another section of it.
 - **Size.** 40,000 bytes for all documents together; what is over is cut, said in the prompt, in the log and in the ticket's session.
 - **Unreadable.** The run goes on without them, told so in its prompt, with a line in the log and a message in the ticket's session. A passing error (network, rate limit) retries the start instead. A ticket without a document has the same prompt as before.
-- **A description is still needed.** The guard's checks on the ticket's text (`has_description`, `has_acceptance_criteria`) read the description alone, not the documents: a design in a document does not stand for one.
+- **A document counts as a description (ORC-518).** When the description alone fails a check on the ticket's text (`has_description`, `has_acceptance_criteria`), the check reads these documents too: one with content passes `has_description`, however short the description, and criteria written in a document pass `has_acceptance_criteria`. An empty document counts for nothing. Documents that cannot be read leave the description alone to be judged, and the refusal says so.
 
 ### What the factory publishes (ORC-214)
 

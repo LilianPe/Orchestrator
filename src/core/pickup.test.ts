@@ -3,6 +3,7 @@ import { FakeForge } from '../adapters/forge/fake.js';
 import { FakeTracker } from '../adapters/tracker/fake.js';
 import type { TrackerIssue } from '../adapters/tracker/types.js';
 import { ownWork } from './intake-checks.js';
+import type { PickupCheck } from './workflow.js';
 import { missingLabel, pickupFailures, searchDuplicates } from './pickup.js';
 
 const issue = (description: string): TrackerIssue => ({
@@ -20,6 +21,31 @@ describe('pickupFailures', () => {
       'The description is shorter than 30 characters.',
       'The description has no acceptance criteria.',
     ]);
+  });
+
+  describe('the documents attached to the ticket count as its description (ORC-518)', () => {
+    const checks: PickupCheck[] = ['has_description', 'has_acceptance_criteria'];
+    const doc = (content: string) => ({ title: 'Design', content });
+    const refused = ['The description is shorter than 30 characters.', 'The description has no acceptance criteria.'];
+
+    it('a document with content passes has_description', () => {
+      expect(pickupFailures(['has_description'], issue('court'), undefined, [doc('Export in CSV only.')])).toEqual([]);
+    });
+
+    it('criteria written in a document only pass has_acceptance_criteria', () => {
+      expect(pickupFailures(checks, issue('court'), undefined, [doc('Context.'), doc('## Definition of done\n- the file opens')])).toEqual([]);
+    });
+
+    it('refuses as before without a document, or with empty ones', () => {
+      expect(pickupFailures(checks, issue('court'), undefined, [])).toEqual(refused);
+      expect(pickupFailures(checks, issue('court'), undefined, [doc(''), doc(' \n ')])).toEqual(refused);
+    });
+
+    it('judges the description alone when the documents could not be read, and says it once', () => {
+      expect(pickupFailures(checks, issue('court'), undefined, 'unread')).toEqual([...refused, 'The documents attached to the ticket could not be read.']);
+      expect(pickupFailures(checks, issue('Export the list as CSV. Acceptance criteria: it opens.'), undefined, 'unread')).toEqual([]);
+      expect(pickupFailures(['not_started'], issue('court'), 'Work exists.', 'unread')).toEqual(['Work exists.']);
+    });
   });
 
   describe('has_acceptance_criteria recognizes criteria written otherwise (ORC-353)', () => {
