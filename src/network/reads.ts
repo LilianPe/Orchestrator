@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { normalizePypiName } from '../checks/deps.js';
 import type { Verdict } from './levels.js';
@@ -147,15 +146,6 @@ export interface DeclaredReads {
 
 export const readKey = (r: CountedRead) => `${r.kind}:${r.name}@${r.item}`;
 
-/** The repeats of a run's declaration, read again for a reattached sandbox (ORC-528): none when it cannot be read. */
-export async function repeatsIn(path: string): Promise<Repeats | undefined> {
-  try {
-    return (JSON.parse(await readFile(path, 'utf8')) as DeclaredReads).repeats;
-  } catch {
-    return undefined;
-  }
-}
-
 /** The file of a run's declaration in its run dir (`<runs>/<runId>/`), the daemon's, never mounted in the sandbox. */
 export const DECLARED_READS = 'declared-reads.json';
 
@@ -206,7 +196,7 @@ function countRepeats(found: readonly CountedRead[], repeats: Record<string, num
     const n = (places.get(readKey(r)) ?? 0) + 1;
     places.set(readKey(r), n);
     const name = `${r.kind}:${r.name}`;
-    if (n > 1 && n > (repeats[name] ?? 1)) repeats[name] = n;
+    if (n > (repeats[name] ?? 1)) repeats[name] = n;
   }
 }
 

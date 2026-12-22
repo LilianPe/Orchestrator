@@ -1,6 +1,7 @@
-import { join } from 'node:path';
-import { DECLARED_READS, repeatsIn } from '../network/reads.js';
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { DECLARED_READS } from '../network/reads.js';
+import { readDeclared } from '../network/security-log.js';
 import type { ArtifactHost, Forge, ForgeWriter, GitAuth } from '../adapters/forge/types.js';
 import type { SecretRef } from '../adapters/secrets/types.js';
 import type { Publisher } from '../adapters/publisher/types.js';
@@ -452,7 +453,7 @@ export class Daemon extends DaemonLaunch {
       // Taken from whoever followed it, a daemon stopped or still alive: from now on its writes of it are refused (ORC-344).
       const run = await this.takeOver(cut.id);
       if (!run) return false;
-      const repeats = this.d.runsDir ? await repeatsIn(join(this.d.runsDir, run.id, DECLARED_READS)) : undefined;
+      const repeats = this.d.runsDir ? readDeclared(join(this.d.runsDir, run.id, DECLARED_READS))?.repeats : undefined;
       const sandbox = sandboxes && (await sandboxes.reattach(run.id, repeats));
       if (sandboxes && !sandbox) return false;
       // The limits it was launched with: the ticket's token budget may have lowered the job's (ORC-340).

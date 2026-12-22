@@ -263,7 +263,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       ...(proof ? { visual: { proof: files.length ? { ...proof, captures: files.map((f) => f.capture) } : proof, files } } : {}),
     });
     // Read before any code of the agent has run, at the fork point: the branch's own lockfile cannot raise its caps.
-    const { repeats } = await declaredReads((file) => show(git, from, file));
+    const repeats = setup.length ? (await declaredReads((file) => show(git, from, file))).repeats : undefined;
     const setUp = async (suffix: string, workspacePath: string, services: readonly string[] = []) => {
       if (setup.length) await runSealedSetup(sandboxes, { ...(repeats ? { repeats } : {}), runId: `${req.runId}-${suffix}`, ticketId: req.ticketId, workspacePath, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services, now: new Date() });
     };
