@@ -50,6 +50,11 @@ function stateLine({ branch, sha, ci, tokens, durationMs }: BlockStatus): string
   return `State: branch ${branch ?? 'none'} · last commit ${sha?.slice(0, SHORT_SHA) ?? 'none'} · CI ${ci ? CI[ci] : 'none'} · code-run tokens ${tokens ?? 'unknown'} · ${duration}`;
 }
 
+/** What a relaunch that changed nothing is told, the full comment already on the ticket (ORC-536). */
+export function stillBlocked({ step, reason, question }: BlockFacts): string {
+  return `Still blocked at step ${step}: ${reason.replace(/\s+/g, ' ').trim()}\nQuestion: ${question}`;
+}
+
 /**
  * The one text of a block, the only place that composes it. Pure, and read by no bundle of the web: ORC-214 puts its
  * `OutputPolicy` in front of what this returns, the agent's question being the one free text in it.

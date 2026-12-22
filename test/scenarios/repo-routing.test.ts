@@ -240,7 +240,7 @@ describe('routed from the webhook, on either store', () => {
 
     expect(await h.store.getTicket(project, 'REL-1')).toMatchObject({ blocked: false, delegated: true, linearSessionId: 'as-2', activeRunId: expect.any(String) });
     expect(h.runner.requests).toHaveLength(1);
-    expect(h.tracker.comments('REL-1')).toEqual(['Got it.', expect.stringContaining(unroutedReason(['p', 'api'])), 'Got it.']);
+    expect(h.tracker.comments('REL-1')).toEqual(['Got it.', expect.stringContaining(unroutedReason(['p', 'api']))]);
     expect(h.tracker.activities('as-2')[0]).toEqual({ type: 'thought', body: 'Got it.' });
     expect(h.tracker.activities('as-1')).toEqual([{ type: 'thought', body: 'Got it.' }]);
     expect(h.tracker.plans('as-2')[0]![0]).toEqual(expect.objectContaining({ content: 'Understand' }));
@@ -252,7 +252,7 @@ describe('routed from the webhook, on either store', () => {
     await reconcileOnce({ tracker: h.tracker, store: h.store, projects: ['p', 'api'].map((id) => ({ ...h.project, id })), submit: (e) => h.orch.accept(e), clock: h.clock, log: () => {} });
     await h.orch.drained();
     expect(h.runner.requests).toHaveLength(1);
-    expect(h.tracker.comments('REL-1').filter((c) => c === 'Got it.')).toHaveLength(2);
+    expect(h.tracker.comments('REL-1').filter((c) => c === 'Got it.')).toHaveLength(1);
     expect(h.tracker.issues.get('REL-1')!.labels).not.toContain(BLOCKED_LABEL);
     expect(await h.store.getTicket(project, 'REL-1')).toMatchObject({ blocked: false, delegated: true });
   });
@@ -284,7 +284,7 @@ describe('routed from the webhook, on either store', () => {
     // Delegated again, still none: asked again, and the wait does not end by itself.
     await delegate('ZZZ-1', 'as-2');
     expect(await h.store.getTicket('p', 'ZZZ-1')).toMatchObject({ blocked: true, awaitingRepo: [] });
-    expect(h.tracker.activities('as-2')).toEqual([{ type: 'thought', body: 'Got it.' }]);
+    expect(h.tracker.activities('as-2')).toEqual([{ type: 'thought', body: expect.stringMatching(/^Got it\. Still blocked: No repository/) }]);
     expect(h.tracker.comments('ZZZ-1').at(-1)).toContain('🔴 Blocked');
     expect(h.runner.requests).toEqual([]);
   });
@@ -306,7 +306,7 @@ describe('routed from the webhook, on either store', () => {
     expect(await h.store.getTicket('zzz', 'ZZZ-1')).toMatchObject({ blocked: false, delegated: true, linearSessionId: 'as-2', activeRunId: expect.any(String) });
     expect(await h.store.deadLetters('ZZZ-1')).toEqual([]);
     expect(h.runner.requests).toHaveLength(1);
-    expect(h.tracker.comments('ZZZ-1')).toEqual(['Got it.', expect.stringContaining('ZZZ'), 'Got it.']);
+    expect(h.tracker.comments('ZZZ-1')).toEqual(['Got it.', expect.stringContaining('ZZZ')]);
     expect(h.tracker.plans('as-2')[0]![0]).toEqual(expect.objectContaining({ content: 'Understand' }));
     expect(await planKeys(h, ['p', 'zzz'], 'ZZZ-1')).toEqual(['zzz']);
     expect(h.tracker.issues.get('ZZZ-1')!.labels).not.toContain(BLOCKED_LABEL);

@@ -53,6 +53,35 @@ describe('decide — the acknowledgement of a trigger (ORC-171)', () => {
   });
 });
 
+describe('decide — one « Got it. » comment for delegations with nothing run since (ORC-536)', () => {
+  const fold = (state: TicketState, event: FactoryEvent) => {
+    const out = decide(state, event, workflow);
+    return { out, state: out.events.reduce((t, e) => reduce(t, e)!, reduce(state, event)!) };
+  };
+  const ran = (queue: 'dev' | 'questions') => ({ type: 'run.started', runId: 'r1', job: 'dev', queue, at: 1000 }) as unknown as Parameters<typeof reduce>[1];
+  const commented = (state: TicketState) => decide(state, delegation('s-2'), workflow).effects.find((e) => e.kind === 'ack');
+  const first = () => fold(ticket(), delegation()).state;
+
+  it('comments the first one only, each session answered', () => {
+    expect(commented(first())).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-2', silent: true, plan: true });
+  });
+
+  it('keeps the series through an undelegation and a question asked meanwhile', () => {
+    const undelegated = reduce(first(), ev('ticket.undelegated', {}))!;
+    expect(commented(reduce(undelegated, ran('questions'))!)).toMatchObject({ silent: true });
+  });
+
+  it.each([
+    ['work ran', ran('dev')],
+    ['a human stopped it', { type: 'ticket.blocked', reason: 'Stopped.', kind: 'stopped', at: 1000 }],
+    ['it was cancelled', ev('status.changed', { cancelled: true } as EventPayloads['status.changed'])],
+  ])('comments again once %s', (_, event) => {
+    // As if that work were over: only the series is under test.
+    const after = reduce(first(), event as Parameters<typeof reduce>[1])!;
+    expect(commented({ ...after, activeRunId: undefined, blocked: false, logical: 'todo' })).toMatchObject({ comment: true });
+  });
+});
+
 describe('decide — /refreeze answers for itself (ORC-131, ORC-171)', () => {
   const refreeze = (roles: readonly Role[], frozen?: FrozenTests) => ev('command', { name: REFREEZE, body: '', linearSessionId: 's-r', author: 'L', ack: true, ...(frozen ? { frozen } : {}) }, roles);
 
@@ -194,7 +223,8 @@ describe('decide — the ack of a ticket waiting for its repo (ORC-171, ORC-291)
   it('its end in another repo: the same, on a ticket with nothing before it', () => {
     const delegated = ev('ticket.delegated', { linearSessionId: 's-2', ack: true, waitedIn: 'p', issue: { title: 'T', logical: 'todo', priority: 0 } });
     const out = decide(undefined, { ...delegated, projectId: 'api' }, workflow);
-    expect(out.effects[0]).toEqual(ack('s-2'));
+    // The comment was written in the project it waited in (ORC-536).
+    expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-2', silent: true, plan: true });
     expect(out.effects.filter((e) => e.kind === 'ack')).toHaveLength(1);
     expect(out.effects.filter((e) => e.kind === 'start_run')).toHaveLength(1);
     expect(out.effects.filter((e) => e.kind === 'labels')).toEqual([{ kind: 'labels', add: [], remove: ['Bloqué'] }]);
