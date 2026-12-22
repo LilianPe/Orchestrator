@@ -68,6 +68,18 @@ describe('a restart during a run', () => {
     expect(await h.ticket()).toMatchObject({ logical: 'human_review', blocked: false });
   });
 
+  it("hands the reattached sandbox's egress the repeats of the run's lockfile again (ORC-528)", async () => {
+    const h = createHarness({ sandboxed: true });
+    const lock = JSON.stringify({ packages: { 'node_modules/a/node_modules/ms': { version: '2.1.3' }, 'node_modules/b/node_modules/ms': { version: '2.1.3' } } });
+    h.workspaces.bases.set('/tmp/factory-fake/p/REL-1', { 'package-lock.json': lock });
+    const reattach = vi.spyOn(h.sandboxes, 'reattach');
+    const runId = await heldRun(h);
+    await h.restart({ mode: 'brutal' });
+    expect(reattach).toHaveBeenCalledWith(runId, { 'npm:ms': 2 });
+    h.runner.release(runId);
+    await h.orch.drained();
+  });
+
   it('the attached attempt holds its slot, and a stop reaches it', async () => {
     const h = createHarness();
     const runId = await heldRun(h);

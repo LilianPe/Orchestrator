@@ -1,3 +1,4 @@
+import type { Repeats } from '../../network/reads.js';
 import type { ExecResult } from '../exec.js';
 import type { IsolationLevel, Sandbox, SandboxExecOptions, SandboxProvider, SandboxRequest, SandboxRequirements, SpawnCommand } from './types.js';
 
@@ -78,8 +79,8 @@ export class SandboxRouter implements SandboxProvider {
     return this.firstOwned((p) => p.findByAttempt(runId));
   }
 
-  reattach(runId: string): Promise<Sandbox | undefined> {
-    return this.firstOwned((p) => p.reattach(runId));
+  reattach(runId: string, repeats?: Repeats): Promise<Sandbox | undefined> {
+    return this.firstOwned((p) => p.reattach(runId, repeats));
   }
 
   /** The first backend's answer, remembered as the owner of that sandbox. */

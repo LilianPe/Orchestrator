@@ -345,6 +345,12 @@ describe('ContainerSandboxProvider.create', () => {
     expect(egress.opened).toEqual([{ runId: 'r1', policy: { level: 'limited', allow: HOSTS } }]);
   });
 
+  it("opens a reattached container's egress with the repeats given again (ORC-528)", async () => {
+    const egress = fakeEgress();
+    await new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: labelled(LIMITED_R1).exec, egress }).reattach('r1', { 'npm:picomatch': 10 });
+    expect(egress.opened).toEqual([{ runId: 'r1', policy: { level: 'limited', allow: [], repeats: { 'npm:picomatch': 10 } } }]);
+  });
+
   it('takes a reattached container back on the next create, without opening its egress again', async () => {
     const egress = fakeEgress();
     const p = new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: labelled({ ...LIMITED_R1, 'factory.allow': 'a.example.com,b.example.com' }).exec, egress });

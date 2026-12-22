@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { normalizePypiName } from '../checks/deps.js';
 import type { Verdict } from './levels.js';
@@ -146,6 +147,15 @@ export interface DeclaredReads {
 
 export const readKey = (r: CountedRead) => `${r.kind}:${r.name}@${r.item}`;
 
+/** The repeats of a run's declaration, read again for a reattached sandbox (ORC-528): none when it cannot be read. */
+export async function repeatsIn(path: string): Promise<Repeats | undefined> {
+  try {
+    return (JSON.parse(await readFile(path, 'utf8')) as DeclaredReads).repeats;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The file of a run's declaration in its run dir (`<runs>/<runId>/`), the daemon's, never mounted in the sandbox. */
 export const DECLARED_READS = 'declared-reads.json';
 
@@ -234,7 +244,8 @@ function npmLock(text: string): CountedRead[] {
     const p = entry(v);
     const name = str(p['name']) ?? (path.includes('node_modules/') ? path.split('node_modules/').pop() : undefined);
     const version = str(p['version']);
-    if (name && version) out.push({ kind: 'npm', name, item: version });
+    // A bundled copy is in the tarball of the package that bundles it: never downloaded.
+    if (name && version && !p['inBundle']) out.push({ kind: 'npm', name, item: version });
   }
   const v1 = (deps: unknown) => {
     for (const [name, d] of Object.entries(entry(deps))) {

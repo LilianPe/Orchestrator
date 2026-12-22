@@ -113,6 +113,11 @@ describe('the reads a lockfile repeats (ORC-528)', () => {
     expect((await declaredReads(async (f) => (f === 'package-lock.json' ? text : undefined))).repeats).toEqual({ 'npm:picomatch': 10, 'npm:debug': 5 });
   });
 
+  it('counts no place for a bundled copy, which comes inside the tarball that bundles it', async () => {
+    const text = JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/ms': { version: '2.1.3' }, 'node_modules/npm/node_modules/ms': { version: '2.1.3', inBundle: true } } });
+    expect((await declaredReads(async (f) => (f === 'package-lock.json' ? text : undefined))).repeats).toBeUndefined();
+  });
+
   it('declares no repeat for PyPI, whose lockfiles name several files of one version', async () => {
     const wheels = ['cp311', 'cp312', 'cp313'].map((t) => `{ url = "https://files.pythonhosted.org/packages/a/b/tool-1.0-${t}-none-any.whl" }`).join(', ');
     expect((await declaredReads(async (f) => (f === 'uv.lock' ? `wheels = [${wheels}]\n` : undefined))).repeats).toBeUndefined();

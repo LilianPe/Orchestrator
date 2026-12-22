@@ -1,3 +1,4 @@
+import type { Repeats } from '../../network/reads.js';
 import { randomBytes } from 'node:crypto';
 import { availableParallelism } from 'node:os';
 import { basename, dirname } from 'node:path';
@@ -423,11 +424,11 @@ export class ContainerSandboxProvider implements SandboxProvider {
     return c && this.seen(c);
   }
 
-  /** Its egress listens again at the same path, at the level and with the hosts on the container's labels. */
-  async reattach(runId: string): Promise<Sandbox | undefined> {
+  /** Its egress listens again at the same path, at the level and with the hosts on the container's labels, and `repeats` (ORC-528). */
+  async reattach(runId: string, repeats?: Repeats): Promise<Sandbox | undefined> {
     const c = (await this.byLabel(`${ATTEMPT}=${runId}`)).find((x) => x.running);
     if (!c) return undefined;
-    if (this.opts.egress && !this.opts.egress.isOpen(runId)) await this.opts.egress.open(runId, { level: c.network, allow: c.allow });
+    if (this.opts.egress && !this.opts.egress.isOpen(runId)) await this.opts.egress.open(runId, { level: c.network, allow: c.allow, ...(repeats ? { repeats } : {}) });
     return this.seen(c);
   }
 

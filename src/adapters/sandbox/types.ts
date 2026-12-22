@@ -99,7 +99,7 @@ export interface SandboxProvider {
    * The live sandbox of an attempt started by an earlier process (ORC-220), made usable from this one:
    * its egress listens again. Undefined when none runs: the supervisor then starts the step again.
    */
-  reattach(runId: string): Promise<Sandbox | undefined>;
+  reattach(runId: string, repeats?: Repeats): Promise<Sandbox | undefined>;
   /** Every live sandbox this provider made (by label), for recover() to destroy those of dead attempts; services (ORC-309) too, under the key they serve. */
   list(): Promise<{ runId: string; sandbox: Sandbox }[]>;
   /** Idempotent: an unknown or destroyed id is ignored. */
