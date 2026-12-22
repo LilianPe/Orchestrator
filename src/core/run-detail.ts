@@ -193,7 +193,7 @@ export function describe(e: FactoryEvent): string {
     case 'verify.lost':
       return `Check of ${e.payload.job} lost`;
     case 'effect.done':
-      return `Done: ${e.payload.kind}`;
+      return `${e.payload.dropped ? 'Dropped' : 'Done'}: ${e.payload.kind}`;
     case 'effect.failed':
       return `Failed: ${e.payload.kind}`;
     case 'timer.fired':

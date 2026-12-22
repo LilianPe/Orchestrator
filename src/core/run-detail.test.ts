@@ -247,4 +247,9 @@ describe('runDetail (ORC-298)', () => {
     expect(bare.run).toMatchObject({ outcome: null, labels: null });
     expect(bare.output).toBeNull();
   });
+
+  it('does not call a dropped move done (ORC-515)', () => {
+    const dropped = ev('effect:e1', 'effect.done', 10, { effectId: 'e1', kind: 'move', eventId: 'x', attempts: 1, dropped: true });
+    expect(describeEvent(dropped)).toBe('Dropped: move');
+  });
 });
