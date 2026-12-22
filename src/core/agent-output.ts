@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { describePr, FACTS_ROOM, formatRecap } from '../publish/describe.js';
 import { OUTPUT_LIMITS } from '../publish/output-limits.js';
 import type { Store } from '../store/types.js';
-import { formatSpec, item, list, SPEC_FRAME, specSchema } from './spec.js';
+import { formatSpec, item, list, SPEC_ROOM, specSchema } from './spec.js';
 import { RISKS, TICKET_SIZES, type RunOutcome } from './types.js';
 
 /** A text of intake's three checks (ORC-207): one entry of what the factory publishes. */
@@ -204,7 +204,7 @@ function publishedSizeIssues(o: AgentOutput): string[] {
   const room = OUTPUT_LIMITS.text - FACTS_ROOM;
   if (pr > room) issues.push(`summary: the fields together make a PR description of ${pr} characters, more than ${room}: shorten them`);
   const spec = o.spec && formatSpec(o.spec).length;
-  if (spec && spec > OUTPUT_LIMITS.text - SPEC_FRAME) issues.push(`spec: the spec makes a message of ${spec} characters, more than ${OUTPUT_LIMITS.text - SPEC_FRAME}: shorten it`);
+  if (spec && spec > SPEC_ROOM) issues.push(`spec: the spec makes a message of ${spec} characters, more than ${SPEC_ROOM}: shorten it`);
   return issues;
 }
 
