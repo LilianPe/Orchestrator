@@ -178,9 +178,6 @@ export const withoutScope = (pattern: string): string =>
     .replace(new RegExp(`\\s*[:|-]\\s*${SCOPE}(?=\\s*(?:[:|-]|$))`), '')
     .replace(new RegExp(`\\s*${SCOPE}`), '');
 
-/** A `:`, `-` or `|` with nothing to separate on one side: at an end, inside a bracket's edge, or beside another one. */
-const LOOSE_SEPARATOR = /(?:^|[([])\s*[:|-]|[:|-]\s*(?:$|[)\]:|-])/;
-
 /** Why a PR title's pattern cannot be used, empty when it can. */
 export function prTitleErrors(pattern: string): string[] {
   const errors = variableErrors(pattern, TITLE_VARIABLES);
@@ -188,8 +185,6 @@ export function prTitleErrors(pattern: string): string[] {
   for (const name of new Set(names.filter((v, i) => names.indexOf(v) !== i))) errors.push(`{${name}} is written more than once`);
   const bare = withoutScope(pattern);
   if (bare.includes('{scope}') || (names.includes('scope') && /\(\s*\)|\[\s*\]/.test(bare))) errors.push('{scope} must be written as ({scope}) or [{scope}], in no other brackets: it is removed whole for a ticket without a scope');
-  // The removal covers the usual shapes; whatever it leaves badly formed is refused rather than patched shape by shape.
-  else if (names.includes('scope') && LOOSE_SEPARATOR.test(bare)) errors.push('without a scope this model keeps a `:`, `-` or `|` doubled or dangling: move {scope} or the separator');
   if (!names.includes('id')) errors.push('{id} is required: the title names its ticket');
   else if ([pattern, withoutScope(pattern)].some((p) => /[\p{L}\p{N}}]\{id\}|\{id\}[\p{L}\p{N}{]/u.test(p))) errors.push('{id} must not touch a letter, a digit or another variable');
   return errors;
