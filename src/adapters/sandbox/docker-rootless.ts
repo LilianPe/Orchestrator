@@ -369,18 +369,19 @@ export class ContainerSandboxProvider implements SandboxProvider {
   }
 
   private runArgs(req: SandboxRequest, image: string, mounts: string[], egress: string | undefined, service?: string): string[] {
+    const limits = this.opts.limits ?? defaultLimits();
     return [
       'run', '-d',
       '--label', `${ATTEMPT}=${req.runId}`, '--label', `factory.ticket=${req.ticketId}`, '--label', `${NETWORK}=${req.network}`,
       ...(req.allow?.length ? ['--label', `${ALLOW}=${req.allow.join(',')}`] : []),
       ...(this.opts.instance ? ['--label', `${INSTANCE}=${this.opts.instance}`] : []),
       '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-      ...limitArgs(this.opts.limits ?? defaultLimits()),
+      ...limitArgs(limits),
       // keep-id maps the daemon's uid into the user namespace, so files written in /work are the daemon's on the host.
       ...(this.podman ? ['--userns=keep-id'] : []), '--user', `${this.opts.uid}:${this.opts.gid}`,
       '-e', `HOME=${SANDBOX_HOME}`,
       // The container's, so every `exec` inherits it; a command's own `env` still wins.
-      ...nodeHeapEnv((this.opts.limits ?? defaultLimits()).memory),
+      ...nodeHeapEnv(limits.memory),
       ...mounts.flatMap((m) => ['--mount', m]),
       ...(egress
         ? [
