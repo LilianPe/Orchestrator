@@ -132,7 +132,7 @@ A ticket with the labels `Bug` and `API` then gives `fix(api): Export CSV (ORC-1
 
 - `{id}` is the ticket's identifier (`ORC-12`), `{title}` its title on one line.
 - `{type}` is the one [`branches.types`](#branch-names) gives the ticket's labels, `default` included: there is no second map of types.
-- `{scope}` comes from `scopes`, a map from a Linear label (compared without case) to a scope: the first of its labels the ticket carries, in the order the file lists them. It is written as `({scope})` or `[{scope}]`, and a ticket with none of those labels loses it with its brackets and the space before them: `fix: Export CSV (ORC-12)`.
+- `{scope}` comes from `scopes`, a map from a Linear label (compared without case) to a scope: the first of its labels the ticket carries, in the order the file lists them. It is written as `({scope})` or `[{scope}]`, and a ticket with none of those labels loses it with its brackets and the space before them: `fix: Export CSV (ORC-12)`. Where the scope opens the model, the `:`, `-` or `|` after it goes too.
 - `{id}` is required and never touches a letter, a digit or another variable. Each variable is written once at most; `{type}`, `{scope}` and `{title}` are optional. Anything else is refused like any other invalid configuration, the fault named (`pr_title.pattern: …`).
 - Past GitHub's 256 characters, the ticket's title is clipped (`…`) and the rest of the model kept, so the identifier stays. A model that leaves the title no room is not followed: the PR takes the default title.
 - The file is read on the default branch and the labels on the ticket when the PR is opened, so a label changed since the branch was named may give another type than the branch's. An open PR keeps its title.

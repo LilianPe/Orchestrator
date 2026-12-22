@@ -242,6 +242,8 @@ describe("the PR's title by the repository's model (ORC-511)", () => {
     expect(titled('{type}({scope}): {title} ({id})', {}, '')).toBe('fix: Export CSV (REL-1)');
     expect(titled('{type} ({scope}): {title} ({id})', {}, '')).toBe('fix: Export CSV (REL-1)');
     expect(titled('[{scope}] {title} ({id})', {}, '')).toBe('Export CSV (REL-1)');
+    expect(titled('[{scope}]: {title} ({id})', {}, '')).toBe('Export CSV (REL-1)');
+    expect(titled('({scope}) - {title} ({id})', {}, '')).toBe('Export CSV (REL-1)');
   });
 
   it('clips the ticket title, never the identifier', () => {

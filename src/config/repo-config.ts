@@ -297,7 +297,7 @@ function branchesOf(raw: unknown, violations: string[], defaultBranch: string | 
 /** `pr_title` (ORC-511): `pattern` over {type}, {scope}, {id} and {title}, `scopes` from a Linear label to a scope. */
 function prTitleOf(raw: unknown, violations: string[]): PrTitleNaming | undefined {
   if (raw === undefined || raw === null) return undefined;
-  const res = z.strictObject({ pattern: z.string().min(1), scopes: z.record(z.string(), z.string().min(1)).optional() }).safeParse(raw);
+  const res = z.strictObject({ pattern: z.string().min(1), scopes: z.record(z.string(), z.string().trim().min(1)).optional() }).safeParse(raw);
   if (!res.success) {
     violations.push('pr_title: `{ pattern, scopes }` expected, `pattern` a text and each scope a text');
     return undefined;

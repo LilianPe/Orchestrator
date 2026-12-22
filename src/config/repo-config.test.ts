@@ -104,6 +104,7 @@ describe('parseRepoConfig (.factory/config.yml, ORC-209)', () => {
       expect(violations('pr_title: { scopes: { API: api } }')).toEqual(shape);
       expect(violations('pr_title: { pattern: "{id}", types: { Bug: fix } }')).toEqual(shape);
       expect(violations('pr_title: { pattern: "{id} ({scope})", scopes: { API: 3 } }')).toEqual(shape);
+      expect(violations('pr_title: { pattern: "{id} ({scope})", scopes: { API: " " } }')).toEqual(shape);
     });
   });
 

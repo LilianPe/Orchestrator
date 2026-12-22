@@ -157,8 +157,9 @@ export interface PrTitleNaming {
 
 const TITLE_VARIABLES = new Set(['type', 'scope', 'id', 'title']);
 
-/** A pattern for a ticket without a scope: its brackets gone, with the space before them. */
-export const withoutScope = (pattern: string): string => pattern.replace(/\s*(\(\{scope\}\)|\[\{scope\}\])/g, '');
+/** A pattern for a ticket without a scope: its brackets gone, with the space before them, or with the separator after them when they open it. */
+export const withoutScope = (pattern: string): string =>
+  pattern.replace(/^\s*(\(\{scope\}\)|\[\{scope\}\])\s*[:|-]?/, '').replace(/\s*(\(\{scope\}\)|\[\{scope\}\])/g, '');
 
 /** Why a PR title's pattern cannot be used, empty when it can. */
 export function prTitleErrors(pattern: string): string[] {
