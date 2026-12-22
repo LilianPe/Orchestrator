@@ -222,13 +222,18 @@ describe('decide — the ack of a ticket waiting for its repo (ORC-171, ORC-291)
   });
 
   it('its end in another repo: the same, on a ticket with nothing before it', () => {
-    const delegated = ev('ticket.delegated', { linearSessionId: 's-2', ack: true, waitedIn: 'p', issue: { title: 'T', logical: 'todo', priority: 0 } });
+    const delegated = ev('ticket.delegated', { linearSessionId: 's-2', ack: true, waitedIn: 'p', waitedAcked: true, issue: { title: 'T', logical: 'todo', priority: 0 } });
     const out = decide(undefined, { ...delegated, projectId: 'api' }, workflow);
     // The comment was written in the project it waited in (ORC-536).
     expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-2', silent: true, plan: true });
     expect(out.effects.filter((e) => e.kind === 'ack')).toHaveLength(1);
     expect(out.effects.filter((e) => e.kind === 'start_run')).toHaveLength(1);
     expect(out.effects.filter((e) => e.kind === 'labels')).toEqual([{ kind: 'labels', add: [], remove: ['Bloqué'] }]);
+  });
+
+  it('comments after a wait that never had a « Got it. », one reconciliation found (ORC-536)', () => {
+    const delegated = ev('ticket.delegated', { linearSessionId: 's-2', ack: true, waitedIn: 'p', issue: { title: 'T', logical: 'todo', priority: 0 } });
+    expect(decide(undefined, { ...delegated, projectId: 'api' }, workflow).effects[0]).toEqual(ack('s-2'));
   });
 
   it('an undelegation that keeps the label decides no ack and no label', () => {
