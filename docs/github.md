@@ -277,7 +277,7 @@ repos:
 - The workflow it names is shown as `verdict: warning`, with why it is exposed and the reason of the exception, and no longer fails the command. `Result: accepted` names the workflows excepted.
 - It covers the exposure of secrets or of a writable GITHUB_TOKEN alone: a workflow `doctor` cannot read stays refused.
 - An exception naming a workflow absent from the default branch, or accepted without it, is warned about as useless.
-- It is set on the server only, never in the repository: a PR of the agent's cannot grant itself one. The exception holds for the file whatever it becomes: review a change to an excepted workflow as one that reads secrets on the factory's branches.
+- It is set on the server only, never in the repository: a PR of the agent's cannot grant itself one. The exception holds for the file whatever it becomes: review a change to an excepted workflow as one that reads secrets on the factory's branches. The agent cannot change `.github/**`, but the code of its branch that an excepted workflow runs (a build, tests, their configuration, dependencies) can read what that workflow sees, before anyone reviews it: except a workflow only if its secrets and token are scoped to what you accept to lose.
 - Several entries of `repos` may name the checked repository: their exceptions add up.
 
 ### Examples
