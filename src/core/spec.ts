@@ -149,6 +149,6 @@ export function publishedSpec(spec: Spec, at: PublishedVersion, documentUrl?: st
 }
 
 /** What the comment adds around the spec at its longest (ORC-382), kept out of the spec's own cap: the spec fits one comment. */
-export const SPEC_FRAME = commentHead(99_999).length + REPLY_IN_SESSION.length + 4;
+const SPEC_FRAME = commentHead(99_999).length + REPLY_IN_SESSION.length + 4;
 /** The room a formatted spec has in its message. */
 export const SPEC_ROOM = OUTPUT_LIMITS.text - SPEC_FRAME;
