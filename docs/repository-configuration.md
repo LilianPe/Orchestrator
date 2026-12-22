@@ -162,7 +162,7 @@ With `agent_language: auto` (ORC-539), the language is picked for each text inst
 - the spec, the agent's questions and the summaries are in the language of the ticket (its title and description);
 - a ticket or a question in another language than the seven above, or too short to tell, gets English.
 
-The model reads the ticket and the question and picks: no code detects a language, so this is an instruction of the session-start rules, not a check. What the agent writes in the repository does not change language, and the messages the factory composes itself are not concerned. `auto` is a choice to declare: without the key, the agent writes in English.
+The model reads the ticket and the question and picks: no code detects a language, so this is an instruction of the session-start rules, not a check.
 
 Read at each launch on the default branch, as the rest of the file: a run started after the merge writes in the new language.
 
