@@ -105,6 +105,8 @@ const podman = (info: object = PODMAN_INFO) => checkHost({ FACTORY_CONTAINER_CLI
 const goodHost: HostReport = await docker();
 
 /** git in a checkout whose origin is the GitHub repository `github` (ORC-480): every other command fails. */
+const MAIN = { name: 'origin/main', set: true };
+
 function originOn(github: string): Exec {
   return async (cmd, args) => (cmd === 'git' && args.includes('get-url') ? { stdout: `https://github.com/${github}.git\n`, stderr: '', code: 0 } : { stdout: '', stderr: 'fatal', code: 128 });
 }
@@ -618,7 +620,7 @@ jobs:
     expect(lines.join('\n')).toContain('Knowledge base acme/notes: accepted');
     expect(lines.join('\n')).toContain('verdict: accepted');
     // No `.factory/config.yml` on the default branch: no `commands.test` either (ORC-412).
-    expect(lines).toContain(missingTestCommand('origin/main'));
+    expect(lines).toContain(missingTestCommand(MAIN));
     expect(gitCalls.some((a) => a.includes('fetch'))).toBe(false);
     // The App's key in the daemon's environment (ORC-398): said after the visual proof, never part of the verdict.
     expect(lines.slice(1, 3)).toEqual([
@@ -1010,13 +1012,13 @@ jobs:
     it('warns, naming the key, without changing the verdict', async () => {
       const result = await doctor([], [], { commands: { lint: 'npm run lint' } });
       expect(result.code).toBe(0);
-      expect(result.lines).toContain(missingTestCommand('origin/main'));
-      expect(missingTestCommand('origin/main')).toContain('`commands.test` in .factory/config.yml on origin/main, the default branch as this clone last fetched it (a local file or a branch not merged is not read)');
+      expect(result.lines).toContain(missingTestCommand(MAIN));
+      expect(missingTestCommand(MAIN)).toContain('`commands.test` in .factory/config.yml on origin/main, the default branch as this clone last fetched it (a local file or a branch not merged is not read)');
     });
 
     it('lists it in the JSON report', async () => {
       const result = await doctor([], [], { commands: {}, json: true });
-      expect(JSON.parse(result.text)).toMatchObject({ accepted: true, warnings: [missingTestCommand('origin/main')] });
+      expect(JSON.parse(result.text)).toMatchObject({ accepted: true, warnings: [missingTestCommand(MAIN)] });
     });
 
     it('says nothing when the repository has one', async () => {
@@ -1042,6 +1044,10 @@ jobs:
     const reason = lines.join('\n');
     expect(reason).toContain('.factory is not a folder on origin/trunk');
     expect(reason).toContain('Read on origin/trunk, the default branch as this clone last fetched it (a local file or a branch not merged is not read).');
+  });
+
+  it('says `origin/main` is assumed when the clone has no origin/HEAD (ORC-523)', () => {
+    expect(missingTestCommand({ name: 'origin/main', set: false })).toContain('on origin/main, assumed to be the default branch (origin/HEAD is not set: `git remote set-head origin --auto`), as this clone last fetched it');
   });
 
   /** A home whose factory.yml holds one entry, `keys` added to it. */

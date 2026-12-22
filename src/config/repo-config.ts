@@ -89,23 +89,30 @@ export const ignoredWorkflowFiles = (dir: string): string[] => IGNORED_WORKFLOW_
 export const ignoredWorkflowWarning = (file: string): string =>
   `Warning: ${file} is ignored: the workflow is the ${factoryDefault.name} preset. Delete it; its setup and checks go in ${REPO_CONFIG_PATH}.`;
 
-/** Where `.factory/config.yml` was read (`ref`, `origin/main`), for whoever looks at another copy of it (ORC-523). */
-export const readOnDefaultBranch = (ref: string): string => `${ref}, the default branch as this clone last fetched it (a local file or a branch not merged is not read)`;
+/** The ref `.factory/config.yml` was read on, as `originHeadOf` gives it: `set` false when `origin/HEAD` is missing and `name` assumed. */
+export interface ConfigHead {
+  name: string;
+  set: boolean;
+}
+
+/** Where the file was read, for whoever looks at another copy of it (ORC-523). */
+export const readOnDefaultBranch = ({ name, set }: ConfigHead): string =>
+  `${name}, ${set ? 'the default branch' : 'assumed to be the default branch (origin/HEAD is not set: `git remote set-head origin --auto`),'} as this clone last fetched it (a local file or a branch not merged is not read)`;
 
 /**
  * Said by `factory doctor` and `factory init` when the repository has no `commands.test` (ORC-412): the red check of the
- * tests step has nothing to run, and the ticket blocks there. `ref`: the default branch it was read on; undefined when
- * `init` looked for one in the working copy, to propose the file.
+ * tests step has nothing to run, and the ticket blocks there. `head`: where it was read; undefined when `init` looked
+ * for one in the working copy, to propose the file.
  */
-export function missingTestCommand(ref: string | undefined): string {
-  const missing = ref
-    ? `there is no \`commands.test\` in ${REPO_CONFIG_PATH} on ${readOnDefaultBranch(ref)}`
-    : `no command that runs the tests detected, to declare as \`commands.test\` in ${REPO_CONFIG_PATH}`;
-  return `Warning: ${missing}: the red check of the tests step cannot run, and every ticket blocks there (repo_config). Declare the command that runs the tests in that file on the default branch, e.g. \`commands: { test: npm test }\`.`;
+export function missingTestCommand(head: ConfigHead | undefined): string {
+  const missing = head
+    ? `there is no \`commands.test\` in ${REPO_CONFIG_PATH} on ${readOnDefaultBranch(head)}:`
+    : `no command that runs the tests detected, to declare as \`commands.test\` in ${REPO_CONFIG_PATH}: without it on the default branch,`;
+  return `Warning: ${missing} the red check of the tests step cannot run, and every ticket blocks there (repo_config). Declare the command that runs the tests in that file on the default branch, e.g. \`commands: { test: npm test }\`.`;
 }
 
 /** `missingTestCommand` when the repository's commands have no `test`: none when they could not be read. */
-export const testCommandWarnings = (commands: Readonly<Record<string, string>> | undefined, ref: string | undefined): string[] => (commands && !commands['test'] ? [missingTestCommand(ref)] : []);
+export const testCommandWarnings = (commands: Readonly<Record<string, string>> | undefined, head: ConfigHead | undefined): string[] => (commands && !commands['test'] ? [missingTestCommand(head)] : []);
 
 /** How the daemon reads it on the default branch. `fetch: false`: the forge was just fetched, or the read follows the launch's. */
 export interface RepoConfigRead {

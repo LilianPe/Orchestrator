@@ -152,7 +152,7 @@ describe('factory init', () => {
   });
 
   it('warns when the repository will have no `commands.test`, proposed or on the default branch (ORC-412)', async () => {
-    const onBranch = missingTestCommand('origin/main');
+    const onBranch = missingTestCommand({ name: 'origin/main', set: true });
     expect((await initProposal({ 'package.json': JSON.stringify({ scripts: { lint: 'eslint .' } }), 'package-lock.json': '{}' })).printed).toContain(missingTestCommand(undefined));
     expect((await initProposal({ '.factory/config.yml': 'commands: { lint: npm run lint }\n' })).printed).toContain(onBranch);
     const warned = (printed: string[]) => printed.filter((line) => line.includes('(repo_config)'));
@@ -165,8 +165,9 @@ describe('factory init', () => {
   });
 
   it('says where `commands.test` was looked for: the default branch, or the detection it proposes from (ORC-523)', () => {
-    expect(missingTestCommand('origin/trunk')).toContain('on origin/trunk');
+    expect(missingTestCommand({ name: 'origin/trunk', set: true })).toContain('on origin/trunk, the default branch');
     expect(missingTestCommand(undefined)).toContain('no command that runs the tests detected');
+    expect(missingTestCommand(undefined)).toContain('without it on the default branch');
     expect(missingTestCommand(undefined)).not.toContain('origin/');
   });
 

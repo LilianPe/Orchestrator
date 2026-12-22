@@ -386,8 +386,8 @@ export async function runInit(d: InitDeps): Promise<void> {
   const commands = detected
     ? detected.commands
     : await makeRepoConfig({ exec: d.exec })({ mirror: checkout }, { fetch: false }).then((c) => c.commands, () => undefined);
-  const ref = detected ? undefined : (await originHeadOf(d.exec, checkout)).name;
-  for (const warning of testCommandWarnings(commands, ref)) io.print(warning);
+  const head = detected ? undefined : await originHeadOf(d.exec, checkout);
+  for (const warning of testCommandWarnings(commands, head)) io.print(warning);
   if (detected?.commands['pytest']) io.print(PYTEST_BESIDE_TEST);
 
   // The daemon reads factory.yml alone (ORC-199): one is written when there is none, then the instance keys go into it, the
