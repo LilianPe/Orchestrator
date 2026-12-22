@@ -179,6 +179,9 @@ export async function runStopCommand(d: ControlDeps, ticketId: string): Promise<
   return 0;
 }
 
+// eslint-disable-next-line no-control-regex -- every control character but the tab and the line feed: C0, DEL and C1.
+const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
+
 /**
  * `factory dry-run <project>` (ORC-409): the daemon runs the dry run of the project's default branch and records it, as a delegated
  * ticket's launch does, and the CLI prints it once recorded: green, or red, with each break, its step, command, cause and an
@@ -199,17 +202,19 @@ export async function runDryRunCommand(d: ControlDeps, projectId: string, at: Dr
   const verdict = dryRunVerdict(run);
   // A daemon not restarted since it learned the options ignores them.
   if (query && run.target !== 'commit') {
-    d.out('The daemon ran the dry run of the default branch instead: restart it, then run this again.');
+    d.out(`The daemon ran the dry run of the default branch instead, and recorded it (${verdict}): restart it, then run this again.`);
     return 1;
   }
+  // The output of code that may not be reviewed (ORC-524): no control character of it reaches the terminal.
+  const out = (line: string) => d.out(line.replace(/\r\n?/g, '\n').replace(CONTROL, ''));
   const sha = run.sha.slice(0, 12);
   const on = run.branch !== undefined ? `branch ${run.branch} (${sha})` : run.target === 'commit' ? `commit ${sha}` : sha;
-  d.out(`Dry run of ${projectId} on ${on}: ${verdict}${run.commands.length ? ` (${run.commands.join(' · ')})` : ''}.`);
+  out(`Dry run of ${projectId} on ${on}: ${verdict}${run.commands.length ? ` (${run.commands.join(' · ')})` : ''}.`);
   for (const b of run.breaks) {
-    d.out(`  ${b.kind}, ${b.step} \`${b.command}\`: ${b.detail}`);
-    for (const line of b.output.split('\n').filter((l) => l.trim())) d.out(`    | ${line}`);
+    out(`  ${b.kind}, ${b.step} \`${b.command}\`: ${b.detail}`);
+    for (const line of b.output.split('\n').filter((l) => l.trim())) out(`    | ${line}`);
   }
-  if (run.target === 'commit') d.out(`The tickets of ${projectId} are not affected: only the dry run of the default branch gates them.`);
-  else if (verdict === 'red') d.out(`The tickets of ${projectId} are refused while its dry run is red: fix what breaks, then run this again. A ticket it refused starts on a reply once it is green.`);
+  if (run.target === 'commit') out(`The tickets of ${projectId} are not affected: only the dry run of the default branch gates them.`);
+  else if (verdict === 'red') out(`The tickets of ${projectId} are refused while its dry run is red: fix what breaks, then run this again. A ticket it refused starts on a reply once it is green.`);
   return verdict === 'red' ? 1 : 0;
 }

@@ -201,7 +201,14 @@ describe('factory dry-run', () => {
     it('a daemon older than the CLI, which ran the default branch instead, is said: 1', async () => {
       const { c } = asked(dryRun(true));
       expect(await runDryRunCommand(c, 'p', { branch: 'feat/x' })).toBe(1);
-      expect(c.lines.at(-1)).toBe('The daemon ran the dry run of the default branch instead: restart it, then run this again.');
+      expect(c.lines.at(-1)).toBe('The daemon ran the dry run of the default branch instead, and recorded it (green): restart it, then run this again.');
+    });
+
+    it('no control character of what the code printed reaches the terminal', async () => {
+      const { c } = asked({ ...dryRun(false), target: 'commit', commands: ['npm test\r\u001b[2K'], breaks: [{ kind: 'failure', step: 'command', command: 'npm test', detail: 'bell\u0007', output: '\u001b]52;c;eHg=\u0007\u009b31mFAIL\ta' }] });
+      await runDryRunCommand(c, 'p', { sha: 'c'.repeat(40) });
+      expect(c.lines.join('\n')).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/);
+      expect(c.lines).toContain('    | ]52;c;eHg=31mFAIL\ta');
     });
 
     it('the route refuses a query it does not know, never running the default branch in its place', async () => {
