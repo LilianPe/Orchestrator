@@ -149,7 +149,7 @@ describe("the repository's config at the launch", () => {
     expect(causeOf((await h.ticket()).blockKind)).toBe('repo_config');
   });
 
-  it('reads the config again when a member answers the block: still invalid, the same refusal and no agent; fixed, the step starts', async () => {
+  it('reads the config again when a member answers the block: still invalid, the refusal recalled and no agent; fixed, the step starts', async () => {
     const member = 'user-lilian';
     let yaml = 'network: { level: full }\n';
     const h = createHarness({ sandboxed: true, authz: { githubLogins: { [member]: 'lilian-gh' } }, repoConfig: async () => parseRepoConfig(yaml) });
@@ -164,7 +164,9 @@ describe("the repository's config at the launch", () => {
     expect(agents(h)).toEqual([]);
     expect(await h.ticket()).toMatchObject({ blocked: true, blockedJob: 'dev' });
     expect(causeOf((await h.ticket()).blockKind)).toBe('repo_config');
-    expect(h.tracker.comments('REL-1').filter((c) => /Reason: Repository configuration to fix/.test(c))).toHaveLength(2);
+    // The same block (ORC-536): in full once, then recalled.
+    expect(h.tracker.comments('REL-1').filter((c) => /Reason: Repository configuration to fix/.test(c))).toHaveLength(1);
+    expect(h.tracker.comments('REL-1').filter((c) => /^Still blocked at step .*Repository configuration to fix/.test(c))).toHaveLength(1);
     // Fixed on the default branch, then answered: the step starts, at the fixed file's level.
     yaml = 'network: { level: none }\n';
     h.runner.enqueue({ hold: true });
