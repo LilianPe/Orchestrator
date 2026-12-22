@@ -7,7 +7,7 @@ import { copyPythonRepo } from '../../test/helpers/python-repo.js';
 import type { Exec } from '../adapters/exec.js';
 import { loadFactoryLimits, parseFactoryYml } from '../config/factory-yml.js';
 import { loadInstance, loadSecrets, saveInstance, saveSecrets, type InstanceConfig } from '../config/instance.js';
-import { MISSING_TEST_COMMAND, parseRepoConfig, testCommandWarnings } from '../config/repo-config.js';
+import { missingTestCommand, parseRepoConfig, testCommandWarnings } from '../config/repo-config.js';
 import { LINEAR_NEEDS_SECRETS_KEY } from '../config/secrets-file.js';
 import { readSecretsKey } from '../config/server-secrets.js';
 import { slugify } from '../core/naming.js';
@@ -114,8 +114,8 @@ describe('factory init', () => {
     expect(config?.setup).toBe('uv sync --frozen');
     expect(config?.commands).toEqual({ ruff: 'uv run --frozen ruff check', mypy: 'uv run --frozen mypy .', test: 'uv run --frozen pytest' });
     // What it proposes, the red check can run: no warning right after it.
-    expect(printed).not.toContain(MISSING_TEST_COMMAND);
-    expect(testCommandWarnings(config?.commands)).toEqual([]);
+    expect(printed.filter((line) => line.includes('(repo_config)'))).toEqual([]);
+    expect(testCommandWarnings(config?.commands, undefined)).toEqual([]);
   });
 
   it('a pyproject.toml without uv.lock proposes nothing: a `uv run` would write a lockfile into the worktree', async () => {
@@ -129,7 +129,7 @@ describe('factory init', () => {
     expect(config?.setup).toBe('npm ci && uv sync --frozen');
     expect(config?.commands).toEqual({ test: 'npm test', ruff: 'uv run --frozen ruff check', mypy: 'uv run --frozen mypy .', pytest: 'uv run --frozen pytest' });
     expect(printed).toContain(PYTEST_BESIDE_TEST);
-    expect(printed).not.toContain(MISSING_TEST_COMMAND);
+    expect(printed.filter((line) => line.includes('(repo_config)'))).toEqual([]);
     expect((await initProposal({}, { python: true })).printed).not.toContain(PYTEST_BESIDE_TEST);
   });
 
@@ -152,14 +152,23 @@ describe('factory init', () => {
   });
 
   it('warns when the repository will have no `commands.test`, proposed or on the default branch (ORC-412)', async () => {
-    expect((await initProposal({ 'package.json': JSON.stringify({ scripts: { lint: 'eslint .' } }), 'package-lock.json': '{}' })).printed).toContain(MISSING_TEST_COMMAND);
-    expect((await initProposal({ '.factory/config.yml': 'commands: { lint: npm run lint }\n' })).printed).toContain(MISSING_TEST_COMMAND);
-    expect((await initProposal(NPM)).printed).not.toContain(MISSING_TEST_COMMAND);
-    expect((await initProposal({ '.factory/config.yml': 'commands: { test: npm test }\n' })).printed).not.toContain(MISSING_TEST_COMMAND);
+    const onBranch = missingTestCommand({ name: 'origin/main', set: true });
+    expect((await initProposal({ 'package.json': JSON.stringify({ scripts: { lint: 'eslint .' } }), 'package-lock.json': '{}' })).printed).toContain(missingTestCommand(undefined));
+    expect((await initProposal({ '.factory/config.yml': 'commands: { lint: npm run lint }\n' })).printed).toContain(onBranch);
+    const warned = (printed: string[]) => printed.filter((line) => line.includes('(repo_config)'));
+    expect(warned((await initProposal(NPM)).printed)).toEqual([]);
+    expect(warned((await initProposal({ '.factory/config.yml': 'commands: { test: npm test }\n' })).printed)).toEqual([]);
     // An invalid file is `factory validate`'s to name.
-    expect((await initProposal({ '.factory/config.yml': 'commands: [\n' })).printed).not.toContain(MISSING_TEST_COMMAND);
+    expect(warned((await initProposal({ '.factory/config.yml': 'commands: [\n' })).printed)).toEqual([]);
     // Read where the daemon reads it: one not committed on the default branch yet is not there.
-    expect((await initProposal({ '.factory/config.yml': 'commands: { test: npm test }\n' }, { uncommitted: true })).printed).toContain(MISSING_TEST_COMMAND);
+    expect((await initProposal({ '.factory/config.yml': 'commands: { test: npm test }\n' }, { uncommitted: true })).printed).toContain(onBranch);
+  });
+
+  it('says where `commands.test` was looked for: the default branch, or the detection it proposes from (ORC-523)', () => {
+    expect(missingTestCommand({ name: 'origin/trunk', set: true })).toContain('on origin/trunk, the default branch');
+    expect(missingTestCommand(undefined)).toContain('no command that runs the tests detected');
+    expect(missingTestCommand(undefined)).toContain('without it on the default branch');
+    expect(missingTestCommand(undefined)).not.toContain('origin/');
   });
 
   it('stops before asking anything when secrets.json is encrypted at rest (ORC-398)', async () => {

@@ -7,7 +7,7 @@ import type { Exec } from '../adapters/exec.js';
 import type { BranchProtection, EnvironmentProtection, Installation, WorkflowSource } from '../adapters/forge/github-app-api.js';
 import { UnreadableAnswerError, type HttpClient, type HttpRequest } from '../adapters/forge/github-app.js';
 import type { BranchNaming } from '../core/naming.js';
-import { MISSING_TEST_COMMAND } from '../config/repo-config.js';
+import { missingTestCommand } from '../config/repo-config.js';
 import { checkHost, runDoctor, runDoctorCommand, type DoctorApi, type HostReport, type WorkflowReport } from './doctor.js';
 import type { WorkflowException } from '../config/factory-yml.js';
 import { GITHUB_APP_PERMISSIONS } from './init.js';
@@ -104,6 +104,8 @@ const podman = (info: object = PODMAN_INFO) => checkHost({ FACTORY_CONTAINER_CLI
 /** A host as the factory needs it: its engine on cgroup v2, able to limit processes, memory and CPUs. */
 const goodHost: HostReport = await docker();
 
+const MAIN = { name: 'origin/main', set: true };
+
 /** git in a checkout whose origin is the GitHub repository `github` (ORC-480): every other command fails. */
 function originOn(github: string): Exec {
   return async (cmd, args) => (cmd === 'git' && args.includes('get-url') ? { stdout: `https://github.com/${github}.git\n`, stderr: '', code: 0 } : { stdout: '', stderr: 'fatal', code: 128 });
@@ -123,6 +125,7 @@ async function doctor(
   const code = await runDoctor({
     checkout: options.checkout ?? '/repo',
     github: 'acme/app',
+    configHead: MAIN,
     api,
     host: options.host ?? goodHost,
     out: (line) => lines.push(line),
@@ -618,7 +621,7 @@ jobs:
     expect(lines.join('\n')).toContain('Knowledge base acme/notes: accepted');
     expect(lines.join('\n')).toContain('verdict: accepted');
     // No `.factory/config.yml` on the default branch: no `commands.test` either (ORC-412).
-    expect(lines).toContain(MISSING_TEST_COMMAND);
+    expect(lines).toContain(missingTestCommand(MAIN));
     expect(gitCalls.some((a) => a.includes('fetch'))).toBe(false);
     // The App's key in the daemon's environment (ORC-398): said after the visual proof, never part of the verdict.
     expect(lines.slice(1, 3)).toEqual([
@@ -1074,6 +1077,8 @@ jobs:
       expect(result.code).toBe(0);
       const [warning] = result.lines.filter((l) => l.includes('setup_secrets'));
       expect(warning).toMatch(/^Warning: .*setup_secrets \(NPM_TOKEN\).*nobody reviewed.*With sandboxes, the dry run is red/);
+      // Read where the daemon reads it (ORC-523): a file fixed locally changes nothing.
+      expect(warning).toContain('on origin/main, the default branch as this clone last fetched it');
     });
 
     it('lists it in the JSON report', async () => {
@@ -1091,19 +1096,42 @@ jobs:
     it('warns, naming the key, without changing the verdict', async () => {
       const result = await doctor([], [], { commands: { lint: 'npm run lint' } });
       expect(result.code).toBe(0);
-      expect(result.lines).toContain(MISSING_TEST_COMMAND);
-      expect(MISSING_TEST_COMMAND).toContain('commands.test');
+      expect(result.lines).toContain(missingTestCommand(MAIN));
+      expect(missingTestCommand(MAIN)).toContain('`commands.test` in .factory/config.yml on origin/main, the default branch as this clone last fetched it (a local file or a branch not merged is not read)');
     });
 
     it('lists it in the JSON report', async () => {
       const result = await doctor([], [], { commands: {}, json: true });
-      expect(JSON.parse(result.text)).toMatchObject({ accepted: true, warnings: [MISSING_TEST_COMMAND] });
+      expect(JSON.parse(result.text)).toMatchObject({ accepted: true, warnings: [missingTestCommand(MAIN)] });
     });
 
     it('says nothing when the repository has one', async () => {
       expect((await doctor([], [], { commands: { test: 'npm test' } })).text).not.toContain('commands.test');
       expect(JSON.parse((await doctor([], [], { commands: { test: 'npm test' }, json: true })).text)).not.toHaveProperty('warnings');
     });
+  });
+
+  it('names the branch a refused .factory/config.yml was read on (ORC-523)', async () => {
+    const home = tempHome();
+    const pem = join(home, 'github-app.pem');
+    writeFileSync(pem, generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
+    const exec: Exec = async (cmd, args) => {
+      if (args.includes('get-url')) return { stdout: 'git@github.com:acme/app.git\n', stderr: '', code: 0 };
+      if (args.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/trunk\n', stderr: '', code: 0 };
+      // A `.factory` that is a link: refused as it is read.
+      if (args.includes('ls-tree')) return { stdout: '120000 blob abc\t.factory\n', stderr: '', code: 0 };
+      return { stdout: '', stderr: 'fatal', code: 128 };
+    };
+    const lines: string[] = [];
+    const code = await runDoctorCommand({ checkout: '/repo', home, env: { GH_APP_ID: '123', GH_APP_KEY: pem }, out: (line) => lines.push(line), exec });
+    expect(code).toBe(1);
+    const reason = lines.join('\n');
+    expect(reason).toContain('.factory is not a folder on origin/trunk');
+    expect(reason).toContain('Read on origin/trunk, the default branch as this clone last fetched it (a local file or a branch not merged is not read).');
+  });
+
+  it('says `origin/main` is assumed when the clone has no origin/HEAD (ORC-523)', () => {
+    expect(missingTestCommand({ name: 'origin/main', set: false })).toContain('on origin/main, assumed to be the default branch (origin/HEAD is not set: `git remote set-head origin --auto`), as this clone last fetched it');
   });
 
   /** A home whose factory.yml holds one entry, `keys` added to it. */

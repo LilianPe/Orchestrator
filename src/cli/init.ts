@@ -10,6 +10,7 @@ import { fileSecretKind } from '../adapters/secrets/file.js';
 import { isLoopbackHost, loadInstance, loadSecrets, saveInstance, saveSecrets, secretsText, type SecretsKeyFile } from '../config/instance.js';
 import { isSealed, LINEAR_NEEDS_SECRETS_KEY, MIN_SECRETS_KEY_LENGTH, SECRETS_KEY_REQUIRED } from '../config/secrets-file.js';
 import { readSecretsKey } from '../config/server-secrets.js';
+import { originHeadOf } from '../adapters/workspace/git-workspaces.js';
 import { makeRepoConfig } from '../app/repo-variables.js';
 import { originGithub, sameGithub } from '../app/project-github.js';
 import { ignoredWorkflowFiles, ignoredWorkflowWarning, REPO_CONFIG_PATH, testCommandWarnings } from '../config/repo-config.js';
@@ -385,7 +386,8 @@ export async function runInit(d: InitDeps): Promise<void> {
   const commands = detected
     ? detected.commands
     : await makeRepoConfig({ exec: d.exec })({ mirror: checkout }, { fetch: false }).then((c) => c.commands, () => undefined);
-  for (const warning of testCommandWarnings(commands)) io.print(warning);
+  const head = detected ? undefined : await originHeadOf(d.exec, checkout);
+  for (const warning of testCommandWarnings(commands, head)) io.print(warning);
   if (detected?.commands['pytest']) io.print(PYTEST_BESIDE_TEST);
 
   // The daemon reads factory.yml alone (ORC-199): one is written when there is none, then the instance keys go into it, the
