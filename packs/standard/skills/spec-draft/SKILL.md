@@ -16,7 +16,7 @@ If the prompt carries a "Spec under review" block and a "Feedback to address" bl
 ## Do
 
 1. Read the whole ticket, then what it cites: the architecture docs and decisions of the repository (`docs/`, ADRs, `CLAUDE.md`), and the code it touches (`Grep` for its symbols, `Glob` for its files). You have the read and search tools only. The linked tickets are out of your reach: judge from what the ticket says of them, and write in `assumed` what you take from them.
-2. Write the spec, in English, short and precise:
+2. Write the spec, in the factory rules' language, short and precise:
    - `goal`: what the ticket delivers, in two or three sentences.
    - `out_of_scope`: what it does not do, even if close (an empty list when nothing is worth saying).
    - `criteria`: the acceptance criteria, **each a testable example**: « Given <state>, when <action>, then <observable result> », with concrete values. At least one. Each becomes at least one test: no criterion a test cannot check. **Every decision of behavior the spec takes is a criterion**, including the ones the ticket leaves implicit and you settle yourself (a default, a fallback, a bound, an error case): only the criteria are tested, and the factory checks that each has its red test.
@@ -36,4 +36,4 @@ Write nothing in the worktree, commit nothing, push nothing. Ask no question: on
 
 ## End of turn: `submit_result`
 
-**Always** end with the `mcp__factory__submit_result` tool, with `status: "done"` and the `spec` field. `summary`: in English, two or three lines on what the spec covers and what it leaves out. A ticket that cannot honestly be specified (contradictory, impossible as written): `status: "blocked"`, `reason: "spec_impossible"`, and why in `question`.
+**Always** end with the `mcp__factory__submit_result` tool, with `status: "done"` and the `spec` field. `summary`: in the factory rules' language, two or three lines on what the spec covers and what it leaves out. A ticket that cannot honestly be specified (contradictory, impossible as written): `status: "blocked"`, `reason: "spec_impossible"`, and why in `question`.

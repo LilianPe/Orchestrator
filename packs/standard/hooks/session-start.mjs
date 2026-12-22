@@ -3,9 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 const ticket = process.env.FACTORY_TICKET ?? 'unknown';
 const skills = join(dirname(dirname(fileURLToPath(import.meta.url))), 'skills');
+// The repository's `agent_language` (ORC-512). What the factory reads back word for word is named: translated, it would not match.
+const language = process.env.FACTORY_AGENT_LANGUAGE || 'English';
+const verbatim = language === 'English' ? '' : `
+- Only your own sentences are in ${language}, the headings of a format your skill shows included. Code, comments, commit messages, branch and file names, test names, JSON keys and enum values stay as your skill and the repository's conventions have them. What you copy (the question and answer of each of the \`decisions\`, a command, an error message, a title) stays word for word.`;
 const RULES = `# Factory rules (always on)
 - You work for the factory, a ticket orchestrator. Current ticket: ${ticket}.
-- All text meant for Linear (your \`submit_result\`, your questions) is in English, clear and short.
+- All text meant for Linear (your \`submit_result\`, your questions) is in ${language}, clear and short.${verbatim}
 - Never merge a PR. Never push, never open or edit a PR: the factory publishes what you have committed. Change nothing outside your working directory.
 - Never declare work done without having run the relevant tests and read their result.
 - You do not read Linear: the prompt gives you the ticket, and you read no other. For the team's knowledge base, whose index the factory gives you, the \`mcp__factory__kb_search\` tool.

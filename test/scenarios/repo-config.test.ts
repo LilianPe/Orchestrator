@@ -76,6 +76,17 @@ describe("the repository's config at the launch", () => {
     expect(setups(h).map((e) => e.argv.at(-1))).toEqual(['pnpm install']);
   });
 
+  it.each([['agent_language: fr\n', 'French'], ['', undefined]])("names the repository's language to every run of the chain, none where none is declared (ORC-512): %j", async (yaml, language) => {
+    const h = chainHarness({ sandboxed: true, repoConfig: async () => parseRepoConfig(`${yaml}commands: { test: npm test -- }\n`) });
+    h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: 'Exporter les audits en CSV depuis la liste des audits.' });
+    h.runner.enqueue(assessment(), drafted(), tested());
+    await delegated(h);
+    h.checks.failNext(RED_ASSERTION);
+    await approveSpec(h);
+    expect(h.runner.requests.length).toBeGreaterThan(3);
+    expect(h.runner.requests.map((r) => r.env['FACTORY_AGENT_LANGUAGE'])).toEqual(h.runner.requests.map(() => language));
+  });
+
   it('gives the repository variables the config it read, without reading it again', async () => {
     const given: RepoConfig[] = [];
     const repoVariables = async (_: unknown, config: RepoConfig): Promise<RepoVariables> => (given.push(config), { env: { NODE_ENV: 'test' }, setupSecrets: {}, missing: [] });

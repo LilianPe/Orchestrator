@@ -43,6 +43,30 @@ describe('spec_check (ORC-212)', () => {
   });
 });
 
+// What the factory reads back in a text of the agent are JSON keys and copies, never a word of English (ORC-512).
+describe('a result written in another language (ORC-512)', () => {
+  const decision = { question: 'Faut-il exporter les archivés ?', answer: 'Non, jamais.' };
+  const french: Spec = {
+    goal: 'Exporter les scores en CSV.',
+    out_of_scope: [],
+    criteria: ['Étant donné trois scores, quand on exporte, alors le fichier a trois lignes et un en-tête.'],
+    files: ['src/export.ts'],
+    architecture: 'Aucun',
+    risks: ['L’encodage des accents à l’ouverture dans un tableur.'],
+    assumed: [],
+    decisions: [decision],
+  };
+
+  it('passes spec_check, its decisions copied word for word', () => {
+    expect(specCheck(french, [decision])).toEqual([]);
+  });
+
+  it('is accepted by submit_result, its accented prose no blob to the output policy', () => {
+    const result = { status: 'done', summary: 'Spécification prête : vérifiez particulièrement l’en-tête. Überprüfungsergebnisse zusammengefasst.', why: 'Demandé par l’équipe.', tests_added: [], assumptions: [], risks: french.risks, untested: [], review_hints: [], spec: french };
+    expect(parseSubmittedResult(result)).toMatchObject({ ok: true });
+  });
+});
+
 describe('the spec as published (ORC-212)', () => {
   it('shows every section in a fixed order, « assumed without verification » even empty', () => {
     const text = formatSpec({ ...SPEC, decisions: [{ question: 'CSV or XLSX?', answer: 'CSV' }] });

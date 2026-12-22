@@ -226,6 +226,25 @@ describe('standard pack', () => {
     expect(plain.additionalContext).toContain('mcp__factory__kb_search');
   });
 
+  describe("the language of the texts meant for Linear (ORC-512)", () => {
+    const rules = (language?: string) => hook({ FACTORY_TICKET: 'REL-1', ...(language ? { FACTORY_AGENT_LANGUAGE: language } : { FACTORY_AGENT_LANGUAGE: '' }) }).additionalContext;
+
+    it('is English when the run names none', () => {
+      expect(rules()).toContain('- All text meant for Linear (your `submit_result`, your questions) is in English, clear and short.\n- Never merge a PR.');
+    });
+
+    it('is the one the run names, and leaves what the code reads word for word as it is', () => {
+      const french = rules('French');
+      expect(french).toContain('- All text meant for Linear (your `submit_result`, your questions) is in French, clear and short.\n- Only your own sentences are in French');
+      expect(french).not.toContain('English, clear and short');
+      for (const kept of ['commit messages', 'test names', 'JSON keys', '`decisions`']) expect(french).toContain(kept);
+    });
+
+    it('is named by no skill: the rules alone say it', () => {
+      for (const [name, text] of instructions.filter(([n]) => n !== 'session-start.mjs')) expect(text, name).not.toMatch(/\bin English\b/i);
+    });
+  });
+
   it('has the answer agent, and every skill that searched it, search the knowledge base with kb_search (ORC-232)', () => {
     expect(readFileSync(join(pack, 'skills/ask/SKILL.md'), 'utf8')).toContain('mcp__factory__kb_search');
   });

@@ -52,6 +52,8 @@ export interface RepoConfig {
   branches: BranchNaming;
   /** How the factory titles its PRs (ORC-511). Absent: the ticket's identifier and title. */
   prTitle?: PrTitleNaming;
+  /** The language the agent writes its texts in (ORC-512), by its English name, as the run is told it. Absent: English. */
+  agentLanguage?: string;
 }
 
 /** The repository picks its level; `full` is reserved to `setup`, never for the agent. */
@@ -120,7 +122,9 @@ export class RepoConfigRefusal extends Error {}
 /** What blocks a ticket as `repo_config`: a file refused, or one this factory cannot honour. */
 export const isRepoConfigFault = (err: unknown): err is RepoConfigError | RepoConfigRefusal => err instanceof RepoConfigError || err instanceof RepoConfigRefusal;
 
-const KEYS = ['extends', 'setup', 'commands', 'preview', 'env', 'setup_secrets', 'services', 'sensitive_paths', 'budgets', 'max_diff', 'feature_flags', 'visual_paths', 'network', 'dependencies', 'branches', 'pr_title', 'tools'];
+const KEYS = ['extends', 'setup', 'commands', 'preview', 'env', 'setup_secrets', 'services', 'sensitive_paths', 'budgets', 'max_diff', 'feature_flags', 'visual_paths', 'network', 'dependencies', 'branches', 'pr_title', 'agent_language', 'tools'];
+/** ponytail: languages in the Latin script, on which the output policy's blob check was calibrated; another is a line here and its own check. */
+const LANGUAGES: Record<string, string> = { en: 'English', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian', pt: 'Portuguese', nl: 'Dutch' };
 const strings = z.array(z.string().min(1));
 
 const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
@@ -238,6 +242,8 @@ export function parseRepoConfig(text: string | undefined, o: { defaultBranch?: s
   violations.push(...perStepToolViolations(tools?.per_step ?? {}, factoryDefault.steps, factoryDefault.name, (s) => (repoNone ? 'none' : s.network ?? 'none')));
   const branches = branchesOf(r['branches'], violations, o.defaultBranch);
   const prTitle = prTitleOf(r['pr_title'], violations);
+  const codes = Object.keys(LANGUAGES);
+  const language = read('agent_language', z.enum(codes as [string, ...string[]]), `one of ${codes.join(', ')} expected`);
   let maxDiff: Partial<MaxDiff> = {};
   try {
     maxDiff = repoMaxDiff(r['max_diff'] as Partial<MaxDiff> | null | undefined);
@@ -267,6 +273,7 @@ export function parseRepoConfig(text: string | undefined, o: { defaultBranch?: s
     ...(tools ? { tools: { perStep: tools.per_step } } : {}),
     branches,
     ...(prTitle ? { prTitle } : {}),
+    ...(language && language !== 'en' ? { agentLanguage: LANGUAGES[language]! } : {}),
   };
 }
 

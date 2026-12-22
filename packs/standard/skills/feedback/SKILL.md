@@ -69,7 +69,7 @@ Never merge the PR. Never push, to any branch: the factory publishes. Do not rew
 
 End your turn with `mcp__factory__submit_result`: its `summary` is this message, which the factory publishes. Nothing else you write is.
 
-For **CI failures**, in English, in this format, then, if the run also carried feedback, one bullet per feedback item as below:
+For **CI failures**, in the factory rules' language, in this format, then, if the run also carried feedback, one bullet per feedback item as below:
 
 ```
 **Cause** — failing check and command, summarized error.
@@ -78,7 +78,7 @@ For **CI failures**, in English, in this format, then, if the run also carried f
 **Remaining** — what is not resolved, if any.
 ```
 
-Otherwise, in English, one bullet per feedback item: `- <summarized feedback> → <what was done> (<short sha>)`, or `→ not applied: <reason>`. Then a **Verified** line (commands and result). End with the feedback not handled and why, if any.
+Otherwise, in the factory rules' language, one bullet per feedback item: `- <summarized feedback> → <what was done> (<short sha>)`, or `→ not applied: <reason>`. Then a **Verified** line (commands and result). End with the feedback not handled and why, if any.
 
 When you ask a question (`status: "blocked"`), the `question` is what Linear shows: it must also say what has already been handled.
 

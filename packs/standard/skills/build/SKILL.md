@@ -69,7 +69,7 @@ The factory writes the PR's description from your other fields, one section each
 
 ## `submit_result` summary (published in Linear)
 
-In English, self-contained, in this format:
+In the factory rules' language, self-contained, in this format:
 
 ```
 **What changed** — 2 to 4 bullets.
