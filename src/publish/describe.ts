@@ -3,6 +3,7 @@ import type { PropertyRerun } from '../checks/property-runs.js';
 import type { VisualProof } from '../checks/visual-proof.js';
 import type { AgentOutput } from '../core/agent-output.js';
 import type { RunMeasure } from '../core/measures.js';
+import { render, withoutScope } from '../core/naming.js';
 import { spentTokens } from '../core/types.js';
 import { OUTPUT_LIMITS } from './output-limits.js';
 
@@ -20,6 +21,8 @@ export interface PublishedCapture {
 export interface PrFacts {
   ticketId: string;
   title: string;
+  /** The repository's model of the title (ORC-511), with what the ticket's labels give. */
+  titleFormat?: { pattern: string; type: string; scope?: string };
   /** The commit `verify` found green, the one pushed. */
   sha: string;
   /** What `verify` ran on it (ORC-151): absent when an earlier verification found it green, empty when nothing is declared. */
@@ -79,10 +82,24 @@ const bullets = (items: readonly string[]): string => (items.length ? items.map(
 /** The tests the agent says it added, the same in the PR and in the recap. */
 const testsList = (o: Pick<AgentOutput, 'tests_added'>): string => bullets(o.tests_added.map((t) => mdCode(entry(t))));
 
-/** The PR's title: the ticket's id and title, on one line clipped to what GitHub takes. */
-function prTitle(f: Pick<PrFacts, 'ticketId' | 'title'>): string {
-  const title = `${f.ticketId} ${f.title.replace(/\s+/g, ' ').trim()}`;
-  return title.length > OUTPUT_LIMITS.prTitle ? `${title.slice(0, OUTPUT_LIMITS.prTitle - 1)}…` : title;
+const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+
+/**
+ * The PR's title, on one line: the ticket's id and title, or the repository's model (ORC-511). Past what GitHub takes, a
+ * model has the ticket's title clipped and nothing else, so the id stays; one that leaves it no room is not followed.
+ */
+function prTitle(f: Pick<PrFacts, 'ticketId' | 'title' | 'titleFormat'>): string {
+  const max = OUTPUT_LIMITS.prTitle;
+  const title = oneLine(f.title);
+  const plain = clip(`${f.ticketId} ${title}`, max);
+  if (!f.titleFormat) return plain;
+  const { pattern, type, scope } = f.titleFormat;
+  const base = scope ? pattern : withoutScope(pattern);
+  const fill = (t: string) => oneLine(render(base, { type, ...(scope ? { scope } : {}), id: f.ticketId, title: t }));
+  const room = max - fill('x').length + 1;
+  const titled = fill(clip(title, room));
+  return room > 0 && titled.length <= max ? titled : plain;
 }
 
 /**

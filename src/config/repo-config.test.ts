@@ -63,6 +63,63 @@ describe('parseRepoConfig (.factory/config.yml, ORC-209)', () => {
     }
   });
 
+  describe("the model of the PR's title (ORC-511)", () => {
+    const refused = (pattern: string) => violations(`pr_title: { pattern: "${pattern}" }`);
+
+    it('is absent unless declared', () => {
+      expect(parseRepoConfig(undefined).prTitle).toBeUndefined();
+    });
+
+    it('reads the pattern and its scopes, in the order they are declared', () => {
+      expect(parseRepoConfig('pr_title: { pattern: "{type}({scope}): {title} ({id})", scopes: { Front: web, API: api } }').prTitle).toEqual({
+        pattern: '{type}({scope}): {title} ({id})',
+        scopes: [['Front', 'web'], ['API', 'api']],
+      });
+      expect(parseRepoConfig('pr_title: { pattern: "{id} [{scope}] {title}" }').prTitle).toEqual({ pattern: '{id} [{scope}] {title}', scopes: [] });
+    });
+
+    it('takes `default` in `scopes` as the scope of a ticket with none of the labels, as `branches.types` does', () => {
+      expect(parseRepoConfig('pr_title: { pattern: "{id} ({scope})", scopes: { API: api, default: core } }').prTitle).toEqual({
+        pattern: '{id} ({scope})',
+        scopes: [['API', 'api']],
+        scopeFallback: 'core',
+      });
+    });
+
+    it('refuses a {scope} in two pairs of brackets, which would leave the outer ones empty', () => {
+      expect(refused('[({scope})] {id} {title}').join()).toContain('pr_title.pattern: {scope} must be written as ({scope}) or [{scope}]');
+    });
+
+    it('refuses a model without {id}', () => {
+      expect(refused('{type}: {title}')).toEqual(['pr_title.pattern: {id} is required: the title names its ticket']);
+    });
+
+    it('refuses an unknown variable, a stray brace and a variable written twice', () => {
+      expect(refused('{id} {slug}').join()).toContain('pr_title.pattern: unknown variable(s) {slug}: only {type}, {scope}, {id} and {title}');
+      expect(refused('{id} {title').join()).toContain('pr_title.pattern: a `{` or `}` that opens or closes no variable');
+      expect(refused('{id} {title} {title}').join()).toContain('pr_title.pattern: {title} is written more than once');
+    });
+
+    it('refuses a {scope} outside ( ) or [ ], which an unknown scope could not be removed from', () => {
+      expect(refused('{scope}: {title} ({id})').join()).toContain('pr_title.pattern: {scope} must be written as ({scope}) or [{scope}]');
+    });
+
+    it('refuses an {id} glued to what surrounds it, with or without a scope', () => {
+      for (const pattern of ['{id}{title}', 'v{id} {title}', '{id}({scope})x {title}']) {
+        expect(refused(pattern).join(), pattern).toContain('pr_title.pattern: {id} must not touch a letter, a digit or another variable');
+      }
+    });
+
+    it('refuses another shape, or an unknown key', () => {
+      const shape = ['pr_title: `{ pattern, scopes }` expected, `pattern` a text and each scope a text'];
+      expect(violations('pr_title: "{id} {title}"')).toEqual(shape);
+      expect(violations('pr_title: { scopes: { API: api } }')).toEqual(shape);
+      expect(violations('pr_title: { pattern: "{id}", types: { Bug: fix } }')).toEqual(shape);
+      expect(violations('pr_title: { pattern: "{id} ({scope})", scopes: { API: 3 } }')).toEqual(shape);
+      expect(violations('pr_title: { pattern: "{id} ({scope})", scopes: { API: " " } }')).toEqual(shape);
+    });
+  });
+
   describe("the names of the factory's branches (ORC-283)", () => {
     it("defaults to the team's convention: {type}/{id}-{slug}, Bug giving fix, anything else feat", () => {
       expect(parseRepoConfig(undefined).branches).toEqual({ pattern: '{type}/{id}-{slug}', types: [['Bug', 'fix']], fallback: 'feat' });

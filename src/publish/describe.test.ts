@@ -229,3 +229,38 @@ describe('formatRecap (ORC-195)', () => {
     expect(formatRecap(output(), [run({ durationMs: null }), run({ durationMs: 300_000 })])).toMatch(/5 min 0 s \(1 attempt not measured\)\.$/);
   });
 });
+
+describe("the PR's title by the repository's model (ORC-511)", () => {
+  const titled = (pattern: string, over: Partial<PrFacts> = {}, scope: string | undefined = 'api') =>
+    describePr(full, facts({ titleFormat: { pattern, type: 'fix', ...(scope ? { scope } : {}) }, ...over })).title;
+
+  it('follows the model: type, scope, title and identifier', () => {
+    expect(titled('{type}({scope}): {title} ({id})')).toBe('fix(api): Export CSV (REL-1)');
+  });
+
+  it('drops the brackets of an unknown scope, and the space before them', () => {
+    expect(titled('{type}({scope}): {title} ({id})', {}, '')).toBe('fix: Export CSV (REL-1)');
+    expect(titled('{type} ({scope}): {title} ({id})', {}, '')).toBe('fix: Export CSV (REL-1)');
+    expect(titled('[{scope}] {title} ({id})', {}, '')).toBe('Export CSV (REL-1)');
+    expect(titled('[{scope}]: {title} ({id})', {}, '')).toBe('Export CSV (REL-1)');
+    expect(titled('({scope}) - {title} ({id})', {}, '')).toBe('Export CSV (REL-1)');
+  });
+
+  it('clips the ticket title, never the identifier', () => {
+    const got = titled('{type}({scope}): {title} ({id})', { title: 'x'.repeat(400) });
+    expect(got).toHaveLength(OUTPUT_LIMITS.prTitle);
+    expect(got).toMatch(/^fix\(api\): x+… \(REL-1\)$/);
+  });
+
+  it('keeps the ticket title on one line, and writes what it says as it is', () => {
+    expect(titled('{id}: {title}', { title: 'Keep {id}\n and  $& as written' })).toBe('REL-1: Keep {id} and $& as written');
+  });
+
+  it('falls back to the title without a model when the model leaves no room for the ticket title', () => {
+    expect(titled(`${'x'.repeat(300)} {id} {title}`)).toBe('REL-1 Export CSV');
+  });
+
+  it('leaves the title unchanged without a model', () => {
+    expect(describePr(full, facts()).title).toBe('REL-1 Export CSV');
+  });
+});

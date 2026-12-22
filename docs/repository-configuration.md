@@ -31,6 +31,7 @@ network: { level: custom, allow: ["docs.exemple.com"] }    # none | limited (def
 dependencies: { allow: { npm: [zod, "@types/node"], pypi: [requests] } }   # the packages a branch may add; none without a list
 tools: { per_step: { build: [Read, Grep, Glob, Edit, Write] } }          # can only restrict a step's tools
 branches: { pattern: "{type}/{id}-{slug}", types: { Bug: fix, default: feat } }   # the default
+pr_title: { pattern: "{type}({scope}): {title} ({id})", scopes: { API: api } }   # none by default
 ```
 
 ## Keys
@@ -54,6 +55,7 @@ branches: { pattern: "{type}/{id}-{slug}", types: { Bug: fix, default: feat } } 
 | `tools.per_step` | `step: [tool, …]` | none | The built-in tools of an agent step (ORC-383): the run gets only those that `factory.yml` or the preset also gives the step ([tools per step](preset.md#the-agents-tools-per-step-orc-383)), so a list only restricts. Refused: a step that has no agent, a write tool or a shell for a read-only step (`intake`, `clarify`, `spec_draft`, `review`), `WebFetch` below network `limited` (or with `network.level: none`), `WebSearch`, a tool the factory does not know. |
 | `dependencies.allow` | `{ npm, pypi }`, lists of names | none | The packages a branch may add, exact names (PyPI compared after normalisation, `Typing_Extensions` is `typing-extensions`). An ecosystem without a list allows nothing there. See [Dependencies](#dependencies). |
 | `branches` | `{ pattern, types }` | `{type}/{id}-{slug}`, `{ Bug: fix, default: feat }` | How the factory names a ticket's branch. See [Branch names](#branch-names). |
+| `pr_title` | `{ pattern, scopes }` | none: `<ID> <title>` | How the factory titles its PRs. See [PR titles](#pr-titles). |
 
 ## Variables and secrets
 
@@ -115,6 +117,26 @@ branches:
 The name is given once per ticket. The first run that makes its worktree records it on the ticket, and the next runs keep it, even if its labels or this file change since: a ticket never gets a second branch, nor a second PR. A ticket whose branch already exists under the name the factory gave before ORC-283, `factory/<id>-<slug>` (its PR open, say), keeps that branch.
 
 The factory recognizes its own branches by the branch recorded on its ticket, by its GitHub App as the author of its pushes (the webhooks, ORC-134), and by the heads it published (the GitHub reconciliation, ORC-281, [github.md](github.md#what-the-reconciliation-reads)), no longer by a prefix. The `not_started` pickup check and the duplicate search look for the ticket's branches by this naming, every type and title, and by the legacy name. Because these branches look like a human's, `factory doctor` asks every CI job that sees a secret to keep the factory's App out or to wait for a human approval ([github.md](github.md#factory-doctor-host-branch-protection-ci-secrets-and-factory-branches)).
+
+## PR titles
+
+The factory titles the PR it opens with the ticket's identifier and title (`ORC-12 Export CSV`). A repository with a convention of its own declares a model (ORC-511):
+
+```yaml
+pr_title:
+  pattern: "{type}({scope}): {title} ({id})"
+  scopes: { API: api, Front: web }          # optional
+```
+
+A ticket with the labels `Bug` and `API` then gives `fix(api): Export CSV (ORC-12)`.
+
+- `{id}` is the ticket's identifier (`ORC-12`), `{title}` its title on one line.
+- `{type}` is the one [`branches.types`](#branch-names) gives the ticket's labels, `default` included: there is no second map of types.
+- `{scope}` comes from `scopes`, a map from a Linear label (compared without case) to a scope: the first of its labels the ticket carries, in the order the file lists them. `default` is the scope of a ticket with none of them, as in `branches.types`. It is written as `({scope})` or `[{scope}]`, and without a `default` a ticket with none of those labels loses it with its brackets and the space before them: `fix: Export CSV (ORC-12)`. A `:`, `-` or `|` goes with it in two places: after it where the scope opens the model, before it where another one of them, or nothing, follows.
+- `{id}` is required and never touches a letter, a digit or another variable. Each variable is written once at most; `{type}`, `{scope}` and `{title}` are optional. Anything else is refused like any other invalid configuration, the fault named (`pr_title.pattern: …`).
+- Past GitHub's 256 characters, the ticket's title is clipped (`…`) and the rest of the model kept, so the identifier stays. A model that leaves the title no room is not followed: the PR takes the default title.
+- The model is the one the run's launch read on the default branch; the labels are read on the ticket when the PR is opened, so a label changed since the branch was named may give another type than the branch's. An open PR keeps its title.
+- The tracker reads words such as `fix` or `closes` right before an identifier as closing the ticket: keep them away from `{id}` (`{type}: {id}` would write `fix: ORC-12`).
 
 ## What a configuration cannot do
 

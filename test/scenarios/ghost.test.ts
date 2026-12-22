@@ -13,6 +13,7 @@ import type { Spec } from '../../src/core/spec.js';
 import { NO_CHANGE } from '../../src/core/review.js';
 import { KEPT_PR } from '../../src/store/types.js';
 import { tested } from '../helpers/chain.js';
+import { parseRepoConfig } from '../../src/config/repo-config.js';
 import { createHarness, withTestCommand } from '../helpers/harness.js';
 
 /**
@@ -172,6 +173,18 @@ describe('the replay of a closed ticket, from its start to its collection (ORC-3
 
     expect(await ghost(['collect', 'pilot'])).toBe(0);
     expect(await h.store.ghostTickets('pilot')).toEqual([expect.objectContaining({ ticketId: 'REL-1', outcome: 'pr', factoryPr: expect.stringMatching(/^kept:/) })]);
+  });
+
+  it("ORC-511: the kept PR's title follows the model with the ticket as the replay reads it, not with the labels of today", async () => {
+    const config = parseRepoConfig('commands: { test: "npm test --" }\npr_title: { pattern: "{type}: {title} ({id})" }\n');
+    const { h, ghost } = replayed({ repoConfig: async () => config });
+    expect(await ghost(['start', 'p', '--threshold', '0.6', '--as-is', '0.3', '--tickets', 'REL-1=12'])).toBe(0);
+    // Labelled after it was closed: the branch of the replay never saw this label.
+    await h.tracker.setLabels('REL-1', ['Bug'], []);
+    h.runner.enqueue(out({ intake: { size: 's', risk: 'low', complete: true, missing: [], screen: false } }), out({ spec: SPEC }), tested(SPEC.criteria!.length), out({ summary: 'Audits export to CSV.' }));
+    await h.delegateReplays();
+    const pr = (await h.store.artifacts('REL-1')).find((a) => a.kind === KEPT_PR);
+    expect((JSON.parse(readFileSync(pr!.path, 'utf8')) as { pr: { title: string } }).pr.title).toBe('feat: Export CSV (REL-1)');
   });
 
   it('ORC-386: a replayed ticket starts by the recipe of the knowledge base at its start, never searches one, never writes one', async () => {

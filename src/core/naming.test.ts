@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchName, branchNamingErrors, branchType, isBranchRefName, legacyBranchName, namesTicket, ownBranchMatcher, ownBranchPrefixes, slugify, type BranchNaming } from './naming.js';
+import { branchName, branchNamingErrors, branchType, isBranchRefName, legacyBranchName, namesTicket, ownBranchMatcher, ownBranchPrefixes, slugify, type BranchNaming, withoutScope } from './naming.js';
 
 describe('slugify', () => {
   it('lowercases, strips accents and collapses separators', () => {
@@ -97,5 +97,18 @@ describe('isBranchRefName', () => {
   it("follows git's rules for a branch", () => {
     for (const ok of ['feat/rel-1-x', 'a', 'fix/x_y.z']) expect(isBranchRefName(ok), ok).toBe(true);
     for (const bad of ['', 'HEAD', '-x', 'a//b', 'a/', '.a', 'a/.b', 'a.', 'a..b', 'a@{b', 'a:b', 'a?b', 'a*b', 'a[b', 'a\\b', 'a^b', 'a b', 'a.lock', 'a.lock/b', '@', 'a\tb', 'a\u007fb']) expect(isBranchRefName(bad), bad).toBe(false);
+  });
+});
+
+describe("a PR title's model without a scope (ORC-511)", () => {
+  it.each([
+    ['{id} - ({scope}) - {title}', '{id} - {title}'],
+    ['{id} {title} - ({scope})', '{id} {title}'],
+    ['{id} | [{scope}] | {title}', '{id} | {title}'],
+    ['{type}: ({scope}): {title} ({id})', '{type}: {title} ({id})'],
+    ['{title} - ({scope}) ({id})', '{title} - ({id})'],
+    ['{type}({scope}): {title} ({id})', '{type}: {title} ({id})'],
+  ])('leaves no separator doubled or dangling: %s', (pattern, expected) => {
+    expect(withoutScope(pattern)).toBe(expected);
   });
 });

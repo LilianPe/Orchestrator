@@ -9,7 +9,7 @@ import { MaxDiffConfigError, repoMaxDiff, type MaxDiff } from '../checks/diff-si
 import { FORBIDDEN_PATHS, repoPatternError } from '../checks/forbidden-paths.js';
 import { factoryDefault } from '../presets/factory-default.js';
 import { perStepToolViolations } from '../presets/tools.js';
-import { branchNamingErrors, DEFAULT_BRANCH_NAMING, type BranchNaming } from '../core/naming.js';
+import { branchNamingErrors, DEFAULT_BRANCH_NAMING, prTitleErrors, type BranchNaming, type PrTitleNaming } from '../core/naming.js';
 
 /**
  * `.factory/config.yml` (ORC-209): what a repository declares to the factory, optional. It can add controls or
@@ -50,6 +50,8 @@ export interface RepoConfig {
   tools?: { perStep: Record<string, readonly string[]> };
   /** How the factory names the ticket's branch (ORC-283): the team's convention, `{type}/{id}-{slug}`, unless the repository sets its own. */
   branches: BranchNaming;
+  /** How the factory titles its PRs (ORC-511). Absent: the ticket's identifier and title. */
+  prTitle?: PrTitleNaming;
 }
 
 /** The repository picks its level; `full` is reserved to `setup`, never for the agent. */
@@ -118,7 +120,7 @@ export class RepoConfigRefusal extends Error {}
 /** What blocks a ticket as `repo_config`: a file refused, or one this factory cannot honour. */
 export const isRepoConfigFault = (err: unknown): err is RepoConfigError | RepoConfigRefusal => err instanceof RepoConfigError || err instanceof RepoConfigRefusal;
 
-const KEYS = ['extends', 'setup', 'commands', 'preview', 'env', 'setup_secrets', 'services', 'sensitive_paths', 'budgets', 'max_diff', 'feature_flags', 'visual_paths', 'network', 'dependencies', 'branches', 'tools'];
+const KEYS = ['extends', 'setup', 'commands', 'preview', 'env', 'setup_secrets', 'services', 'sensitive_paths', 'budgets', 'max_diff', 'feature_flags', 'visual_paths', 'network', 'dependencies', 'branches', 'pr_title', 'tools'];
 const strings = z.array(z.string().min(1));
 
 const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
@@ -235,6 +237,7 @@ export function parseRepoConfig(text: string | undefined, o: { defaultBranch?: s
   const repoNone = network.level === 'none';
   violations.push(...perStepToolViolations(tools?.per_step ?? {}, factoryDefault.steps, factoryDefault.name, (s) => (repoNone ? 'none' : s.network ?? 'none')));
   const branches = branchesOf(r['branches'], violations, o.defaultBranch);
+  const prTitle = prTitleOf(r['pr_title'], violations);
   let maxDiff: Partial<MaxDiff> = {};
   try {
     maxDiff = repoMaxDiff(r['max_diff'] as Partial<MaxDiff> | null | undefined);
@@ -263,6 +266,7 @@ export function parseRepoConfig(text: string | undefined, o: { defaultBranch?: s
     dependencies: { allow: dependencies?.allow ?? {} },
     ...(tools ? { tools: { perStep: tools.per_step } } : {}),
     branches,
+    ...(prTitle ? { prTitle } : {}),
   };
 }
 
@@ -288,6 +292,23 @@ function branchesOf(raw: unknown, violations: string[], defaultBranch: string | 
   }
   for (const e of branchNamingErrors(naming, defaultBranch)) violations.push(`branches.pattern: ${e}`);
   return naming;
+}
+
+/**
+ * `pr_title` (ORC-511): `pattern` over {type}, {scope}, {id} and {title}, `scopes` from a Linear label to a scope, `default`
+ * the scope of a ticket with none of them.
+ */
+function prTitleOf(raw: unknown, violations: string[]): PrTitleNaming | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const res = z.strictObject({ pattern: z.string().min(1), scopes: z.record(z.string(), z.string().trim().min(1)).optional() }).safeParse(raw);
+  if (!res.success) {
+    violations.push('pr_title: `{ pattern, scopes }` expected, `pattern` a text and each scope a text');
+    return undefined;
+  }
+  const { pattern, scopes } = res.data;
+  for (const e of prTitleErrors(pattern)) violations.push(`pr_title.pattern: ${e}`);
+  const fallback = scopes?.['default'];
+  return { pattern, scopes: Object.entries(scopes ?? {}).filter(([label]) => label !== 'default'), ...(fallback ? { scopeFallback: fallback } : {}) };
 }
 
 function networkOf(raw: unknown, violations: string[]): RepoConfig['network'] {
