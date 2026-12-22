@@ -142,6 +142,12 @@ function deps(files: string[], exitCode: number | null, output: string, repo: Re
 }
 
 describe('checkRed', () => {
+  it('keeps the limit a cut run was given (ORC-529)', async () => {
+    const d = deps(['src/export.test.ts'], 1, 'part');
+    d.run = async () => ({ exitCode: null, output: 'part', limitMin: 30 });
+    expect(await checkRed('npm test --', d)).toMatchObject({ cause: 'error', exitCode: null, limitMin: 30 });
+  });
+
   it('runs only the added test files, not their helpers, and verifies a red on an assertion', async () => {
     const d = deps(['src/export.test.ts', 'tests/test_b.py', 'tests/fixtures/data.json', 'tests/conftest.py'], 1, VITEST_ASSERTION);
     expect(await checkRed('npm test --', d)).toMatchObject({ verified: true, cause: 'assertion' });
