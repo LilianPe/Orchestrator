@@ -40,6 +40,8 @@ export interface Route {
   repos?: string[];
   /** The project where the ticket waited for this choice: the Bloqué label goes at once, not at the pass that ends that wait (ORC-291). */
   waitedIn?: string;
+  /** The ticket had its « Got it. » there (ORC-536): a wait reconciliation found never had one. */
+  waitedAcked?: true;
   /** The Linear team no project takes (ORC-171): the delegation only waits under this project. */
   noRepo?: string;
 }
@@ -56,12 +58,13 @@ export function resolveRoute(team: readonly string[], stored: readonly TicketSta
   if (team.length === 1) return { projectId: team[0]! };
   const held = stored.find(holds);
   if (held) return { projectId: held.projectId };
-  const pending = stored.find(isUnrouted)?.projectId;
+  const unrouted = stored.find(isUnrouted);
+  const pending = unrouted?.projectId;
   if (!labels) {
     const known = pending ?? stored[0]?.projectId;
     return known ? { projectId: known } : undefined;
   }
   const chosen = team.find((id) => labels.some((l) => namesRepo(l, id)));
-  if (chosen) return { projectId: chosen, ...(pending && pending !== chosen ? { waitedIn: pending } : {}) };
+  if (chosen) return { projectId: chosen, ...(pending && pending !== chosen ? { waitedIn: pending, ...(unrouted?.acked ? { waitedAcked: true as const } : {}) } : {}) };
   return { projectId: pending ?? team[0]!, repos: [...team] };
 }

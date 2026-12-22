@@ -247,16 +247,17 @@ interface SessionMessage {
   masked?: true;
   repos?: string[];
   waitedIn?: string;
+  waitedAcked?: true;
 }
 
 export interface EventPayloads {
   /**
    * `ack`: brought by the webhook, to acknowledge (ORC-171). `noRepo`: the Linear team no project takes: the ticket waits blocked under the first project.
    * `repos`: the team has several and the ticket names none (ORC-291); the delegation then waits for a human's choice.
-   * `waitedIn`: the project where the ticket waited for that choice. `replay`: the replay of closed tickets whose daemon delegated it
+   * `waitedIn`: the project where the ticket waited for that choice; `waitedAcked`: it had its « Got it. » there. `replay`: the replay of closed tickets whose daemon delegated it
    * (ORC-376), no human: no actor to check.
    */
-  'ticket.delegated': { linearSessionId?: string; promptContext?: string; issue?: IssueSnapshot; ack?: true; noRepo?: string; repos?: string[]; waitedIn?: string; replay?: string };
+  'ticket.delegated': { linearSessionId?: string; promptContext?: string; issue?: IssueSnapshot; ack?: true; noRepo?: string; repos?: string[]; waitedIn?: string; waitedAcked?: true; replay?: string };
   /** `keepLabel`: another project's ticket for the same issue is blocked, the label stays (ORC-291). */
   'ticket.undelegated': { keepLabel?: true };
   /**
@@ -484,7 +485,7 @@ export type DecidedEvent =
   | { type: 'ticket.unblocked' }
   | {
       type: 'ticket.patched';
-      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
+      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob' | 'acked' | 'toldBlock'>>;
     }
   | { type: 'feedback.appended'; item: FeedbackItem }
   /**
@@ -588,6 +589,10 @@ export interface TicketState {
   blocked: boolean;
   /** What a human reads of the block: shown, never decided on (ORC-345). */
   blockReason?: string;
+  /** A delegation had its « Got it. » comment and nothing has run since (ORC-536): the next ones are answered in their session only. */
+  acked?: true | null;
+  /** The block last told in a full comment, nothing having run since (ORC-536); `key`: its write, which a replay writes again. */
+  toldBlock?: { step: string; reason: string; question: string; key: string } | null;
   /** What the block is (ORC-345): set with it, read by the engine and the Flow. A ticket blocked before it gets one from its reason (`upcastTicket`). */
   blockKind?: BlockKind;
   /** The event a `dead_letter` block sets aside: its repair lifts that block, not another one. */

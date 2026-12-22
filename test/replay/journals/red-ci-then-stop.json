@@ -6963,7 +6963,13 @@
           "prState": "OPEN",
           "blockReason": "CI still failing after 1 attempts of fix-ci.",
           "blockKind": "ci_bound",
-          "blockedJob": "fix-ci"
+          "blockedJob": "fix-ci",
+          "toldBlock": {
+            "step": "fix",
+            "reason": "CI still failing after 1 attempts of fix-ci.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:37:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -7041,7 +7047,13 @@
           "prState": "OPEN",
           "blockReason": "CI still failing after 1 attempts of fix-ci.",
           "blockKind": "ci_bound",
-          "blockedJob": "fix-ci"
+          "blockedJob": "fix-ci",
+          "toldBlock": {
+            "step": "fix",
+            "reason": "CI still failing after 1 attempts of fix-ci.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:37:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -7150,7 +7162,13 @@
           "prState": "OPEN",
           "blockReason": "CI still failing after 1 attempts of fix-ci.",
           "blockKind": "ci_bound",
-          "blockedJob": "fix-ci"
+          "blockedJob": "fix-ci",
+          "toldBlock": {
+            "step": "fix",
+            "reason": "CI still failing after 1 attempts of fix-ci.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:37:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -7228,7 +7246,13 @@
           "prState": "OPEN",
           "blockReason": "CI still failing after 1 attempts of fix-ci.",
           "blockKind": "ci_bound",
-          "blockedJob": "fix-ci"
+          "blockedJob": "fix-ci",
+          "toldBlock": {
+            "step": "fix",
+            "reason": "CI still failing after 1 attempts of fix-ci.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:37:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -7334,7 +7358,13 @@
           "prState": "OPEN",
           "blockReason": "CI still failing after 1 attempts of fix-ci.",
           "blockKind": "ci_bound",
-          "blockedJob": "fix-ci"
+          "blockedJob": "fix-ci",
+          "toldBlock": {
+            "step": "fix",
+            "reason": "CI still failing after 1 attempts of fix-ci.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:37:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -7411,7 +7441,8 @@
           "prUrl": "https://forge/pr/7",
           "prState": "OPEN",
           "blockReason": "Stopped on request",
-          "blockKind": "stopped"
+          "blockKind": "stopped",
+          "toldBlock": null
         },
         "effects": [
           {
@@ -7528,7 +7559,8 @@
           "prUrl": "https://forge/pr/7",
           "prState": "OPEN",
           "blockReason": "Stopped on request",
-          "blockKind": "stopped"
+          "blockKind": "stopped",
+          "toldBlock": null
         },
         "ticket": {
           "projectId": "p",
@@ -7605,7 +7637,8 @@
           "prUrl": "https://forge/pr/7",
           "prState": "OPEN",
           "blockReason": "Stopped on request",
-          "blockKind": "stopped"
+          "blockKind": "stopped",
+          "toldBlock": null
         },
         "effects": [],
         "timers": [],
@@ -7713,7 +7746,8 @@
           "prUrl": "https://forge/pr/7",
           "prState": "OPEN",
           "blockReason": "Stopped on request",
-          "blockKind": "stopped"
+          "blockKind": "stopped",
+          "toldBlock": null
         },
         "ticket": {
           "projectId": "p",
@@ -7790,7 +7824,8 @@
           "prUrl": "https://forge/pr/7",
           "prState": "OPEN",
           "blockReason": "Stopped on request",
-          "blockKind": "stopped"
+          "blockKind": "stopped",
+          "toldBlock": null
         },
         "effects": [],
         "timers": [],

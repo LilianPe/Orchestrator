@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { causeOf } from './block-cause.js';
 import { liftDeadLetterBlock, repairedEvent } from './dead-letter.js';
 import { CREATES_TICKET, newTicketState, UNBLOCKED, type InternalEvent, type FactoryEvent, type FeedbackItem, type IssueSnapshot, type PendingJob, type TicketState } from './types.js';
 
@@ -284,6 +285,17 @@ function movesOn(state: TicketState, next: TicketState, event: FactoryEvent | In
 }
 
 /**
+ * Whether something happened to the ticket that what it was last told no longer covers (ORC-536): work ran, a human stopped
+ * it, or it is over. An undelegation alone is not one: it is how a ticket where nothing ran is delegated again.
+ */
+function endsSeries(state: TicketState, next: TicketState, event: FactoryEvent | InternalEvent): boolean {
+  if (event.type === 'run.started') return event.queue === 'dev' && next.activeRunId === event.runId;
+  if (event.type === 'verify.started') return true;
+  if (event.type === 'ticket.blocked') return causeOf(event.kind) === 'stopped';
+  return next.logical !== state.logical && (next.logical === 'done' || next.logical === 'cancelled');
+}
+
+/**
  * Whether `event` ends the wait on blockers (ORC-363): a block (a human's stop), an undelegation, or a dev run started all the
  * same. A move or a delegation again do not: the blockers still hold, and the wait holds back the run they would start.
  */
@@ -300,15 +312,17 @@ export function reduce(state: TicketState | undefined, event: FactoryEvent | Int
     return created && external(created, event as FactoryEvent);
   }
   const next = isExternal(event) ? external(state, event) : internal(state, event);
-  const ended = next ? WAITS.filter(([w, ends]) => next[w] && ends(state, next, event)) : [];
+  const ended = next ? LAPSES.filter(([w, ends]) => next[w] && ends(state, next, event)) : [];
   return ended.length ? { ...next!, ...Object.fromEntries(ended.map(([w]) => [w, null])) } : next;
 }
 
 /**
- * A ticket's waits and what ends each: `clarify`'s answers (ORC-210) end when the ticket moves on, its timers then finding
- * nothing to do; the wait on blockers (ORC-363) only on what `endsWait` names.
+ * What of a ticket lapses, and on what: `clarify`'s answers (ORC-210) when the ticket moves on, its timers then finding
+ * nothing to do; the wait on blockers (ORC-363) only on what `endsWait` names; what it was last told (ORC-536) on `endsSeries`.
  */
-const WAITS: ReadonlyArray<readonly ['clarify' | 'waitingOn', (state: TicketState, next: TicketState, event: FactoryEvent | InternalEvent) => boolean]> = [
+const LAPSES: ReadonlyArray<readonly ['clarify' | 'waitingOn' | 'acked' | 'toldBlock', (state: TicketState, next: TicketState, event: FactoryEvent | InternalEvent) => boolean]> = [
   ['clarify', movesOn],
   ['waitingOn', (_state, _next, event) => endsWait(event)],
+  ['acked', endsSeries],
+  ['toldBlock', endsSeries],
 ];

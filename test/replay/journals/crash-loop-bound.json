@@ -5510,7 +5510,13 @@
           ],
           "blockReason": "Too many relaunches after a cut: 3 in 60 min.",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5590,7 +5596,13 @@
           ],
           "blockReason": "Too many relaunches after a cut: 3 in 60 min.",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5701,7 +5713,13 @@
           ],
           "blockReason": "Too many relaunches after a cut: 3 in 60 min.",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5781,7 +5799,13 @@
           ],
           "blockReason": "Too many relaunches after a cut: 3 in 60 min.",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5892,7 +5916,13 @@
           ],
           "blockReason": "Too many relaunches after a cut: 3 in 60 min.",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5972,7 +6002,13 @@
           ],
           "blockReason": "Too many relaunches after a cut: 3 in 60 min.",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -6082,7 +6118,13 @@
           ],
           "blockReason": "Too many relaunches after a cut: 3 in 60 min.",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -6162,7 +6204,13 @@
             ]
           },
           "untrustedSince": null,
-          "cutRelaunches": []
+          "cutRelaunches": [],
+          "toldBlock": {
+            "step": "build",
+            "reason": "Too many relaunches after a cut: 3 in 60 min.",
+            "question": "Orchestrator or its runner keeps restarting: is the daemon back (reply \"yes\" and I will resume)?",
+            "key": "REL-1:29:1@0123456789ab"
+          }
         },
         "effects": [
           {
@@ -6271,6 +6319,7 @@
           },
           "untrustedSince": null,
           "cutRelaunches": [],
+          "toldBlock": null,
           "activeRunId": "id-18",
           "activeJob": "dev",
           "activeStart": {
@@ -6340,6 +6389,7 @@
           },
           "untrustedSince": null,
           "cutRelaunches": [],
+          "toldBlock": null,
           "activeRunId": "id-18",
           "activeJob": "dev",
           "activeStart": {
@@ -6440,6 +6490,7 @@
           },
           "untrustedSince": null,
           "cutRelaunches": [],
+          "toldBlock": null,
           "activeRunId": "id-18",
           "activeJob": "dev",
           "activeStart": {
@@ -6509,6 +6560,7 @@
           },
           "untrustedSince": null,
           "cutRelaunches": [],
+          "toldBlock": null,
           "activeRunId": "id-18",
           "activeJob": "dev",
           "activeStart": {

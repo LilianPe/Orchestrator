@@ -5,7 +5,7 @@ import { allowed, DEFAULT_MATRIX, refusalMessage, type AuthzAction, type AuthzMa
 import { beforeInProgress, blockingFix, delegatedJob, hasHumanRounds, hasReviewLoop, humanRoundJob, jobEntering, nextOf, publishesReview, reactionJob, specStep, statusReached, type ReactionLink } from './chain.js';
 import { deadLetterReason, deadLetterTried, heldMessage, isRefusedNotice, liftDeadLetterBlock, REPAIR_LABELS, repairedEvent } from './dead-letter.js';
 import type { AgentOutput, ConflictCase, FrozenConflict } from './agent-output.js';
-import { blockFacts } from './block-comment.js';
+import { blockFacts, stillBlockedAck } from './block-comment.js';
 import { AGENT_QUESTION, causeOf, CLARIFY_EXPIRED, isTakenOver, NO_ASSESSMENT, PAUSED, RED_NO_VERDICT, REPO_CONFIG_REFUSED, STOPPED, TAKEN_OVER, type BlockKind } from './block-cause.js';
 import { LIFT_ON_WAIT, type Decision, type Effect } from './decision.js';
 import { CLASS_PATHS, needsRefreeze, type ClassifiedDiff } from './diff-class.js';
@@ -2148,10 +2148,12 @@ export const ACK_BODY = 'Got it.';
  * The ack of a trigger the webhook brought, first of its decision (ORC-171): a delegation gets the comment, and the
  * plan when it starts a run; any other trigger only the session's. An event already answered in its session (a
  * refusal, a run already active) gets no ack: nothing was taken. An event no webhook brought has no one waiting, and
- * a row journaled before ORC-171 asks for none: it replays as it was decided.
+ * a row journaled before ORC-171 asks for none: it replays as it was decided. A delegation that follows one with nothing
+ * run since (ORC-536) writes no comment (`silent`): its session alone is answered. The ack of a delegation on a ticket still
+ * blocked says why.
  */
 function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | undefined): void {
-  const { ack, linearSessionId, kind, commentId } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string };
+  const { ack, linearSessionId, kind, commentId, waitedAcked } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string; waitedAcked?: true };
   if (!ack || !linearSessionId) return;
   if (out.effects.some((e) => e.kind === 'activity' && e.linearSessionId === linearSessionId)) return;
   // A command of a reply is answered by what it does: `/stop` says so in the ticket's session, whichever one it came from.
@@ -2159,12 +2161,20 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   const delegation = event.type === 'ticket.delegated';
   const plan = delegation && out.effects.some((e) => e.kind === 'start_run');
   // A mention that asks a question keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
-  const body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
+  let body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
+  // `waitedAcked`: out of a wait held in another project, where the comment was written, on the same ticket.
+  const silent = delegation && (!!state?.acked || !!waitedAcked);
+  if (delegation) {
+    const after = afterDecision(state, event, out);
+    // Blocked before it, or answered with no comment: the ack is where the person who delegated reads that nothing starts.
+    if (after?.blocked && (silent || state?.blocked)) body = `${ACK_BODY} ${stillBlockedAck(after.blockReason)}`;
+  }
+  if (delegation && !state?.acked) out.events.push({ type: 'ticket.patched', patch: { acked: true } });
   out.effects.unshift({
     kind: 'ack',
     body,
     linearSessionId,
-    ...(delegation ? { comment: true as const } : {}),
+    ...(delegation ? (silent ? { silent: true as const } : { comment: true as const }) : {}),
     ...(plan ? { plan: true as const } : {}),
     ...(commentId ? { commentId } : {}),
   });
@@ -2858,6 +2868,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       // No reaction follows, but the step a run published during the block asked for (ORC-416).
       if (ticket.blocked && ticket.blockKind === 'ci_bound') {
         out.events.push({ type: 'ticket.unblocked' });
+        if (ticket.toldBlock) out.events.push({ type: 'ticket.patched', patch: { toldBlock: null } });
         startHanded(out, event, ticket, workflow);
       }
       // The fix of a red CI the wait kept fixes nothing any more (ORC-464): the blockers done make the start it waited for.

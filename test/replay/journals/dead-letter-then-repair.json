@@ -4996,7 +4996,13 @@
           "untrustedSince": null,
           "blockReason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
           "blockKind": "dead_letter",
-          "blockedEvent": "t-3"
+          "blockedEvent": "t-3",
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5061,7 +5067,13 @@
           "untrustedSince": null,
           "blockReason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
           "blockKind": "dead_letter",
-          "blockedEvent": "t-3"
+          "blockedEvent": "t-3",
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5157,7 +5169,13 @@
           "untrustedSince": null,
           "blockReason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
           "blockKind": "dead_letter",
-          "blockedEvent": "t-3"
+          "blockedEvent": "t-3",
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5222,7 +5240,13 @@
           "untrustedSince": null,
           "blockReason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
           "blockKind": "dead_letter",
-          "blockedEvent": "t-3"
+          "blockedEvent": "t-3",
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5331,7 +5355,13 @@
           "untrustedSince": null,
           "blockReason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
           "blockKind": "dead_letter",
-          "blockedEvent": "t-3"
+          "blockedEvent": "t-3",
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5401,7 +5431,13 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "effects": [
           {
@@ -5528,7 +5564,13 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5598,7 +5640,13 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5699,7 +5747,13 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5769,7 +5823,13 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": {
+            "step": "session.prompted",
+            "reason": "Event t-3 set aside (session.prompted): its decision failed (t.humanInbox is not iterable).",
+            "question": "Can a maintainer repair this event: `factory run repair REL-1`?",
+            "key": "REL-1:27:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
