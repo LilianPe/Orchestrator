@@ -76,15 +76,15 @@ Both examples take `127.0.0.1:4100`: the port of `FACTORY_LOOPBACK_PORT` if it i
 
 ### With no open port: Tailscale Funnel
 
-[Tailscale Funnel](https://tailscale.com/kb/1223/funnel) receives the public HTTPS, holds the certificate and passes plain HTTP to the server, which opens no port to the internet. Funnel goes through a Caddy on the host, never straight to `factoryd`: that would publish `/agent/mcp`.
+[Tailscale Funnel](https://tailscale.com/kb/1223/funnel) relays the public HTTPS to the server, which opens no port to the internet. `tailscaled`, on the server, terminates TLS with the tailnet's certificate and passes plain HTTP to a local port. Funnel goes through a Caddy on the host, never straight to `factoryd`: that would publish `/agent/mcp`.
 
 ```
-Internet ──HTTPS──> Funnel ──HTTP──> Caddy (127.0.0.1:4180) ──> factoryd (127.0.0.1:4100)
+Internet ──HTTPS──> Funnel relay ──HTTPS──> tailscaled ──HTTP──> Caddy (127.0.0.1:4180) ──> factoryd (127.0.0.1:4100)
 ```
 
 **This example has not been tried on a real server**: it follows the documentation of Tailscale and Caddy, and, for the `Host`, the source of Tailscale.
 
-1. Caddy, in `/etc/caddy/Caddyfile`, then `sudo systemctl reload caddy`. The site address is a port alone: Caddy then asks for no certificate and takes any `Host`, the public name included, and passes it on. `bind` keeps it on the loopback.
+1. Caddy: replace the content of `/etc/caddy/Caddyfile` with this, then `sudo systemctl reload caddy`. The site address is a port alone: Caddy then asks for no certificate and takes any `Host`, the public name included, and passes it on. `bind` keeps it on the loopback. `4100` is `FACTORY_LOOPBACK_PORT` if it is set.
 
    ```caddyfile
    :4180 {
@@ -97,7 +97,7 @@ Internet ──HTTPS──> Funnel ──HTTP──> Caddy (127.0.0.1:4180) ─�
 
    `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4180/agent/mcp` prints `404` before anything is public.
 
-2. Funnel, in the background: it stays on after a reboot. It needs Tailscale 1.38.3 or later, and MagicDNS, HTTPS certificates and the `funnel` node attribute on the tailnet ([prerequisites](https://tailscale.com/kb/1223/funnel)).
+2. Funnel, in the background: it stays on after a reboot. It needs Tailscale 1.52 or later (the version that brought this command syntax), and MagicDNS, HTTPS certificates and the `funnel` node attribute on the tailnet ([prerequisites](https://tailscale.com/kb/1223/funnel)).
 
    ```bash
    sudo tailscale funnel --bg 4180        # prints the public URL, on port 443
@@ -105,7 +105,7 @@ Internet ──HTTPS──> Funnel ──HTTP──> Caddy (127.0.0.1:4180) ─�
    sudo tailscale funnel --https=443 off  # to unpublish
    ```
 
-3. In `data/factory.yml`, the URL Funnel printed, then the Linear application, the GitHub App and their webhooks on it ([First start](#first-start)):
+3. Set `public_url` in `data/factory.yml` to the URL Funnel printed, and use that URL for the Linear application, the GitHub App and their webhooks ([First start](#first-start)):
 
    ```yaml
    public_url: https://usine.mon-tailnet.ts.net
@@ -122,12 +122,12 @@ Internet ──HTTPS──> Funnel ──HTTP──> Caddy (127.0.0.1:4180) ─�
 
 Funnel's limits:
 
-- **ports**: 443, 8443 or 10000 alone; on another than 443, `public_url` carries it;
+- **ports**: only 443, 8443 or 10000; with 8443 or 10000, put the port in `public_url`;
 - **name**: the machine's, under the tailnet's domain (`<machine>.<tailnet>.ts.net`), not a domain of yours;
 - **size and duration of requests**: Tailscale documents no limit, and none was measured here. GitHub sends up to 25 MB and a take-over bundle up to 100 MB: check that they get through;
 - **bandwidth**: limited, not configurable, figures unpublished.
 
-The live stream (`/api/events`) needs no setting: Caddy does not buffer it. Whether it stays live through Funnel is one of the things to see on the server.
+The live stream (`/api/events`) needs no setting: Caddy does not buffer it. Whether it stays live through Funnel has not been checked.
 
 ## Why the same paths on both sides
 
