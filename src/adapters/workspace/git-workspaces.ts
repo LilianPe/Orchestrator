@@ -385,7 +385,12 @@ export class GitWorkspaces implements WorkspaceManager {
     // A head with no commit in common with the default branch, an orphan the agent wrote, would declare nothing: the branch
     // instead. A failure of git (the branch missing) throws: no base is not an empty one.
     const fork = await at.git.status('merge-base', trunk, at.head);
-    return gitReader(at.git, trunk, isYes(fork) ? fork.stdout.trim() : trunk, at.head).showAtFork;
+    const from = isYes(fork) ? fork.stdout.trim() : trunk;
+    // Read from the mirror alone, its history checked there too (ORC-528): these lockfiles raise the run's caps, and a pack
+    // among the agent's objects stands in for a loose object of the mirror's.
+    const mirrorOnly = gitAt(this.exec, mirror, {});
+    const onTrunk = (await mirrorOnly.status('merge-base', '--is-ancestor', from, trunk)).code === 0;
+    return gitReader(mirrorOnly, trunk, onTrunk ? from : trunk, at.head).showAtFork;
   }
 
   /** The commit of the forge's `HEAD`, fetched to a ref of its own, read, then removed: two reads at once never share one. */

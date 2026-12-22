@@ -1,6 +1,7 @@
 import { open, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_REQUIREMENTS, type SandboxMount, type SandboxProvider } from '../adapters/sandbox/types.js';
+import { TOO_MANY_READS, type Repeats } from '../network/reads.js';
 import { cappedCommand, cappedExit, VERIFY_TIMEOUT_MS } from './verify.js';
 
 /**
@@ -142,6 +143,8 @@ export interface SealedSetupRequest {
   argv?: (command: string) => string[];
   env: Record<string, string>;
   secrets: Record<string, string>;
+  /** What the base commit's lockfile repeats (ORC-528), never the worktree's: code nobody reviewed could raise its own cap. */
+  repeats?: Repeats;
   /** The repository's (ORC-309): started for the attempt, `DATABASE_URL` in the setup's environment, kept for its agent. */
   services?: readonly string[];
   /** As `SandboxRequest.unsigned`. */
@@ -166,6 +169,7 @@ export async function runSealedSetup(sandboxes: Pick<SandboxProvider, 'create' |
     ticketId: req.ticketId,
     workspacePath: req.workspacePath,
     network: 'limited',
+    ...(req.repeats ? { repeats: req.repeats } : {}),
     requirements: { ...DEFAULT_REQUIREMENTS, services },
     ...(services.length ? { servicesOf: req.runId } : {}),
     mounts: req.mounts,
@@ -210,7 +214,11 @@ async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id:
       const { code, stdout, stderr } = await sandboxes.exec(id, (req.argv ?? cappedCommand)(command), { env });
       const exitCode = cappedExit(code, started);
       if (exitCode === null) throw new SetupFailure(command, null, stdout + stderr, `${command} (timed out after ${VERIFY_TIMEOUT_MS / 60_000} min)`);
-      if (code !== 0) throw new SetupFailure(command, exitCode, stdout + stderr);
+      // A cap of the counted reads is named (ORC-528): a ticket shows this message alone, never the output.
+      // Never one that spells a secret of the setup: the output is the setup's own to write.
+      const said = code === 0 ? undefined : TOO_MANY_READS.exec(stdout + stderr)?.[1];
+      const refused = said && !Object.values(req.secrets).some((value) => holdsSecret(Buffer.from(said), value)) ? said : undefined;
+      if (code !== 0) throw new SetupFailure(command, exitCode, stdout + stderr, refused ? `${command} (egress proxy: \`${refused}\`)` : command);
     }
   } finally {
     // Its failure wins over the setup's: a container still alive holds the secret and can still write it, no agent may start.

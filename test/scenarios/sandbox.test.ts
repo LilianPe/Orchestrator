@@ -900,6 +900,16 @@ describe("a run's security log", () => {
     expect(summaries(h)[0]!.body).toContain('1 read refused as suspicious');
   });
 
+  it("gives the setup and the agent the repeats of the lockfile of the ticket's base commit (ORC-528)", async () => {
+    const lock = JSON.stringify({ packages: { 'node_modules/a/node_modules/lodash': { version: '1.0.0' }, 'node_modules/b/node_modules/lodash': { version: '1.0.0' } } });
+    const h = createHarness({ sandboxed: true, workflow: SETUP });
+    h.workspaces.bases.set('/tmp/factory-fake/p/REL-1', { 'package-lock.json': lock });
+    h.runner.enqueue({ hold: true });
+    await delegate(h);
+    const runId = (await h.ticket()).activeRunId!;
+    for (const id of [`${runId}-setup`, runId]) expect(h.sandboxes.created.find((c) => c.runId === id)?.repeats, id).toEqual({ 'npm:lodash': 2 });
+  });
+
   it("judges a run's reads by the lockfiles of the ticket's base commit, never by those an earlier attempt left in its worktree (ORC-396)", async () => {
     const lock = (version: string) => JSON.stringify({ packages: { 'node_modules/lodash': { version } } });
     const read = (version: string) => JSON.stringify({ at, method: 'GET', host: 'registry.npmjs.org', path: '/x', ok: true, up: 0, down: 0, read: { kind: 'npm', name: 'lodash', item: version } });

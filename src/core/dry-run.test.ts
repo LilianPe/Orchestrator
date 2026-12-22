@@ -247,6 +247,32 @@ describe('runDryRun (ORC-408)', () => {
     expect(run.breaks).toEqual([expect.objectContaining({ kind: 'dependency', step: 'setup', detail: expect.stringContaining('egress proxy does not allow') })]);
   });
 
+  it('gives the setup the repeats of the lockfile of the default branch, not of the commit given (ORC-528)', async () => {
+    const lock = (n: number) => JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(Array.from({ length: n }, (_, i) => [`node_modules/p${i}/node_modules/picomatch`, { version: '4.0.7' }])) });
+    const { req, sandboxes, origin } = forge({}, { 'package-lock.json': lock(10) });
+    git(origin, 'checkout', '-q', '-b', 'side');
+    const side = commit(origin, { 'package-lock.json': lock(500) }, 'side');
+    git(origin, 'checkout', '-q', 'main');
+    await runDryRun({ ...req, sha: side });
+    expect(sandboxes.created.find((c) => c.runId === 'dry-1-run-setup')!.repeats).toEqual({ 'npm:picomatch': 10 });
+  });
+
+  it('a read refused for too many reads is said with its reason, not as a registry the proxy does not allow (ORC-528)', async () => {
+    const { req, sandboxes } = forge();
+    const said = 'suspicious: npm package picomatch 4.0.7 read 15 times in this run, past its limit of 14';
+    sandboxes.answer = (command) => (command === 'npm ci' ? { stdout: '', stderr: `npm error code E403\nnpm error 403 403 egress proxy: ${said} - GET https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz\n`, code: 1 } : undefined);
+    const run = await runDryRun(req);
+    expect(run.breaks).toEqual([expect.objectContaining({ kind: 'failure', step: 'setup', detail: `the egress proxy refused too many reads: ${said}` })]);
+  });
+
+  it.each([
+    'suspicious: more than 10 distinct versions of npm package lodash in this run',
+    'suspicious: more than 5 release assets of owner/repo in this run',
+    'suspicious: more than 20000 packages and repositories read in this run',
+  ])('any other cap of the counted reads is said the same way: %s', (said) => {
+    expect(classifyBreak(`npm error 403 403 egress proxy: ${said} - GET https://registry.npmjs.org/x`, 'setup', { env: [], provided: [], secrets: [] })).toEqual({ kind: 'failure', detail: `the egress proxy refused too many reads: ${said}` });
+  });
+
   describe('a setup that declares setup_secrets (ORC-461)', () => {
     const SECRET_CONFIG = 'setup: npm ci\nsetup_secrets: [NPM_TOKEN, REGISTRY_TOKEN]\ncommands:\n  test: grep green state.txt\n';
 

@@ -16,7 +16,7 @@ export const sandboxAgentHost = (env: NodeJS.ProcessEnv) => env['FACTORY_SANDBOX
 
 const CLOSE = z.object({ runId: z.string() });
 const OPEN = CLOSE.extend({
-  policy: z.object({ level: z.enum(Object.keys(NETWORK_RANK) as [NetworkLevel, ...NetworkLevel[]]), allow: z.array(z.string()) }),
+  policy: z.object({ level: z.enum(Object.keys(NETWORK_RANK) as [NetworkLevel, ...NetworkLevel[]]), allow: z.array(z.string()), repeats: z.record(z.string(), z.number().int().positive()).optional() }),
   /** The run's Claude token, which the proxy sets on its model calls (ORC-337); held in memory only. */
   claudeToken: z.string().optional(),
   /** The caps of its counted reads, factory.yml's (ORC-370): the proxy's own when absent. */

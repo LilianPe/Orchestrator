@@ -54,6 +54,13 @@ describe('the egress proxy as a service of its own (ORC-203)', () => {
     }
   };
 
+  it('hands the proxy the repeats a lockfile declares with the policy of the run (ORC-528)', async () => {
+    const openRun = vi.spyOn(proxy, 'openRun');
+    const policy = { ...LIMITED, repeats: { 'npm:picomatch': 10 } };
+    await client.open('run-1', policy);
+    expect(openRun).toHaveBeenLastCalledWith('run-1', policy, undefined, undefined);
+  });
+
   it("hands the proxy the caps of factory.yml with each run, and refuses caps that are not positive integers (ORC-370)", async () => {
     const openRun = vi.spyOn(proxy, 'openRun');
     const capped = new EgressClient(path, { reads: { versionsPerPackage: 2, assetsPerRepo: 3 } });

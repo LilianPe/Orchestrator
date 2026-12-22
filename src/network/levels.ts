@@ -1,3 +1,4 @@
+import type { Repeats } from './reads.js';
 import type { NetworkLevel } from '../adapters/sandbox/types.js';
 import { repoNetworkCeiling, type RepoConfig } from '../config/repo-config.js';
 import { narrowTools } from '../presets/tools.js';
@@ -10,6 +11,8 @@ export interface EgressPolicy {
   level: NetworkLevel;
   /** The repository's own hosts (`network.allow` of a `custom` repository), lowercase, at `limited` only. */
   allow: readonly string[];
+  /** What the run's lockfile repeats, from the ticket's base commit: it raises the cap of those packages' reads (ORC-528). */
+  repeats?: Repeats;
 }
 
 export type Verdict = { ok: true } | { ok: false; reason: string };

@@ -10,6 +10,7 @@ import { ANSI, logExcerpt } from '../checks/log-excerpt.js';
 import { parseRepoConfig, REPO_CONFIG_DIR, REPO_CONFIG_PATH, RepoConfigError, setupOf, setupSecretsRefusal, type RepoConfig } from '../config/repo-config.js';
 import { IN_SANDBOX } from '../publish/extract.js';
 import { BASE, boxOpener, cloneGit, fetchFromForge, forgeDefaultBranch, initHardenedClone, reportRun, show, testCommands, verifyCommand, withDeadline, within, zFields, type CloneGit } from './clean-verify.js';
+import { declaredReads, TOO_MANY_READS } from '../network/reads.js';
 import { MAIN_UNCHECKED } from './maturity.js';
 import { isBranchRefName } from './naming.js';
 import { utc } from './prompt.js';
@@ -294,6 +295,9 @@ function variableCause(lines: readonly string[], vars: DryRunVariables): string 
  */
 export function classifyBreak(output: string, step: DryRunBreak['step'], vars: DryRunVariables): { kind: DryRunBreakKind; detail: string } {
   const lines = linesOf(output);
+  // The registry is allowed, the run read too much of it (ORC-528).
+  const tooMany = step === 'setup' ? lines.map((l) => TOO_MANY_READS.exec(l)?.[1]).find(Boolean) : undefined;
+  if (tooMany) return { kind: 'failure', detail: `the egress proxy refused too many reads: ${brief(tooMany)}` };
   const dependency = firstLine(lines, step === 'setup' ? [...DEPENDENCY_LINES, ...INSTALL_LINES] : DEPENDENCY_LINES);
   if (dependency) return { kind: 'dependency', detail: `${DEPENDENCY}: ${brief(dependency)}` };
   const refused = step === 'setup' ? firstLine(lines, REFUSED_LINES) : undefined;
@@ -443,8 +447,10 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   const env = await req.env(config);
   const vars: DryRunVariables = { env: config.env, provided: Object.keys(env), secrets: config.setupSecrets };
   if (setup.length) {
+    // The default branch's, even when another commit is given (ORC-528).
+    const { repeats } = await declaredReads((file) => show(git, BASE, file));
     try {
-      await runSealedSetup(sandboxes, { runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
+      await runSealedSetup(sandboxes, { ...(repeats ? { repeats } : {}), runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
     } catch (err) {
       if (!(err instanceof SetupFailure)) throw err;
       const broke: DryRunBreak = err.exitCode === null

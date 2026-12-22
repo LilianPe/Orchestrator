@@ -93,12 +93,12 @@ async function viaTls(socketPath: string, host: string, method: string, path: st
   const { line, socket } = await tunnel(socketPath, `${host}:443`);
   expect(line).toBe('HTTP/1.1 200 Connection Established');
   const tls = tlsConnect({ socket, servername: host, ca: readFileSync(proxy.caCertPath, 'utf8'), ALPNProtocols: alpn });
-  return new Promise<{ status: number; body: string }>((ok, ko) => {
+  return new Promise<{ status: number; body: string; phrase?: string }>((ok, ko) => {
     tls.on('error', ko);
     const req = request({ createConnection: () => tls, method, path, headers: { host, ...headers } }, (res) => {
       let body = '';
       res.on('data', (c: Buffer) => (body += c));
-      res.on('end', () => ok({ status: res.statusCode ?? 0, body }));
+      res.on('end', () => ok({ status: res.statusCode ?? 0, body, ...(res.statusCode === 403 && res.statusMessage !== 'Forbidden' ? { phrase: res.statusMessage } : {}) }));
       res.on('close', () => res.complete || ko(new Error('response cut')));
     });
     req.on('error', ko).end(sent);
@@ -606,6 +606,15 @@ describe('EgressProxy', () => {
       // Another run counts on its own.
       const other = await proxy.openRun('run-2', LIMITED_ONLY, undefined, { versionsPerPackage: 2, assetsPerRepo: 1 });
       expect((await viaTls(other, 'registry.npmjs.org', 'GET', tarball('3.0.0'))).status).toBe(200);
+    });
+
+    it('lets an install read a version once per place its lockfile holds it, then refuses, the reason in the status line a tool prints (ORC-528)', async () => {
+      const sock = await proxy.open('run-1', { ...LIMITED_ONLY, repeats: { 'npm:picomatch': 10 } });
+      const path = '/picomatch/-/picomatch-4.0.7.tgz';
+      for (let i = 0; i < 14; i++) expect((await viaTls(sock, 'registry.npmjs.org', 'GET', path)).status, String(i)).toBe(200);
+      const past = await viaTls(sock, 'registry.npmjs.org', 'GET', path);
+      expect(past.status).toBe(403);
+      expect(past.phrase).toBe('egress proxy: suspicious: npm package picomatch 4.0.7 read 15 times in this run, past its limit of 14');
     });
 
     it('counts a GET alone: a HEAD moves no download counter, and uses up no cap', async () => {

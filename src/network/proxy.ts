@@ -226,7 +226,7 @@ export class EgressProxy {
     mkdirSync(this.o.dir, { recursive: true, mode: 0o700 });
     const journal = createWriteStream(journalPath, { flags: 'a' });
     journal.on('error', (err) => this.o.log?.(`egress: journal of ${runId} not written: ${err.message}`));
-    const run: Run = { policy, claudeToken, reading: 0, droppedBetas: new Set(), betasUnlisted: false, reads: new ReadCounter(reads ?? this.o.reads ?? READ_CAPS), ready: Promise.resolve(), server: createServer(), mitm: createServer(), sockets: new Set(), journal, inflight: 0, closed: false };
+    const run: Run = { policy, claudeToken, reading: 0, droppedBetas: new Set(), betasUnlisted: false, reads: new ReadCounter(reads ?? this.o.reads ?? READ_CAPS, policy.repeats), ready: Promise.resolve(), server: createServer(), mitm: createServer(), sockets: new Set(), journal, inflight: 0, closed: false };
     this.runs.set(runId, run);
     run.ready = this.listen(run, path).catch((err: unknown) => {
       this.runs.delete(runId);
@@ -629,7 +629,9 @@ export class EgressProxy {
     const v = read && run.reads.admit(read);
     if (!v || v.ok) return read;
     this.journal(run, { method, host, path: pathOf(path), ok: false, reason: v.reason, read, suspicious: true });
-    res.writeHead(403, { 'content-type': 'text/plain' }).end(`egress proxy: ${v.reason}\n`);
+    const said = `egress proxy: ${v.reason}`;
+    // In the status line too: npm prints it and drops a text body. A header takes ASCII alone.
+    res.writeHead(403, said.replace(/[^ -~]/g, '?'), { 'content-type': 'text/plain' }).end(`${said}\n`);
     return false;
   }
 
