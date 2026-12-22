@@ -122,7 +122,10 @@ describe('instance config', () => {
   it('keeps the workflow exceptions of a repository when it writes the entry back (ORC-514)', () => {
     const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
     writeFileSync(join(home, 'factory.yml'), 'repos:\n  - id: app\n    github: org/app\n    linear_team: REL\n    workflow_exceptions:\n      - { workflow: .github/workflows/preview.yml, reason: Preview }\n');
-    saveInstance(home, { port: 4100, host: '127.0.0.1', relay: { kind: 'none' }, projects: effectiveInstance(loadFactoryYml(home, {})!).projects });
+    // A changed entry: an unchanged list of repositories is not written back at all.
+    const [app] = effectiveInstance(loadFactoryYml(home, {})!).projects;
+    saveInstance(home, { port: 4100, host: '127.0.0.1', relay: { kind: 'none' }, projects: [{ ...app!, linearTeamKey: 'ENG' }] });
+    expect(loadFactoryYml(home, {})?.repos?.[0]?.linearTeamKey).toBe('ENG');
     expect(loadFactoryYml(home, {})?.repos?.[0]?.workflowExceptions).toEqual([{ workflow: '.github/workflows/preview.yml', reason: 'Preview' }]);
   });
 
