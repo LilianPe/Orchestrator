@@ -151,7 +151,7 @@ A delegated ticket carrying none of them is blocked before any agent works on it
 
 ### Labels required to merge (ORC-510)
 
-`repos[].required_merge_labels` of `factory.yml` lists the Linear labels one of which a ticket must carry for its *Done* to merge its PR: a team that marks its human reviews with a label says so here, so that a *Done* set too early merges nothing. One is enough.
+`repos[].required_merge_labels` of `factory.yml` lists the Linear labels one of which a ticket must carry for its *Done* to merge its PR: a team that marks its human reviews with a label says so here, so that a *Done* on a ticket not marked yet merges nothing. One is enough.
 
 ```yaml
 repos:
@@ -164,6 +164,7 @@ repos:
 - It adds to the controls of the merge ([`linear.md`](linear.md#authorizations-who-can-do-what)) and replaces none: the actor's merge right, the reviewed commit still the head, its checks green.
 - The labels are read in Linear when the factory merges. A ticket carrying none of them goes back to *Human Review* with a comment that names them: add one, then move the ticket to *Done* again. Labels the factory cannot read merge nothing: the read is retried like any failed write, then the ticket goes back to *Human Review* with the error.
 - Labels are matched as for [`required_labels`](#required-labels-orc-509). A PR a human merges on GitHub is not concerned.
+- The label marks the ticket, not a commit: the factory does not take it off when it publishes new commits. After a round of changes, a *Done* merges with the label of the earlier review, unless someone took it off.
 - Without the key, nothing changes. An empty list, an empty name or anything but a list of names stops `factory up`, naming the key.
 - It is set on the server only, never in `.factory/config.yml`. Who may put the label on a ticket is Linear's matter: the factory does not check it.
 
