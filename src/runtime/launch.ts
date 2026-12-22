@@ -937,9 +937,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
             return undefined;
           })
           : undefined;
-      // The documents attached to the ticket (ORC-508), for the steps that understand it and specify it. None for a replayed
-      // ticket (ORC-376): the tracker holds them as they are now, not as of its start.
-      const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft') && !project.replayed;
+      // The documents attached to the ticket (ORC-508), for the steps that understand it and specify it, and, with no approved spec,
+      // those that test and build it (ORC-517). None for a replayed ticket (ORC-376): the tracker holds them as they are now, not
+      // as of its start.
+      const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft' || ((job.step === 'tests' || job.step === 'build') && !t.spec?.approval)) && !project.replayed;
       const documents = readsDocuments ? await this.documentsOf(t, linearSessionId) : undefined;
       const held = ticketSession && !t.newSession ? t.claudeSessionId : undefined;
       const resume = !!held && (!opts.relaunchOf || !this.d.sessionsDir || sessionSaved(join(this.d.sessionsDir, project.id, ticketId), held));

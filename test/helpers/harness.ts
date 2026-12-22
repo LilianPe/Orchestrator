@@ -49,8 +49,8 @@ export const packDir = join(import.meta.dirname, '../../packs/standard');
  * Without `fullChain`, the delegation starts at `build`, what most scenarios test; with it, at the preset's entry, as it ships
  * (ORC-395): `intake`, the spec and its gate, `tests`, the red check and the freeze come first (`test/helpers/chain.ts`).
  */
-export function loadTestWorkflow(overrides?: WorkflowOverrides, o: { aiReview?: boolean; fantome?: boolean; fullChain?: boolean; statuses?: Record<string, string> } = {}): Workflow {
-  const entry = o.fullChain ? preset.entry : 'build';
+export function loadTestWorkflow(overrides?: WorkflowOverrides, o: { aiReview?: boolean; fantome?: boolean; fullChain?: boolean; entry?: string; statuses?: Record<string, string> } = {}): Workflow {
+  const entry = o.entry ?? (o.fullChain ? preset.entry : 'build');
   const settings = o.statuses ? { statuses: o.statuses } : {};
   // The fixes that go back through the review (ORC-184) keep their reply and leave the ticket where it is, as before (`withoutAiReview`).
   const base = o.fantome ? presetWorkflow(fantome, settings) : o.aiReview ? presetWorkflow(preset, settings, entry) : workflowWithoutAiReview(entry, settings);
@@ -284,6 +284,8 @@ export function createHarness(
     aiReview?: boolean;
     /** The delegation starts at the preset's entry, `intake`, as it ships (ORC-395); at `build` by default: `loadTestWorkflow`. */
     fullChain?: boolean;
+    /** Another step the delegation starts at, over `fullChain`: a chain with no spec before it (ORC-517). */
+    entry?: string;
     /** `statuses` of factory.yml (ORC-382): the Linear status each step shows; ORC-170's by default. */
     statuses?: Record<string, string>;
     /** Another pack than the standard one (a copy a test changed, ORC-236): its skills and settings. */
@@ -304,7 +306,7 @@ export function createHarness(
 ) {
   if (opts.workflow !== undefined && opts.preset) throw new Error('createHarness: pass workflow or preset, not both');
   const pack = opts.packDir ?? packDir;
-  const workflow = loadTestWorkflow(opts.workflow ?? opts.preset?.workflow, { aiReview: opts.aiReview, fantome: opts.fantome, fullChain: opts.fullChain, statuses: opts.statuses });
+  const workflow = loadTestWorkflow(opts.workflow ?? opts.preset?.workflow, { aiReview: opts.aiReview, fantome: opts.fantome, fullChain: opts.fullChain, entry: opts.entry, statuses: opts.statuses });
   const clock = opts.clock ?? new FakeClock(Date.UTC(2026, 9, 10, 9, 0));
   const given = opts.store;
   const database: HarnessDatabase = given ? () => given : createDatabase();
