@@ -138,10 +138,10 @@ export interface SealedSetupRequest {
   /** What it mounts beside the worktree: its git dir, read-only over it, so neither a secret nor a hook is written there for the agent to find. */
   mounts: readonly SandboxMount[];
   commands: readonly string[];
-  /** Each command's cap (ORC-529), which `argv`, when given, applies too. */
+  /** Each command's cap (ORC-529). */
   commandTimeoutMs?: number;
   /** A command as it runs: `cappedCommand` by default; `verifyCommand` on code nobody reviewed, whose output is capped too. */
-  argv?: (command: string) => string[];
+  argv?: (command: string, capMs: number) => string[];
   env: Record<string, string>;
   secrets: Record<string, string>;
   /** The repository's (ORC-309): started for the attempt, `DATABASE_URL` in the setup's environment, kept for its agent. */
@@ -210,7 +210,7 @@ async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id:
     if (rc.code !== 0) throw new Error(`The worktree setup failed: Yarn 1 scripts not disabled (${rc.stderr.trim()})`);
     for (const command of req.commands) {
       const started = Date.now();
-      const argv = req.argv?.(command) ?? cappedCommand(command, capMs / 1000);
+      const argv = req.argv?.(command, capMs) ?? cappedCommand(command, capMs / 1000);
       const { code, stdout, stderr } = await sandboxes.exec(id, argv, { env });
       const exitCode = cappedExit(code, started, capMs);
       if (exitCode === null) throw new SetupFailure(command, null, stdout + stderr, `${command} (timed out after ${capMs / 60_000} min)`);

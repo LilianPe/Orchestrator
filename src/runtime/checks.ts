@@ -16,7 +16,7 @@ import { checkBranchPaths, classOfBranch, runCleanVerify, untrustedCheck, readIn
 import { dryRunFingerprint, dryRunHolds, dryRunVerdict, mainCardValue, runDryRun, type DryRun, type DryRunAt } from '../core/dry-run.js';
 import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
-import { cappedCommand, cappedExit, cutNote, EnvironmentFailure, VERIFY_TIMEOUT_MS, type VerifyResult } from '../core/verify.js';
+import { cappedCommand, cappedResult, EnvironmentFailure, VERIFY_TIMEOUT_MS, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
 import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
 import { checkFrozen, FREEZE_CHECK, freezeTests, frozenChanges, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
@@ -111,8 +111,7 @@ export abstract class DaemonChecks extends DaemonBase {
         runTests = async (cmd) => {
           const started = Date.now();
           const r = await sandboxes.exec(box.id, cappedCommand(cmd, capMs / 1000), { env });
-          const exitCode = cappedExit(r.code, started, capMs);
-          return { exitCode, output: exitCode === null ? `${r.stdout + r.stderr}\n${cutNote(capMs)}` : r.stdout + r.stderr };
+          return cappedResult(r.code, started, r.stdout + r.stderr, capMs);
         };
         worktreeFiles = {
           read: (p) => readInSandbox(sandboxes, box.id, p),
@@ -291,7 +290,7 @@ export abstract class DaemonChecks extends DaemonBase {
     return auth && !project.replayed ? { forgeEnv: () => auth(project.github) } : {};
   }
 
-  private commandTimeout(): { commandTimeoutMs?: number } {
+  protected commandTimeout(): { commandTimeoutMs?: number } {
     return this.d.commandTimeoutMs ? { commandTimeoutMs: this.d.commandTimeoutMs } : {};
   }
 

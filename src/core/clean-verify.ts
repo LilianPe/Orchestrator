@@ -29,7 +29,7 @@ import { recipeStart, type PreviewRecipe } from './agent-output.js';
 import { classifyBranch, type ClassifiedDiff } from './diff-class.js';
 import { runSealedSetup } from './sealed-setup.js';
 import type { VerifyFailure } from './types.js';
-import { cappedExit, cutNote, EnvironmentFailure, factoryCapMs, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
+import { cappedResult, EnvironmentFailure, factoryCapMs, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
 
 /** Its coreutils' grace after the cap: a command that ignores the signal is killed. */
 const KILL_AFTER_S = 10;
@@ -266,7 +266,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       ...(proof ? { visual: { proof: files.length ? { ...proof, captures: files.map((f) => f.capture) } : proof, files } } : {}),
     });
     const setUp = async (suffix: string, workspacePath: string, services: readonly string[] = []) => {
-      if (setup.length) await runSealedSetup(sandboxes, { runId: `${req.runId}-${suffix}`, ticketId: req.ticketId, workspacePath, mounts: [], commands: setup, argv: (c) => verifyCommand(c, capMs), commandTimeoutMs: capMs, env, secrets: {}, services, now: new Date() });
+      if (setup.length) await runSealedSetup(sandboxes, { runId: `${req.runId}-${suffix}`, ticketId: req.ticketId, workspacePath, mounts: [], commands: setup, argv: verifyCommand, commandTimeoutMs: capMs, env, secrets: {}, services, now: new Date() });
     };
     // Something runs on the commit: its commands, or the application for its captures or its probe.
     const runs = commands.length > 0 || !!shooting || !!probe;
@@ -383,10 +383,7 @@ export function reportRun(sandboxes: Boxes, id: string, env: Record<string, stri
     const f = `"\${TMPDIR:-/tmp}"/factory-report-${randomUUID()}`;
     const started = Date.now();
     const { code, stdout, stderr } = await sandboxes.exec(id, verifyCommand(runner ? `f=${f}\n${line} ${REPORT_FLAGS[runner]}` : line, capMs), { env });
-    const exitCode = cappedExit(code, started, capMs);
-    const cut = exitCode === null ? { limitMin: capMs / 60_000 } : {};
-    const output = exitCode === null ? `${stdout + stderr}\n${cutNote(capMs)}` : stdout + stderr;
-    const run = { exitCode, output, ms: Date.now() - started, ...cut };
+    const run = { ...cappedResult(code, started, stdout + stderr, capMs), ms: Date.now() - started };
     if (!runner) return run;
     const report = await sandboxes.exec(id, ['bash', '--norc', '-c', `[ -f ${f} ] && timeout ${REPORT_READ_S} head -c ${MAX_REPORT_BYTES} ${f}; rm -f ${f}`], { env });
     return report.stdout ? { ...run, report: report.stdout } : run;

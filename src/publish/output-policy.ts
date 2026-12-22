@@ -283,14 +283,13 @@ async function inTextDir<T>(dir: string, s: string, run: () => Promise<T>, log?:
   }
 }
 
-/** Past gitleaks' own cap: only an engine that no longer answers is still there. */
-
 /**
  * gitleaks on a text, in a sandbox of the runner's image without network, as the check of the diff runs it (ORC-125). The dir is
  * under `runsDir`, where the engine mounts from.
  */
 export function sandboxSecretScan(d: { sandboxes: SandboxProvider; runsDir: string; log: (message: string) => void; commandTimeoutMs?: number }): SecretScan {
   const capMs = factoryCapMs(d.commandTimeoutMs);
+  /** Past gitleaks' own cap: only an engine that no longer answers is still there. */
   const sandboxes = withDeadline(d.sandboxes, capMs + 60_000);
   return (s) => {
     const id = `output-${randomUUID()}`;
