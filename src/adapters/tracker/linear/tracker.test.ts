@@ -90,6 +90,25 @@ describe('LinearTracker', () => {
     expect(await new LinearTracker(none.api, 'app-1').getIssue('REL-1')).not.toHaveProperty('creator');
   });
 
+  it("reads the documents attached to an issue, every page, oldest first, the factory's own and the trashed ones left out (ORC-508)", async () => {
+    const doc = (title: string, day: number, over: object = {}) => ({ title, content: `about ${title}`, createdAt: `2026-10-0${day}T08:00:00.000Z`, trashed: null, creator: { id: 'u-1' }, ...over });
+    const { api, calls } = fakeLinear({
+      IssueDocuments: (v) => ({ issue: { documents: v['after'] === null
+        ? conn([doc('Notes', 3, { content: null, creator: null }), doc('Spec', 2, { creator: { id: 'app-1' } }), doc('Old', 1, { trashed: true })], 'd-next')
+        : conn([doc('Design', 1)]) } }),
+    });
+    expect(await new LinearTracker(api, 'app-1').attachedDocuments('REL-1')).toEqual([
+      { title: 'Design', content: 'about Design' },
+      { title: 'Notes', content: '' },
+    ]);
+    expect(calls.map((c) => c.vars)).toEqual([{ id: 'REL-1', after: null }, { id: 'REL-1', after: 'd-next' }]);
+    // Read for one ticket, apart: the paged list of delegated tickets stays under Linear's cost bound.
+    expect(Q.delegated).not.toContain('documents');
+    expect(Q.issue).not.toContain('documents');
+    const cut = fakeLinear({ IssueDocuments: () => ({ issue: { documents: { nodes: [], pageInfo: { hasNextPage: true, endCursor: null } } } }) });
+    await expect(new LinearTracker(cut.api, 'app-1').attachedDocuments('REL-1')).rejects.toThrow(/the documents of REL-1: more pages, but no cursor/);
+  });
+
   it("reads the tickets an issue is « blocked by », every page of its relations, the other kinds left out (ORC-363)", async () => {
     const rel = (type: string, identifier: string, state: { name: string; type: string }) => ({ type, issue: { identifier, state } });
     const { api, calls } = fakeLinear({

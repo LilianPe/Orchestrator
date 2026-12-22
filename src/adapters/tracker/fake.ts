@@ -1,6 +1,6 @@
 import type { PlanStep } from '../../core/session-plan.js';
 import type { TeamDirectory } from '../roles/types.js';
-import { IssueNotFoundError, labelsWritten, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerIssue } from './types.js';
+import { IssueNotFoundError, labelsWritten, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerDocument, type TrackerIssue } from './types.js';
 
 /** The states of `defaultWorkflow()`, the catalogue every team has unless a test declares another. */
 export const STANDARD_STATES = ['Todo', 'Spec', 'In Progress', 'Human Review', 'AI Review', 'Done'] as const;
@@ -19,6 +19,8 @@ export class FakeTracker implements Tracker, TeamDirectory {
   private threads = new Map<string, { body: string; createdAt: number }[]>();
   /** The issues related to each one, both ways (ORC-376). */
   private related = new Map<string, Set<string>>();
+  /** The documents a human linked to each issue (ORC-508). */
+  private attached = new Map<string, TrackerDocument[]>();
   /** Set, every reaction is refused, as Linear refuses one on a message it does not take (ORC-380). */
   refuseReactions = false;
 
@@ -42,6 +44,12 @@ export class FakeTracker implements Tracker, TeamDirectory {
   addComment(identifier: string, body: string, createdAt: number): void {
     this.must(identifier);
     this.threads.set(identifier, [...(this.threads.get(identifier) ?? []), { body, createdAt }]);
+  }
+
+  /** A document a human links to `identifier` on Linear (ORC-508): `attachedDocuments` reads it; `documents` is the factory's own. */
+  attach(identifier: string, doc: TrackerDocument): void {
+    this.must(identifier);
+    this.attached.set(identifier, [...(this.attached.get(identifier) ?? []), doc]);
   }
 
   /** `a` and `b` related, as a Linear relation (ORC-376): `history` reads each from the other. */
@@ -151,6 +159,11 @@ export class FakeTracker implements Tracker, TeamDirectory {
 
   async getIssue(identifier: string): Promise<TrackerIssue> {
     return this.snapshot(this.must(identifier));
+  }
+
+  async attachedDocuments(identifier: string): Promise<TrackerDocument[]> {
+    this.must(identifier);
+    return (this.attached.get(identifier) ?? []).map((d) => ({ ...d }));
   }
 
   /** As Linear's: every relation, both ways, « blocked by » included. */

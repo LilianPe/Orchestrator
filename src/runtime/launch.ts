@@ -21,7 +21,7 @@ import { formatReuse, ownWork, ticketBranches } from '../core/intake-checks.js';
 import { branchName, namesTicket } from '../core/naming.js';
 import { missingLabel, openBlockers, pickupFailures, searchDuplicates } from '../core/pickup.js';
 import { dryRunRefusal } from '../core/dry-run.js';
-import { buildPrompt, formatFeedback, formatVerifyFailures, readConventions, withHumanInbox, type PromptInput } from '../core/prompt.js';
+import { buildPrompt, formatFeedback, formatVerifyFailures, fitDocuments, readConventions, withHumanInbox, type PromptInput } from '../core/prompt.js';
 import { knowledgePrompt, type KbIndex } from '../knowledge/kb.js';
 import { searchAsked, searchCounted } from '../knowledge/preview-recipe.js';
 import { formatLinked, formatRunState, formatTranscript } from '../core/answer-context.js';
@@ -665,6 +665,33 @@ export abstract class DaemonLaunch extends DaemonEffects {
   }
 
   /**
+   * The documents attached to the ticket (ORC-508). Never dropped without a word: one the factory cannot read, or cannot give
+   * whole, is told in the log and the ticket's session. A transient read error retries the start, as for the CI failures.
+   */
+  private async documentsOf(t: TicketState, sessionId: string): Promise<PromptInput['documents']> {
+    let documents: PromptInput['documents'];
+    let problem: string | undefined;
+    try {
+      const fitted = fitDocuments(await this.d.tracker.attachedDocuments(t.ticketId));
+      if (fitted.some((d) => d.cut)) problem = 'The documents attached to this ticket are too long for the agent: it reads them truncated.';
+      documents = fitted.length ? fitted : undefined;
+    } catch (err) {
+      if (isTransient(err)) throw err;
+      documents = 'unread';
+      problem = 'The factory could not read the documents attached to this ticket: the agent works without them.';
+      this.log('warn', `documents of ${t.ticketId} unread: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (!problem) return documents;
+    if (documents !== 'unread') this.log('warn', `${t.ticketId}: ${problem}`);
+    try {
+      if (!this.silenced(t.projectId, `the unread documents of ${t.ticketId}`)) await this.d.tracker.activity(sessionId, { type: 'thought', body: problem });
+    } catch (err) {
+      this.log('warn', `could not tell ${t.ticketId}'s session: ${(err as Error).message}`);
+    }
+    return documents;
+  }
+
+  /**
    * `at.started`: set once the launch writes its `run.started`; from there, the run may be the ticket's. `at.renew`: while the
    * launch holds the ticket (ORC-359), what keeps its hold.
    */
@@ -910,6 +937,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
             return undefined;
           })
           : undefined;
+      // The documents attached to the ticket (ORC-508), for the steps that understand it and specify it. None for a replayed
+      // ticket (ORC-376): the tracker holds them as they are now, not as of its start.
+      const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft') && !project.replayed;
+      const documents = readsDocuments ? await this.documentsOf(t, linearSessionId) : undefined;
       const held = ticketSession && !t.newSession ? t.claudeSessionId : undefined;
       const resume = !!held && (!opts.relaunchOf || !this.d.sessionsDir || sessionSaved(join(this.d.sessionsDir, project.id, ticketId), held));
       // The questions relayed to the agent that implements (ORC-182): any launch of its session takes them all, whatever run they
@@ -988,6 +1019,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         skill: job.skill,
         issue: { identifier: issue.identifier, title: issue.title, description: issue.description, url: issue.url },
         ...(project.replayed?.history ? { history: project.replayed.history } : {}),
+        ...(documents ? { documents } : {}),
         branch: job.queue === 'dev' ? t.branch : undefined,
         prUrl: t.prUrl,
         spec: specShown && t.spec ? { version: t.spec.version, approved: !!t.spec.approval, text: formatSpec(t.spec.spec), ...(job.step === 'tests' && approvedProperties(t.spec) ? { properties: propertyFiles(t.ticketId, approvedProperties(t.spec)) } : {}) } : undefined,

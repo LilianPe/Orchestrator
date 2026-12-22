@@ -3,7 +3,7 @@ import type { PlanStep } from '../../../core/session-plan.js';
 import type { LogicalState } from '../../../core/types.js';
 import type { TeamDirectory } from '../../roles/types.js';
 import type { CompletedIssue } from '../../../core/baseline.js';
-import { effectMarker, IssueNotFoundError, labelsWritten, teamOf, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerIssue } from '../types.js';
+import { effectMarker, IssueNotFoundError, labelsWritten, teamOf, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerDocument, type TrackerIssue } from '../types.js';
 import { LinearApiError, type LinearApi, type LinearGqlError } from './api.js';
 import { allNodes, type Connection } from '../../graphql-pages.js';
 import { Q } from './queries.js';
@@ -263,6 +263,17 @@ export class LinearTracker implements Tracker, TeamDirectory {
     // Deleted in Linear: kept in the trash, and still answered, for 30 days.
     if (issue.trashed) throw new IssueNotFoundError(`Linear ticket deleted: ${identifier}`);
     return toIssue(issue);
+  }
+
+  async attachedDocuments(identifier: string): Promise<TrackerDocument[]> {
+    type Node = { title: string; content: string | null; createdAt: string; trashed: boolean | null; creator: { id: string } | null };
+    const nodes = await allNodes<Node>(`the documents of ${identifier}`, async (after) =>
+      (await this.api.gql<{ issue: { documents: Connection<Node> } }>(Q.issueDocuments, { id: identifier, after })).issue.documents,
+    );
+    return nodes
+      .filter((n) => !n.trashed && n.creator?.id !== this.appUserId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((n) => ({ title: n.title, content: n.content ?? '' }));
   }
 
   async history(identifier: string): Promise<IssueHistory> {
