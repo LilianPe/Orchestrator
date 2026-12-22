@@ -140,7 +140,7 @@ The `intake` job (agent, skill `factory:intake`, Sonnet, effort low, the reposit
 | `size` | `xs`, `s`, `m`, `l`, `xl` |
 | `risk` | `low`, `medium`, `high` |
 | `complete` | whether a developer can build it without asking anything |
-| `missing` | the questions to answer: at least one when not complete, at most 3; each `{ question, options }` (2 to 5 hypotheses), or a bare question when the agent sees none (ORC-210) |
+| `missing` | the questions to answer: at least one when not complete, with no maximum (ORC-530); each `{ question, options }` (2 to 5 hypotheses), or a bare question when the agent sees none (ORC-210) |
 | `screen` | whether the ticket changes something a user sees |
 | `duplicates` | optional, at most 3: the work in progress elsewhere that does the same, each its link and why ([below](#duplicates-existing-code-and-scope-orc-207)) |
 | `reuse` | optional, at most 10: existing code close to the request (`path`, `symbol`, why), given to `build` |
@@ -190,14 +190,14 @@ A probable duplicate and a refusal of scope are inputs of the guard, as a failed
 
 ## `clarify`: questions, reminder and expiry (ORC-210)
 
-`clarify` runs no agent of its own: the questions are `intake`'s (`missing`), the separate intent agent being EVP 1's ([decision](decisions/ORC-210.md)). At the guard, the factory asks at most 3 of them in the ticket's Linear session, one `elicitation` activity each, one at a time (the next once one is answered: Linear sends a picked option back as a plain reply, so the list on screen is the question it answers): with Linear's `select` signal and the question's options when it has some, a free answer always possible (Linear lets the human type instead of picking). A failed deterministic check comes first, as a free question asking to complete the ticket; past 3, the last of intake's are dropped, and intake asks them again on its next pass.
+`clarify` runs no agent of its own: the questions are `intake`'s (`missing`), the separate intent agent being EVP 1's ([decision](decisions/ORC-210.md)). At the guard, the factory asks all of them, with no maximum (ORC-530), in the ticket's Linear session, one `elicitation` activity each, one at a time (the next once one is answered: Linear sends a picked option back as a plain reply, so the list on screen is the question it answers): with Linear's `select` signal and the question's options when it has some, a free answer always possible (Linear lets the human type instead of picking). A failed deterministic check comes first, as a free question asking to complete the ticket, then intake's findings: neither takes the place of one of intake's questions.
 
 The ticket then waits, **not blocked** (`TicketState.clarify`): nothing moves, the `Blocked` label stays off. Two timers are armed (ORC-161), on the decision's clock:
 
 | After | If questions are still open |
 | -- | -- |
 | 24 h (`clarify.remind`) | the question on screen is asked again, prefixed « Reminder » |
-| 72 h (`clarify.expire`) | the ticket is blocked on `intake` at step `clarify`, cause « question », the open questions in the blocking comment; a reply relaunches `intake` (ORC-196) |
+| 72 h (`clarify.expire`) | the ticket is blocked on `intake` at step `clarify`, cause « question », the open questions in the blocking comment (written once when the list is long; past the comment's cap, whole questions then the count of the others); a reply relaunches `intake` (ORC-196) |
 
 A timer only acts on the round that armed it (`at`): a round answered, asked again, or ended by whatever moves the ticket on (a block, an undelegation, a delegation again, a dev run, a move) does nothing.
 
@@ -225,7 +225,7 @@ The `spec` job (agent, skill `factory:spec-draft`, Sonnet, effort high, the repo
 
 **A decision of behaviour is a criterion (ORC-502).** Only the criteria guide `tests`, and the red check wants a test for each of them: a behaviour the spec decides itself and writes in `assumed` gets neither a test nor, so, code. On ORC-145, `assumed` said that a non-positive-integer value of the config is replaced by the default; no test was written for it, and the code kept the value. The skill `factory:spec-draft` writes such a decision as a « Given …, when …, then … » criterion, with its values, and keeps `assumed` for the context.
 
-Every section is optional to the schema: a missing one is `spec_check`'s verdict, not a refused result. Their sizes are capped like the rest of `submit_result` (ORC-214), the spec as published included.
+Every section is optional to the schema: a missing one is `spec_check`'s verdict, not a refused result. Their sizes are capped like the rest of `submit_result` (ORC-214), the spec as published included. The one exception is `decisions`, which `spec_check` wants in full: no cap on their number, and where a list of them longer than 2,000 characters would push the published spec past one message, it says how many apply instead of listing them (ORC-530).
 
 **`spec_check`**, deterministic, at the end of the job: every section present (an empty list counts), at least one criterion and none empty, each property with its statement, domain and target, and each decision `clarify` recorded on the ticket carried in `decisions` with the answer given (read once `TicketState.decisions` exists, ORC-210). A spec that fails goes back to the job once (counter `spec_check`, `limits.specCheckReturns`), in a session of its own, with what is wrong and the refused draft (« Spec refused by spec_check »); the next failure blocks the ticket on the job, step `spec_check`, cause « failed ». A spec that passes resets the count.
 
