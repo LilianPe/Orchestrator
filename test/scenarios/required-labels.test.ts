@@ -46,7 +46,7 @@ describe('the labels a repository requires to start a ticket (ORC-509)', () => {
     for (const session of ['ls-2', 'ls-3']) expect(h.tracker.activities(session)).toEqual([{ type: 'thought', body: expect.stringMatching(/^Got it\. Still blocked: .*"Ready"/) }]);
   });
 
-  it('writes the block comment once for relaunches that block for the same reason, and says so in the session (ORC-536)', async () => {
+  it('writes the block comment once for relaunches that block for the same reason, then a short one (ORC-536)', async () => {
     const h = chainHarness({ requiredLabels: ['Ready'] });
     h.tracker.addIssue(issue);
     await h.send('ticket.delegated', { linearSessionId: 'ls-1', ack: true }, 'REL-1', { actor: 'user-lilian' });
@@ -54,7 +54,7 @@ describe('the labels a repository requires to start a ticket (ORC-509)', () => {
     await reply(h);
     await reply(h);
     expect(blocked()).toHaveLength(1);
-    expect(h.tracker.activities('ls-1').filter((a) => a.body.startsWith('Still blocked at step intake: ') && a.body.includes('"Ready"'))).toHaveLength(2);
+    expect(h.tracker.comments('REL-1').filter((c) => c.startsWith('Still blocked at step intake: ') && c.includes('"Ready"'))).toHaveLength(2);
 
     // Another reason (the labels the repository requires changed): told in full.
     h.project.requiredLabels = ['Approved'];

@@ -157,7 +157,7 @@ Reply on this ticket: I will resume as soon as you answer.
 
 A ticket frozen on a workflow of format 1 (before ORC-393, which dropped the free text in the session and the `agent:reprendre` label) is refused, not decided, and a comment on the ticket says why and asks for a new ticket (ORC-419), titled « ⛔ Refused: old frozen workflow version », with no step nor attempt: the ticket is not blocked (ORC-425, [preset](preset.md#frozen-versions-orc-393)).
 
-**The same block twice** (ORC-536). The full comment is written once for a same step, reason and question while nothing has happened on the ticket since (as for the [acknowledgement](#triggering)): a reply that relaunches a ticket the launch refuses again, a missing required label for instance, gets « Still blocked at step <step>: <reason> » and the question in its session instead. A wait for a repository asked again by a delegation writes neither: the delegation's acknowledgement says it. Another step, reason or question gets the full comment.
+**The same block twice** (ORC-536). The full comment is written once for a same step, reason and question while nothing has happened on the ticket since (as for the [acknowledgement](#triggering)): a reply that relaunches a ticket the launch refuses again, a missing required label for instance, gets a two-line comment instead, « Still blocked at step <step>: <reason> » then the question, on the ticket whatever the relaunch came from. A wait for a repository asked again by a delegation writes neither: the delegation's acknowledgement says it. Another step, reason or question gets the full comment.
 
 ### Triggering
 
