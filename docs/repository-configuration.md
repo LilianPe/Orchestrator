@@ -159,7 +159,7 @@ agent_language: fr
 With `agent_language: auto` (ORC-539), the language is picked for each text instead:
 
 - the answer to a question asked to the agent is in the language of that question, even where the ticket is in another;
-- the spec, the agent's questions and the summaries are in the language of the ticket (its title and description, or its attached documents where those are too short to tell);
+- the spec, the agent's questions and the summaries are in the language of the ticket (its title and description; its attached documents do not count, since not every step is given them);
 - where the text that sets the language (the question for an answer, the ticket for the rest) is in another language than the seven above, or too short to tell, the text is written in English.
 
 The model reads the ticket and the question and picks: no code detects a language, so this is an instruction of the session-start rules, not a check.
