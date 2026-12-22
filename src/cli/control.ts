@@ -211,6 +211,7 @@ export async function runDryRunCommand(d: ControlDeps, projectId: string, at: Dr
   const sha = run.sha.slice(0, 12);
   const on = run.branch !== undefined ? `branch ${run.branch} (${sha})` : run.target === 'commit' ? `commit ${sha}` : sha;
   out(`Dry run of ${projectId} on ${on}: ${verdict}${run.commands.length ? ` (${run.commands.join(' · ')})` : ''}.`);
+  for (const warning of run.warnings ?? []) out(warning);
   for (const b of run.breaks) {
     out(`  ${b.kind}, ${b.step} \`${b.command}\`: ${b.detail}`);
     for (const line of b.output.split(/\r\n?|\n/).filter((l) => l.trim())) out(`    | ${line}`);

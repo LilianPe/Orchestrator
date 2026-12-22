@@ -1,4 +1,4 @@
-import { open, readdir, unlink } from 'node:fs/promises';
+import { lstat, open, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_REQUIREMENTS, type SandboxMount, type SandboxProvider } from '../adapters/sandbox/types.js';
 import { cappedCommand, cappedExit, VERIFY_TIMEOUT_MS } from './verify.js';
@@ -9,25 +9,30 @@ import { cappedCommand, cappedExit, VERIFY_TIMEOUT_MS } from './verify.js';
  */
 export const RELEASE_AGE_DAYS = 7;
 
+const RELEASE_AGE_MINUTES = RELEASE_AGE_DAYS * 24 * 60;
+
 const SETUP_HOME = '/tmp/setup-home';
 
 /**
  * What every `setup` runs under, by the environment since `setup` is the repository's own command line:
  * no install script (npm, pnpm, Yarn), wheels only (pip, uv, which still builds the project itself),
  * nothing younger than `RELEASE_AGE_DAYS`. Measured on npm 11.19, pnpm 10.20, Yarn 1.22 and 4.5, uv 0.13:
- * pnpm reads `npm_config_*` and not `pnpm_config_*`; `npm ci` keeps its lockfile whatever `before` says;
- * `YARN_IGNORE_SCRIPTS`, which Yarn 1 would read, makes Yarn 4 refuse to run (see `YARN1_NO_SCRIPTS`).
+ * pnpm reads `npm_config_*` and not `pnpm_config_*`, and npm warns of the ones it does not know: pnpm's release age is in
+ * `SETUP_RC`, and here only for a repository that uses pnpm or sets it in a `.npmrc` (`pnpm`, ORC-532); `npm ci` keeps its lockfile whatever `before` says;
+ * `YARN_IGNORE_SCRIPTS`, which Yarn 1 would read, makes Yarn 4 refuse to run (see `SETUP_RC`).
  * `HOME` under `/tmp`: writable on any image, and gone with the container.
  */
-export function setupEnv(now: Date): Record<string, string> {
+export function setupEnv(now: Date, o: { pnpm?: boolean } = {}): Record<string, string> {
   const cutoff = new Date(now.getTime() - RELEASE_AGE_DAYS * 86_400_000).toISOString();
   return {
     HOME: SETUP_HOME,
+    // Where pnpm reads its global config (`SETUP_RC`): a repository may declare the variable.
+    XDG_CONFIG_HOME: `${SETUP_HOME}/.config`,
     npm_config_ignore_scripts: 'true',
     YARN_ENABLE_SCRIPTS: 'false',
     PIP_ONLY_BINARY: ':all:',
     UV_NO_BUILD: '1',
-    npm_config_minimum_release_age: String(RELEASE_AGE_DAYS * 24 * 60),
+    ...(o.pnpm ? { npm_config_minimum_release_age: String(RELEASE_AGE_MINUTES) } : {}),
     npm_config_before: cutoff,
     UV_EXCLUDE_NEWER: cutoff,
     // A fresh repository of the agent's has none (ORC-317): defence in depth, no hook runs with the secrets.
@@ -39,8 +44,16 @@ export function setupEnv(now: Date): Record<string, string> {
   };
 }
 
-/** Yarn 1, in the node images, takes it from no variable that Yarn 4 accepts: its own rc file, in a `$HOME` gone with the container. */
-export const YARN1_NO_SCRIPTS = ['sh', '-c', `mkdir -p "$HOME" && printf 'ignore-scripts true\\n' > "$HOME/.yarnrc"`];
+/**
+ * What no variable sets for every tool, in rc files of a `$HOME` gone with the container. Yarn 1, in the node images, takes no
+ * install scripts from no variable that Yarn 4 accepts; pnpm takes its release age from a global config npm does not read,
+ * below the repository's `.npmrc`.
+ */
+export const SETUP_RC = [
+  'sh',
+  '-c',
+  `mkdir -p "$HOME/.config/pnpm" && printf 'ignore-scripts true\\n' > "$HOME/.yarnrc" && printf 'minimum-release-age=${RELEASE_AGE_MINUTES}\\n' > "$HOME/.config/pnpm/rc"`,
+];
 
 const CHUNK = 1024 * 1024;
 
@@ -123,6 +136,33 @@ export async function sealSecrets(roots: readonly string[], secrets: readonly st
   return purged;
 }
 
+/**
+ * Whether the worktree is pnpm's business, by its own files: only then does the release age go in the environment too. It
+ * wins over a `.npmrc`, one the `setup` writes included, and another userconfig; not over `pnpm-workspace.yaml`. pnpm is told by
+ * its lockfile, its workspace file or `packageManager`; a `.npmrc` that sets the age counts too, as does one that cannot be
+ * read or is a link: it is not followed. The installed packages' are not the repository's.
+ */
+async function needsReleaseAgeVariable(root: string): Promise<boolean> {
+  const manifest = join(root, 'package.json');
+  // A link is not followed here either.
+  const isFile = await lstat(manifest).then((s) => s.isFile(), () => false);
+  if (isFile && /"packageManager"\s*:\s*"pnpm@/.test(await readFile(manifest, 'utf8').catch(() => ''))) return true;
+  const pending = [root];
+  for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
+    for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && entry.name !== '.git') pending.push(path);
+        continue;
+      }
+      if (entry.name === 'pnpm-lock.yaml' || entry.name === 'pnpm-workspace.yaml') return true;
+      if (entry.name !== '.npmrc') continue;
+      if (!entry.isFile() || /minimum-?release-?age/i.test(await readFile(path, 'utf8').catch(() => 'minimum-release-age'))) return true;
+    }
+  }
+  return false;
+}
+
 /** A setup command that failed: its message the one every caller shows; its output kept for the dry run, which classifies it (ORC-408). */
 export class SetupFailure extends Error {
   constructor(readonly command: string, readonly exitCode: number | null, readonly output: string, said = command) {
@@ -200,11 +240,12 @@ async function checkDatabase(sandboxes: Pick<SandboxProvider, 'exec'>, services:
 }
 
 async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id: string, req: SealedSetupRequest): Promise<string[]> {
-  const env = { ...req.env, ...req.secrets, ...setupEnv(req.now) };
+  const pnpm = await needsReleaseAgeVariable(req.workspacePath);
+  const env = { ...req.env, ...req.secrets, ...setupEnv(req.now, { pnpm }) };
   let purged: string[];
   try {
-    const rc = await sandboxes.exec(id, YARN1_NO_SCRIPTS, { env: { HOME: SETUP_HOME } });
-    if (rc.code !== 0) throw new Error(`The worktree setup failed: Yarn 1 scripts not disabled (${rc.stderr.trim()})`);
+    const rc = await sandboxes.exec(id, SETUP_RC, { env: { HOME: SETUP_HOME } });
+    if (rc.code !== 0) throw new Error(`The worktree setup failed: package managers not configured (${rc.stderr.trim()})`);
     for (const command of req.commands) {
       const started = Date.now();
       const { code, stdout, stderr } = await sandboxes.exec(id, (req.argv ?? cappedCommand)(command), { env });

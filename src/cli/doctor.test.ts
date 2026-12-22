@@ -8,7 +8,7 @@ import type { BranchProtection, EnvironmentProtection, Installation, WorkflowSou
 import { UnreadableAnswerError, type HttpClient, type HttpRequest } from '../adapters/forge/github-app.js';
 import type { BranchNaming } from '../core/naming.js';
 import { missingTestCommand } from '../config/repo-config.js';
-import { checkHost, runDoctor, runDoctorCommand, type DoctorApi, type HostReport, type WorkflowReport } from './doctor.js';
+import { checkHost, nodeWarnings, runDoctor, runDoctorCommand, type DoctorApi, type HostReport, type WorkflowReport } from './doctor.js';
 import type { WorkflowException } from '../config/factory-yml.js';
 import { GITHUB_APP_PERMISSIONS } from './init.js';
 import { startFactory } from '../app/bootstrap.js';
@@ -110,6 +110,66 @@ const MAIN = { name: 'origin/main', set: true };
 function originOn(github: string): Exec {
   return async (cmd, args) => (cmd === 'git' && args.includes('get-url') ? { stdout: `https://github.com/${github}.git\n`, stderr: '', code: 0 } : { stdout: '', stderr: 'fatal', code: 128 });
 }
+
+describe('factory doctor and the repository\'s Node version (ORC-532)', () => {
+  const run = async (files: Record<string, string>, node: { stdout: string; code: number }) => {
+    const calls: string[][] = [];
+    const exec: Exec = async (cmd, args) => {
+      calls.push([cmd, ...args]);
+      if (cmd === 'docker') return { stderr: '', ...node };
+      if (args.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n', stderr: '', code: 0 };
+      const content = files[args.at(-1)!.split(':')[1]!];
+      return content === undefined ? { stdout: '', stderr: 'fatal', code: 128 } : { stdout: content, stderr: '', code: 0 };
+    };
+    const warnings = await nodeWarnings('/repo', { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER }, exec);
+    return { warnings, asked: calls.filter(([cmd]) => cmd === 'docker') };
+  };
+
+  it('asks the runner image for its version, without network, and warns', async () => {
+    const { warnings, asked } = await run({ '.nvmrc': '22\n' }, { stdout: 'v24.22.1\n', code: 0 });
+    expect(warnings).toEqual([expect.stringContaining(`${RUNNER.FACTORY_RUNNER_IMAGE} has Node 24.22.1`)]);
+    expect(asked).toEqual([['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'node', RUNNER.FACTORY_RUNNER_IMAGE, '--version']]);
+  });
+
+  it('says that an image that does not answer was not compared', async () => {
+    const { warnings } = await run({ '.node-version': '22' }, { stdout: '', code: 125 });
+    expect(warnings).toEqual([expect.stringContaining('could not be read')]);
+  });
+
+  it('says the same of an engine that cannot be run, without rejecting', async () => {
+    const exec: Exec = async (cmd, args) => {
+      if (cmd === 'docker') throw new Error('spawn docker ENOENT');
+      return args.at(-1)!.endsWith(':.nvmrc') ? { stdout: '22', stderr: '', code: 0 } : { stdout: '', stderr: 'fatal', code: 128 };
+    };
+    expect(await nodeWarnings('/repo', { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER }, exec)).toEqual([expect.stringContaining('could not be read')]);
+  });
+
+  it('reads a file that names a version up to a cap, and one past it as none', async () => {
+    const caps: (number | undefined)[] = [];
+    const exec: Exec = async (cmd, args, opts) => {
+      if (args.includes('show')) caps.push(opts?.maxStdout);
+      return args.includes('show') ? { stdout: '22', stderr: '', code: 0, overflow: true } : { stdout: '', stderr: 'fatal', code: 128 };
+    };
+    expect(await nodeWarnings('/repo', { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER }, exec)).toEqual([]);
+    expect(caps).toEqual([1024 * 1024, 1024 * 1024, 1024 * 1024]);
+  });
+
+  it('asks nothing of the engine for a repository that declares none', async () => {
+    const { warnings, asked } = await run({}, { stdout: 'v24.22.1\n', code: 0 });
+    expect({ warnings, asked }).toEqual({ warnings: [], asked: [] });
+  });
+
+  it('says them with the other warnings, text and JSON, never in the verdict', async () => {
+    const lines: string[] = [];
+    const json: string[] = [];
+    const base = { checkout: '/repo', github: 'acme/app', api: new FakeApi([]), host: goodHost, nodeWarnings: ['Warning: Node'] };
+    const code = await runDoctor({ ...base, out: (l) => lines.push(l) });
+    await runDoctor({ ...base, out: (l) => json.push(l), json: true });
+    expect(code).toBe(await runDoctor({ ...base, nodeWarnings: [], out: () => {} }));
+    expect(lines).toContain('Warning: Node');
+    expect(JSON.parse(json.join('\n')).warnings).toContain('Warning: Node');
+  });
+});
 
 function workflow(content: string, path = '.github/workflows/ci.yml'): WorkflowSource {
   return { path, content };
@@ -601,6 +661,8 @@ jobs:
       // The repository's branch naming, on its default branch as the clone last fetched it: no `.factory`, the convention.
       if (args.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n', stderr: '', code: 0 };
       if (args.includes('ls-tree')) return { stdout: '', stderr: '', code: 0 };
+      // The Node version it declares (ORC-532): none of these files.
+      if (args.includes('show')) return { stdout: '', stderr: 'fatal', code: 128 };
       throw new Error(`unexpected git ${args.join(' ')}`);
     };
 
