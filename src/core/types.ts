@@ -588,6 +588,10 @@ export interface TicketState {
   blocked: boolean;
   /** What a human reads of the block: shown, never decided on (ORC-345). */
   blockReason?: string;
+  /** A delegation had its « Got it. » comment and nothing has run since (ORC-536): the next ones are answered in their session only. */
+  acked?: true | null;
+  /** The block last told in a full comment, nothing having run since (ORC-536); `key`: its write, which a replay writes again. */
+  toldBlock?: { step: string; reason: string; question: string; key: string } | null;
   /** What the block is (ORC-345): set with it, read by the engine and the Flow. A ticket blocked before it gets one from its reason (`upcastTicket`). */
   blockKind?: BlockKind;
   /** The event a `dead_letter` block sets aside: its repair lifts that block, not another one. */

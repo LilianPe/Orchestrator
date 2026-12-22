@@ -2148,7 +2148,8 @@ export const ACK_BODY = 'Got it.';
  * The ack of a trigger the webhook brought, first of its decision (ORC-171): a delegation gets the comment, and the
  * plan when it starts a run; any other trigger only the session's. An event already answered in its session (a
  * refusal, a run already active) gets no ack: nothing was taken. An event no webhook brought has no one waiting, and
- * a row journaled before ORC-171 asks for none: it replays as it was decided.
+ * a row journaled before ORC-171 asks for none: it replays as it was decided. A delegation that follows one with nothing
+ * run since (ORC-536) writes no comment (`silent`): its session alone is answered, with the block the ticket is still under.
  */
 function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | undefined): void {
   const { ack, linearSessionId, kind, commentId } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string };
@@ -2159,12 +2160,19 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   const delegation = event.type === 'ticket.delegated';
   const plan = delegation && out.effects.some((e) => e.kind === 'start_run');
   // A mention that asks a question keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
-  const body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
+  let body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
+  // Out of a wait held in another project: the comment was written there, on the same ticket.
+  const silent = delegation && (!!state?.acked || !!(event.payload as { waitedIn?: string }).waitedIn);
+  if (silent) {
+    const after = afterDecision(state, event, out);
+    if (after?.blocked) body = `${ACK_BODY} Still blocked: ${after.blockReason ?? 'no recorded reason'}`;
+  }
+  if (delegation && !state?.acked) out.events.push({ type: 'ticket.patched', patch: { acked: true } });
   out.effects.unshift({
     kind: 'ack',
     body,
     linearSessionId,
-    ...(delegation ? { comment: true as const } : {}),
+    ...(delegation ? (silent ? { silent: true as const } : { comment: true as const }) : {}),
     ...(plan ? { plan: true as const } : {}),
     ...(commentId ? { commentId } : {}),
   });

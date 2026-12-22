@@ -3575,7 +3575,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -3650,7 +3656,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -3756,7 +3768,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -3831,7 +3849,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -3937,7 +3961,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4012,7 +4042,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -4118,7 +4154,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4193,7 +4235,13 @@
           "untrustedSince": null,
           "blockReason": "Loop: same command, same failure, 3 times, with no code change.",
           "blockKind": "loop",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "Loop: same command, same failure, 3 times, with no code change.",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],

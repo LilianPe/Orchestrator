@@ -598,7 +598,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
     fresh = await this.apply(fresh, ...events, blockedOn(kind, reason, job.name));
     // The ticket is blocked: a failed notice must not fail the effect, whose retry would start again.
     try {
-      await this.tellBlock(project, fresh, blockFacts({ reason, step: stepOf(project.workflow, job.name), tried: [`The launch of ${job.name}.`] }));
+      await this.tellBlock(project, fresh, blockFacts({ reason, step: stepOf(project.workflow, job.name), tried: [`The launch of ${job.name}.`] }), undefined, opts.linearSessionId);
     } catch (e) {
       this.log('warn', `could not post the launch error of ${ticketId}: ${(e as Error).message}`);
     }
@@ -764,7 +764,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
     const refuse = async (on: TicketState, kind: BlockKind, facts: ReturnType<typeof blockFacts>, what: string): Promise<undefined> => {
       this.d.scheduler.release(key);
       const refused = await state(this.apply(on, blockedOn(kind, facts.reason, job.name)));
-      await this.tellBlock(project, refused, facts).catch((err: Error) => this.log('warn', `could not post ${what} ${ticketId}: ${err.message}`));
+      await this.tellBlock(project, refused, facts, undefined, opts.linearSessionId).catch((err: Error) => this.log('warn', `could not post ${what} ${ticketId}: ${err.message}`));
       return undefined;
     };
 

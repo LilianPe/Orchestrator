@@ -34,6 +34,35 @@ describe('the labels a repository requires to start a ticket (ORC-509)', () => {
     expect((await h.ticket()).blocked).toBe(false);
   });
 
+  it('writes one « Got it. » and one block comment for delegations repeated while nothing ran, each session answered (ORC-536)', async () => {
+    const h = chainHarness({ requiredLabels: ['Ready'] });
+    h.tracker.addIssue(issue);
+    for (const linearSessionId of ['ls-1', 'ls-2', 'ls-3']) await h.send('ticket.delegated', { linearSessionId, ack: true }, 'REL-1', { actor: 'user-lilian' });
+    await h.orch.drained();
+    const comments = h.tracker.comments('REL-1');
+    expect(comments.filter((c) => c === 'Got it.')).toHaveLength(1);
+    expect(comments.filter((c) => c.startsWith('🔴 Blocked'))).toHaveLength(1);
+    // Each new session is answered, and told why nothing starts.
+    for (const session of ['ls-2', 'ls-3']) expect(h.tracker.activities(session)).toEqual([{ type: 'thought', body: expect.stringMatching(/^Got it\. Still blocked: .*"Ready"/) }]);
+  });
+
+  it('writes the block comment once for relaunches that block for the same reason, and says so in the session (ORC-536)', async () => {
+    const h = chainHarness({ requiredLabels: ['Ready'] });
+    h.tracker.addIssue(issue);
+    await h.send('ticket.delegated', { linearSessionId: 'ls-1', ack: true }, 'REL-1', { actor: 'user-lilian' });
+    const blocked = () => h.tracker.comments('REL-1').filter((c) => c.startsWith('🔴 Blocked'));
+    await reply(h);
+    await reply(h);
+    expect(blocked()).toHaveLength(1);
+    expect(h.tracker.activities('ls-1').filter((a) => a.body.startsWith('Still blocked at step intake: ') && a.body.includes('"Ready"'))).toHaveLength(2);
+
+    // Another reason (the labels the repository requires changed): told in full.
+    h.project.requiredLabels = ['Approved'];
+    await reply(h);
+    expect(blocked()).toHaveLength(2);
+    expect(blocked().at(-1)).toContain('"Approved"');
+  });
+
   it('starts a ticket that carries one of them', async () => {
     const h = chainHarness({ requiredLabels: ['Ready'] });
     h.tracker.addIssue({ ...issue, labels: ['Ready'] });

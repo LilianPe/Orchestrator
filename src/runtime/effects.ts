@@ -10,7 +10,7 @@ import { KEPT_PR, type EffectOutcome, type OutboxRow, type RunRecord } from '../
 import { describePr, START_SAID, verifySummary, type PrFacts } from '../publish/describe.js';
 import { composeResult, OutputRefused } from '../publish/output-policy.js';
 import type { Effect } from '../core/decision.js';
-import { blockFacts, composeBlockComment, type BlockFacts, type BlockStatus } from '../core/block-comment.js';
+import { blockFacts, composeBlockComment, stillBlocked, type BlockFacts, type BlockStatus } from '../core/block-comment.js';
 import { mayPublish, RECONCILE_MS, reconcileTicket } from '../core/engine.js';
 import { codeRunTokens, mergeTime, runMeasure } from '../core/measures.js';
 import { DAY_MS } from '../core/baseline.js';
@@ -160,10 +160,27 @@ export abstract class DaemonEffects extends DaemonChecks {
    * A block made out of a decision (a launch that failed, a refused pickup): the same comment as any other, without an effect's key.
    * `once`: the comment's own key, when one notice is enough for good: a comment found under it is not written again.
    */
-  protected async tellBlock(project: ProjectRuntime, t: TicketState, facts: BlockFacts, once?: string): Promise<void> {
+  protected async tellBlock(project: ProjectRuntime, t: TicketState, facts: BlockFacts, once?: string, session?: string): Promise<void> {
     if (this.silenced(project.id, `the block notice of ${t.ticketId}`)) return;
     // A key of its own: it carries the marker that tells a comment of the factory from a human's reply.
-    await this.commentOnce(t.ticketId, async () => composeBlockComment(facts, await this.blockStatus(t)), { id: once ?? `block:${this.newId()}`, replay: once !== undefined });
+    await this.blockNotice(t, facts, { id: once ?? `block:${this.newId()}`, replay: once !== undefined }, session);
+  }
+
+  /**
+   * The comment of a block, written in full once: the same block again with nothing run since (ORC-536, `TicketState.toldBlock`)
+   * is only said in the session. A refusal for good has its own key, and is left to it.
+   */
+  private async blockNotice(t: TicketState, facts: BlockFacts, key: EffectKey, session?: string): Promise<EffectOutcome | void> {
+    const { step, reason, question, waits } = facts;
+    const told = waits === 'never' ? undefined : (await this.ticket(t.projectId, t.ticketId)).toldBlock;
+    if (told && told.key !== key.id && told.step === step && told.reason === reason && told.question === question) {
+      // A wait for a repo is asked again by a delegation alone, whose ack says it in its own session.
+      if (waits) return;
+      return this.activityOnce(session ?? (await this.sessionFor(t)), { type: 'response', body: stillBlocked(facts) }, key);
+    }
+    const outcome = await this.commentOnce(t.ticketId, async () => composeBlockComment(facts, await this.blockStatus(t)), key);
+    if (waits !== 'never') await this.apply(await this.ticket(t.projectId, t.ticketId), { type: 'ticket.patched', patch: { toldBlock: { step, reason, question, key: key.id } } });
+    return outcome;
   }
 
   /**
@@ -356,7 +373,7 @@ export abstract class DaemonEffects extends DaemonChecks {
       case 'comment':
         return this.commentOnce(ticketId, c.body, key);
       case 'block_comment':
-        return this.commentOnce(ticketId, async () => composeBlockComment(c.block, await this.blockStatus(t)), key);
+        return this.blockNotice(t, c.block, key);
       case 'ack':
         return this.ack(t, c, key);
       case 'activity': {
@@ -421,7 +438,7 @@ export abstract class DaemonEffects extends DaemonChecks {
     if (c.comment) await comment();
     await attempt('activity', () => this.activityOnce(c.linearSessionId, { type: 'thought', body: c.body }, key));
     // The reaction comes after the thought, which Linear waits for within 10 s.
-    if (this.d.acknowledge === 'reaction' && !c.comment) {
+    if (this.d.acknowledge === 'reaction' && !c.comment && !c.silent) {
       const { commentId } = c;
       if (!commentId) this.log('info', `no message to put a reaction on for the ack of ${t.ticketId}: a comment instead`);
       const reacted = !!commentId && (await attempt('the reaction', () => this.reactOnce(commentId, key), `refused on comment ${commentId}, a comment instead`));
