@@ -312,6 +312,8 @@ interface ParsedWorkflow {
   tokenWrites: Map<string, string>;
   /** Jobs that can see a secret or a writable GITHUB_TOKEN, in the workflow's order. */
   sensitiveJobs: string[];
+  /** The first job whose environment is an expression, which doctor cannot read (ORC-522). */
+  expressionEnvironmentJob?: string;
 }
 
 type ParseResult = { ok: true; workflow: ParsedWorkflow } | { ok: false; reason: string };
@@ -434,6 +436,11 @@ function writeRights(value: unknown): string | undefined {
   return scopes.length > 0 ? `write: ${scopes.join(', ')}` : '';
 }
 
+const ambiguousEnvironment = (jobId: string): string => `ambiguous environment for the job \`${jobId}\``;
+
+/** What doctor cannot read, no exception covers. */
+const EXCEPTION_DOES_NOT_COVER = 'The exception of factory.yml does not cover a workflow doctor cannot read.';
+
 /** Without `permissions:`, the token has the repository's default rights, which the App cannot read: perhaps write. */
 const REPOSITORY_DEFAULT = 'repository default';
 
@@ -471,6 +478,7 @@ function parseWorkflow(content: string): ParseResult {
   const jobEnvironments = new Map<string, string>();
   const environmentNames: string[] = [];
   const tokenWrites = new Map<string, string>();
+  let expressionEnvironmentJob: string | undefined;
   for (const [jobId, rawJob] of Object.entries(rawJobs)) {
     if (!isRecord(rawJob)) return { ok: false, reason: `job \`${jobId}\` invalide` };
     jobs.set(jobId, rawJob);
@@ -482,9 +490,13 @@ function parseWorkflow(content: string): ParseResult {
       let name: string | undefined;
       if (typeof environment === 'string') name = environment.trim();
       else if (isRecord(environment) && typeof environment['name'] === 'string') name = environment['name'].trim();
-      if (!name || name.includes('${{')) return { ok: false, reason: `ambiguous environment for the job \`${jobId}\`` };
-      jobEnvironments.set(jobId, name);
-      if (!environmentNames.includes(name)) environmentNames.push(name);
+      if (!name) return { ok: false, reason: ambiguousEnvironment(jobId) };
+      // Judged after the triggers (ORC-522): never credited as protected.
+      if (name.includes('${{')) expressionEnvironmentJob ??= jobId;
+      else {
+        jobEnvironments.set(jobId, name);
+        if (!environmentNames.includes(name)) environmentNames.push(name);
+      }
     }
   }
 
@@ -503,6 +515,7 @@ function parseWorkflow(content: string): ParseResult {
       tokenWrites,
       // A writable GITHUB_TOKEN is a secret by what it can do on the repository (ORC-353): it pushes, tags, releases.
       sensitiveJobs: [...jobs.keys()].filter((jobId) => secretJobs.includes(jobId) || tokenWrites.has(jobId)),
+      ...(expressionEnvironmentJob === undefined ? {} : { expressionEnvironmentJob }),
     },
   };
 }
@@ -607,7 +620,7 @@ function triggerLabel(name: string, filters: TriggerFilters): string {
  * workflow file on it, and their event names no factory commit nor pull request to check out, unlike `pull_request_target`
  * or `workflow_run`. `workflow_dispatch` runs on the ref a human picks (the App may not dispatch, ORC-443, unless its
  * installation went unread: `exposureReasons`, ORC-482); `workflow_call`
- * gets only the secrets its caller hands it, and doctor judges the caller. Every other trigger, an unknown one included,
+ * gets only the secrets its caller hands it (what its own job reads through an unread environment is unsure: `mayRunOnFactory`), and doctor judges the caller. Every other trigger, an unknown one included,
  * counts as reaching the factory's branches (ORC-476).
  */
 const DEFAULT_BRANCH_TRIGGERS = new Set([
@@ -678,8 +691,7 @@ function analyzeWorkflow(
       environments: [],
       protected: false,
       verdict: 'refused',
-      // What doctor cannot read, no exception covers.
-      reasons: [parsed.reason, ...(exceptionReason === undefined ? [] : ['The exception of factory.yml does not cover a workflow doctor cannot read.'])],
+      reasons: [parsed.reason, ...(exceptionReason === undefined ? [] : [EXCEPTION_DOES_NOT_COVER])],
       ...exception,
     };
   }
@@ -694,9 +706,26 @@ function analyzeWorkflow(
   const unprotectedJobs = sensitiveJobs.filter((jobId) => !protectedByEnvironment(jobId, workflow, environments));
   const what = [...(workflow.hasSecrets ? ['secrets'] : []), ...(workflow.tokenWrites.size > 0 ? ['a writable GITHUB_TOKEN'] : [])].join(' and ');
 
+  // Only triggers that cannot run a factory branch make an unread environment harmless (ORC-522). `workflow_call` runs where
+  // its caller does, and doctor cannot tell what its job reads through that environment.
+  const mayRunOnFactory = exposure.length > 0 || workflow.triggers.size === 0 || workflow.triggers.has('workflow_call');
+  const unreadJob = mayRunOnFactory ? workflow.expressionEnvironmentJob : undefined;
+
   const reasons: string[] = [];
   let verdict: WorkflowReport['verdict'] = 'accepted';
-  if (!what) {
+  if (unreadJob !== undefined) {
+    verdict = 'refused';
+    reasons.push(ambiguousEnvironment(unreadJob));
+    // Without it, the report says "factory branches: not reached" beside the refusal.
+    if (exposure.length === 0) {
+      reasons.push(workflow.triggers.size === 0 ? 'no trigger says where it runs' : 'workflow_call runs where its caller does, perhaps on a factory branch');
+    }
+    if (exceptionReason !== undefined) reasons.push(EXCEPTION_DOES_NOT_COVER);
+    // Said only when reading the installation would lift the refusal: the unread `workflow_dispatch` is its sole cause.
+    if (!workflow.triggers.has('workflow_call') && exposure.length === 1 && exposure[0] === UNREAD_DISPATCH_REASON) {
+      reasons.push(UNREAD_DISPATCH_REASON, MAKE_INSTALLATION_READABLE);
+    }
+  } else if (!what) {
     reasons.push('no secret referenced, a read-only GITHUB_TOKEN');
   } else if (exposure.length === 0) {
     reasons.push(`${what} only on triggers that do not reach the factory's branches`);

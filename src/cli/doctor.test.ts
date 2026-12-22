@@ -872,6 +872,89 @@ jobs:
     });
   });
 
+  describe('a job whose environment is an expression (ORC-522)', () => {
+    const expression = '${{ inputs.target }}';
+    const deploy = (on: string, environment = expression): string =>
+      secretsWorkflow('').replace('on:\n', `on:\n${on}`).replace('runs-on:', `environment: ${environment}\n    runs-on:`);
+    const report = async (content: string, options: Parameters<typeof doctor>[2] = {}) => {
+      const result = await doctor([workflow(content)], [protectedEnvironment], { ...options, json: true });
+      return { code: result.code, workflow: (JSON.parse(result.text) as { workflows: WorkflowReport[] }).workflows[0]! };
+    };
+    const AMBIGUOUS = 'ambiguous environment for the job `test`';
+    const MAKE_READABLE = 'make the installation readable (see its verdict) and run doctor again';
+
+    it('is accepted when no trigger can run the workflow on a factory branch', async () => {
+      for (const on of ['  push: { branches: [main] }', "  push: { tags: ['v*'] }", "  schedule: [{ cron: '0 5 * * 1' }]", '  workflow_dispatch:', '  delete:\n  issues:']) {
+        for (const environment of [expression, `{ name: "preview-${expression}" }`]) {
+          const { code, workflow: judged } = await report(deploy(on, environment));
+          expect(code, on).toBe(0);
+          expect(judged, on).toMatchObject({ factoryBranches: false, verdict: 'accepted' });
+          expect(judged.reasons.join(' '), on).not.toContain('ambiguous');
+        }
+      }
+    });
+
+    it('stays refused, naming the job, when a trigger can run the workflow on a factory branch', async () => {
+      for (const on of ['  pull_request:', '  pull_request_target:', '  push:', "  push: { branches: ['feat/**'] }", '  workflow_run:', '  issue_comment:', '  some_new_event:', "  schedule: [{ cron: '0 5 * * 1' }]\n  pull_request:"]) {
+        const { code, workflow: judged } = await report(deploy(on));
+        expect(code, on).toBe(1);
+        expect(judged, on).toMatchObject({ factoryBranches: true, verdict: 'refused', reasons: [AMBIGUOUS] });
+      }
+    });
+
+    it('stays refused on an exposed workflow even without secrets, or beside a protected job', async () => {
+      const bare = `on: pull_request\npermissions: read-all\njobs:\n  test:\n    environment: ${expression}\n    steps: [{ run: npm test }]\n`;
+      expect((await report(bare)).workflow.reasons).toEqual([AMBIGUOUS]);
+      const beside = `on: pull_request\njobs:\n  release:\n    environment: ci-protected\n    steps: [{ run: "echo \${{ secrets.NPM_TOKEN }}" }]\n  test:\n    environment: ${expression}\n    steps: [{ run: npm test }]\n`;
+      expect((await report(beside)).workflow).toMatchObject({ verdict: 'refused', reasons: [AMBIGUOUS] });
+    });
+
+    // It runs where its caller runs, and its job reads the environment's secrets there: its triggers do not show the branches.
+    it('stays refused on workflow_call, and without any trigger', async () => {
+      const called = 'workflow_call runs where its caller does, perhaps on a factory branch';
+      for (const [content, why] of [
+        [deploy('  workflow_call:'), called],
+        [deploy('  workflow_call:\n  workflow_dispatch:'), called],
+        [deploy('').replace('on:\n', 'on: {}\n'), 'no trigger says where it runs'],
+      ] as const) {
+        const { code, workflow: judged } = await report(content);
+        expect(code, content).toBe(1);
+        expect(judged.reasons, content).toEqual([AMBIGUOUS, why]);
+      }
+    });
+
+    it('stays refused on workflow_dispatch when the installation could not be read, and says to make it readable', async () => {
+      const { workflow: judged } = await report(deploy('  workflow_dispatch:'), { fake: { failInstallation: 'network' } });
+      expect(judged.reasons).toEqual([AMBIGUOUS, expect.stringContaining('permissions were not read'), MAKE_READABLE]);
+    });
+
+    it('does not say to make the installation readable when that would not lift the refusal', async () => {
+      for (const on of ['  workflow_call:\n  workflow_dispatch:', '  pull_request:\n  workflow_dispatch:']) {
+        const { workflow: judged } = await report(deploy(on), { fake: { failInstallation: 'network' } });
+        expect(judged.reasons, on).not.toContain(MAKE_READABLE);
+      }
+    });
+
+    it('keeps the refusal of unreadable triggers and of an environment without a name', async () => {
+      const dynamic = await report(deploy('').replace('on:\n', `on: "${expression}"\n`));
+      expect(dynamic.workflow.reasons).toEqual(['dynamic or empty `on` trigger']);
+      expect((await report(deploy('  push: [main]'))).workflow.reasons).toEqual(['ambiguous filters for the `push` trigger']);
+      for (const environment of ["''", '{ url: https://example.test }']) {
+        expect((await report(deploy('  workflow_dispatch:', environment))).workflow.reasons, environment).toEqual([AMBIGUOUS]);
+      }
+    });
+
+    it('is not covered by an exception when exposed, which is useless when not', async () => {
+      const exceptions = [{ workflow: '.github/workflows/ci.yml', reason: 'Deploys the preview of a PR' }];
+      const exposed = await report(deploy('  pull_request:'), { exceptions });
+      expect(exposed.code).toBe(1);
+      expect(exposed.workflow.reasons).toEqual([AMBIGUOUS, 'The exception of factory.yml does not cover a workflow doctor cannot read.']);
+      const unexposed = await doctor([workflow(deploy('  workflow_dispatch:'))], [], { exceptions });
+      expect(unexposed.code).toBe(0);
+      expect(unexposed.text).toContain('useless exception');
+    });
+  });
+
   describe('a workflow refused for exposure, under a reasoned exception (ORC-514)', () => {
     const exposed = workflow(secretsWorkflow('  pull_request:'), '.github/workflows/preview.yml');
     const exception: WorkflowException = { workflow: '.github/workflows/preview.yml', reason: 'Deploys the preview of a PR' };
