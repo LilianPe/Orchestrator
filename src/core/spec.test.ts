@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAgentOutput, parseSubmittedResult } from './agent-output.js';
-import { formatSpec, specCheck, type Spec } from './spec.js';
+import { formatSpec, specCheck, specComment, type Spec } from './spec.js';
+import { OUTPUT_LIMITS } from '../publish/output-limits.js';
 
 const SPEC: Spec = {
   goal: 'Export the audits as CSV.',
@@ -31,6 +32,15 @@ describe('spec_check (ORC-212)', () => {
     const decisions = Array.from({ length: 25 }, (_, i) => ({ question: `Point ${i + 1}?`, answer: 'Yes' }));
     expect(parseSubmittedResult(result({ ...SPEC, decisions })).ok).toBe(true);
     expect(specCheck({ ...SPEC, decisions }, decisions)).toEqual([]);
+  });
+
+  it('a spec its decisions would push past one message counts them instead of listing them, and is still taken (ORC-530)', () => {
+    const decisions = Array.from({ length: 40 }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(8)}`, answer: 'The second one' }));
+    expect(parseSubmittedResult(result({ ...SPEC, decisions })).ok).toBe(true);
+    const text = formatSpec({ ...SPEC, decisions });
+    expect(text).toContain('**Decisions**\n- 40 answers');
+    expect(text).not.toContain('Point 1:');
+    expect(specComment({ ...SPEC, decisions }, { version: 1 }).length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
   });
 
   it('requires each decision of the ticket in the spec, with the answer the human gave', () => {

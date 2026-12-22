@@ -111,6 +111,16 @@ describe('clarify (ORC-210)', () => {
     for (const q of questions) expect(comment.split(q.question)).toHaveLength(2);
   });
 
+  it('past the room of the blocking comment, whole questions are listed and the rest counted, never a withheld comment (ORC-530)', () => {
+    const questions = Array.from({ length: 80 }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(6).trim()}`, options: ['A', 'B'] }));
+    const [block] = decide(asking(questions), timer('clarify.expire'), workflow).effects.flatMap((x) => (x.kind === 'block_comment' ? [x.block] : []));
+    const comment = composeBlockComment(block!, {});
+    expect(comment.length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
+    const listed = questions.filter((q) => comment.includes(q.question)).length;
+    expect(listed).toBeGreaterThan(30);
+    expect(comment).toContain(`(and ${80 - listed} more not listed here)`);
+  });
+
   it('a reply to the 72 h block relaunches intake, which reads the answer', () => {
     const blocked = after(asking(), timer('clarify.expire'));
     const out = decide(blocked, reply('CSV', { roles: ['team_member'], actor: 'u-member' }), workflow);

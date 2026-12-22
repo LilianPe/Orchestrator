@@ -263,6 +263,14 @@ function clarifyAnswer(out: Decision, event: FactoryEvent<'session.prompted'>, t
   return out;
 }
 
+/** The open questions as one text, whole ones only, in the room the blocking comment has: past its cap it is withheld whole. */
+function withinComment(questions: string[]): string {
+  let text = questions[0]!;
+  let n = 1;
+  while (n < questions.length && text.length + questions[n]!.length < OUTPUT_LIMITS.text - OUTPUT_LIMITS.field) text += ` ${questions[n++]}`;
+  return n < questions.length ? `${text} (and ${questions.length - n} more not listed here)` : text;
+}
+
 /**
  * A `clarify` timer (ORC-210). Only the round that armed it, still waiting: one answered or ended since (a block, an
  * undelegation, a move: `reduce`), or asked again since, does nothing. At 24 h the questions still open are asked again;
@@ -279,7 +287,7 @@ function clarifyTimer(out: Decision, fired: { kind: 'clarify.remind' | 'clarify.
     return out;
   }
   const open = c.questions.slice(c.answered);
-  const asked = open.map((q) => q.question).join(' ');
+  const asked = withinComment(open.map((q) => q.question));
   // The comment also carries them as its question: a long list written twice would pass its cap, and be withheld whole.
   const reason = `${CLARIFY_EXPIRED} ${asked.length > OUTPUT_LIMITS.field ? `${open.length} still open, listed in the question.` : asked}`;
   return block(out, workflow, {
