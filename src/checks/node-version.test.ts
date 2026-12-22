@@ -53,6 +53,12 @@ describe('the Node version a repository asks for (ORC-532)', () => {
     expect(warning).toContain('.nvmrc asks for Node 22');
   });
 
+  it("prints no control character of the repository's, and only its start", async () => {
+    const [warning] = await nodeVersionWarnings(await declaredNode(reads({ '.nvmrc': `\u001b[2J${'9'.repeat(200)}` })), answers(undefined), 'factory-runner');
+    expect(warning).not.toContain('\u001b');
+    expect(warning!.length).toBeLessThan(200);
+  });
+
   it('says nothing of a repository that declares none', async () => {
     expect(await warnings({}, undefined)).toEqual([]);
   });

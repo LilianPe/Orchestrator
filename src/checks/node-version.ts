@@ -28,6 +28,9 @@ function engines(content: string): string | undefined {
   }
 }
 
+/** The repository's own text, printed to a terminal and a log: no control character, and short. */
+const shown = (value: string) => value.replace(/\p{Cc}/gu, '').slice(0, 60);
+
 /** `read`: a file at the root of the commit, undefined without it. */
 export async function declaredNode(read: (path: string) => Promise<string | undefined>): Promise<NodeDeclaration[]> {
   const declared = await Promise.all(
@@ -47,7 +50,7 @@ export async function declaredNode(read: (path: string) => Promise<string | unde
  */
 export async function nodeVersionWarnings(declared: readonly NodeDeclaration[], ask: () => Promise<{ code: number | null; stdout: string }>, image: string): Promise<string[]> {
   if (!declared.length) return [];
-  const asks = (list: readonly NodeDeclaration[]) => list.map((d) => `${d.label} asks for Node ${d.value}`).join(', ');
+  const asks = (list: readonly NodeDeclaration[]) => list.map((d) => `${d.label} asks for Node ${shown(d.value)}`).join(', ');
   const node = await ask();
   const version = node.code === 0 ? semver.valid(node.stdout.trim()) : null;
   if (!version) return [`Warning: ${asks(declared)}, and the Node version of the runner image ${image} could not be read: compare them by hand.`];
