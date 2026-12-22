@@ -137,6 +137,9 @@ describe('the review → fix loop, on the counter of the review and CI loop (ORC
     expect(decide(idle({ ciFixAttempts: 2 }), pr('pr.checks_passed'), workflow).events).toEqual([]);
     const ciBlocked = idle({ ciFixAttempts: 2, blocked: true, blockKind: 'ci_bound', blockReason: 'CI still failing after 2 attempts of fix-ci.' });
     expect(decide(ciBlocked, pr('pr.checks_passed'), workflow).events).toEqual([{ type: 'ticket.unblocked' }]);
+    // The block no longer holds: the same one, if it comes back, is told in full again (ORC-536).
+    const told = { ...ciBlocked, toldBlock: { step: 'fix', reason: 'r', question: 'q', key: 'k' } };
+    expect(decide(told, pr('pr.checks_passed'), workflow).events).toContainEqual({ type: 'ticket.patched', patch: { toldBlock: null } });
     expect(decide(idle({ ciFixAttempts: 2 }), pr('pr.opened', 4), workflow).events[0]).toEqual({ type: 'ticket.patched', patch: { ciFixAttempts: 0 } });
   });
 
