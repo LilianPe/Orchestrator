@@ -118,6 +118,17 @@ describe('bootstrap', () => {
     expect((await started('budgets:\n  per_ticket_tokens: 1000000\n')).filter((m) => m.includes('budget'))).toEqual([]);
   });
 
+  it("says each step's model at the start, and warns when default_model takes the review off its own (ORC-538)", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'factory-boot-'));
+    saveInstance(home, { port: 4178, host: '127.0.0.1', relay: { kind: 'none' }, projects: [] });
+    appendFileSync(join(home, 'factory.yml'), 'claude: { runtime: claude-code, default_model: claude-sonnet-5-5, active: a, accounts: [{ name: a, token: env:CLAUDE_TOKEN }] }\n');
+    const logs: string[] = [];
+    const app = await startOnMemory({ home, fakeRunner: true, log: (m) => void logs.push(m), env: { CLAUDE_TOKEN: 't' } });
+    await app.stop();
+    expect(logs.find((m) => m.startsWith('Models of each step: '))).toContain('review claude-sonnet-5-5');
+    expect(logs).toContainEqual(expect.stringContaining('claude.default_model (claude-sonnet-5-5) replaces'));
+  });
+
   it('selects the GitHub App forge when the app is configured, without logging the key', async () => {
     const home = mkdtempSync(join(tmpdir(), 'factory-boot-'));
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });

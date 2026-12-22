@@ -18,7 +18,7 @@ import { repoRoot } from '../app/root.js';
 import { RECONCILE_MS } from '../core/engine.js';
 import { slugify } from '../core/naming.js';
 import { isFantome } from '../presets/fantome.js';
-import { SONNET } from '../presets/factory-default.js';
+import { OPUS, SONNET } from '../presets/factory-default.js';
 import { PRODUCT_NAME } from '../product.js';
 import { DATABASE_URL_ENV, openStore } from '../store/open.js';
 import type { MaturityCard, MaturityPoint, Store } from '../store/types.js';
@@ -243,7 +243,7 @@ function factoryYml(withGithub: boolean): { text: string; env: Record<string, st
   const ref = (name: string, holds: string) => ((env[name] = holds), `env:${name}`);
   const yml = {
     ...(withGithub ? { github: { app_id: ref('GH_APP_ID', '<App ID>'), private_key: ref('GH_APP_KEY', '<path of the .pem>') } } : {}),
-    claude: { runtime: 'claude-code', accounts: [{ name: 'main', token: ref('CLAUDE_CODE_OAUTH_TOKEN', '<token of claude setup-token>') }], active: 'main', default_model: SONNET },
+    claude: { runtime: 'claude-code', accounts: [{ name: 'main', token: ref('CLAUDE_CODE_OAUTH_TOKEN', '<token of claude setup-token>') }], active: 'main', default_model: SONNET, per_step: { review: OPUS } },
     budgets: { per_step_tokens: 'off', per_ticket_tokens: 5_000_000 },
   };
   return { text: `# Written by factory init: every secret is a reference, read from the daemon's environment.\n${stringify(yml)}`, env };

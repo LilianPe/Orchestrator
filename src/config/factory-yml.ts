@@ -223,7 +223,7 @@ export function factoryYmlText(home: string): string | undefined {
 }
 
 /** Top-level keys of the file, validated together as `parseFactoryYml` validates them, the rest of the file left out; undefined when all are absent or null. */
-function parseSection(text: string, keys: string[], env?: NodeJS.ProcessEnv, sealed?: ReadonlyMap<string, string | undefined>): FactoryYml | undefined {
+function parseSection(text: string, keys: string[], env?: NodeJS.ProcessEnv, sealed?: ReadonlyMap<string, string | undefined>, rewrite: (kept: Record<string, unknown>) => Record<string, unknown> = (kept) => kept): FactoryYml | undefined {
   let raw: unknown;
   try {
     raw = parse(text);
@@ -235,7 +235,7 @@ function parseSection(text: string, keys: string[], env?: NodeJS.ProcessEnv, sea
   const old = oldRepoKeys(record);
   if (old.length) throw new FactoryYmlError(old);
   const kept = Object.fromEntries(keys.map((k) => [k, k === 'repos' ? reposWithout(record[k], REPO_DAEMON_KEYS) : record[k]]).filter(([, v]) => v !== undefined && v !== null));
-  return Object.keys(kept).length === 0 ? undefined : parseFactoryYml(stringify(kept), env, SECRET_SOURCE_KINDS, sealed);
+  return Object.keys(kept).length === 0 ? undefined : parseFactoryYml(stringify(rewrite(kept)), env, SECRET_SOURCE_KINDS, sealed);
 }
 
 /** `repos` with `keys` left out of each entry: the instance's view, without the daemon's keys. */
@@ -291,10 +291,15 @@ export function claudeToken(value: string | undefined, from: string): string | u
   return token;
 }
 
+/** The models `claude` sets for the workflow's steps (ORC-538), none without it. */
+export function modelsOf(claude: FactoryLimits['claude']): StepSettings['models'] {
+  return claude && { default: claude.defaultModel, ...(claude.perStep ? { perStep: claude.perStep } : {}) };
+}
+
 /** What the workflow's agent steps read of the file (ORC-136): no per-step cap when it is `off` (ORC-381). */
 export function stepSettings(yml: FactoryYml | undefined): StepSettings {
   const { perStepTokens, ...budgets } = yml?.budgets ?? {};
-  return { effort: yml?.claude?.effort, budgets: yml?.budgets && { ...budgets, ...(perStepTokens === 'off' ? {} : { perStepTokens }) }, tools: yml?.tools, statuses: yml?.statuses };
+  return { models: modelsOf(yml?.claude), effort: yml?.claude?.effort, budgets: yml?.budgets && { ...budgets, ...(perStepTokens === 'off' ? {} : { perStepTokens }) }, tools: yml?.tools, statuses: yml?.statuses };
 }
 
 /** The ticket's token cap the daemon applies (ORC-340): none when it is unset or `off` (ORC-381). */
@@ -395,15 +400,27 @@ export function parseInstanceKeys(text: string): FactoryYml {
   return parseSection(text, INSTANCE_KEYS) ?? {};
 }
 
+/** What `factory validate` reads of `factory.yml`: of `claude`, its models alone. */
+export type FactoryLimits = Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'> & { claude?: Pick<NonNullable<FactoryYml['claude']>, 'defaultModel' | 'perStep'> };
+
+const STUB_TOKEN = 'STUB';
+
+/** The `claude` section with a stand-in for its accounts: validated without reading their tokens. */
+function withoutAccounts(kept: Record<string, unknown>): Record<string, unknown> {
+  const claude = kept['claude'];
+  return isRecord(claude) ? { ...kept, claude: { ...claude, accounts: [{ name: '-', token: `env:${STUB_TOKEN}` }], active: '-' } } : kept;
+}
+
 /**
- * The `budgets`, `max_diff` and `tools` of `<home>/factory.yml` alone (ORC-216, ORC-381, ORC-383), validated as the daemon validates
- * them: what `factory validate` reads, without resolving the file's `env:` secrets, which the shell it runs in need not have. A read
- * error is thrown as is.
+ * The `budgets`, `max_diff`, `tools` and models of `<home>/factory.yml` alone (ORC-216, ORC-381, ORC-383, ORC-538), validated as the
+ * daemon validates them: what `factory validate` reads, without resolving the file's `env:` secrets, which the shell it runs in need
+ * not have. A read error is thrown as is.
  */
-export function loadFactoryLimits(home: string): Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'> {
+export function loadFactoryLimits(home: string): FactoryLimits {
   const text = factoryYmlText(home);
   // Only these keys are parsed: the result holds nothing else.
-  return (text === undefined ? undefined : parseSection(text, ['budgets', 'max_diff', 'tools'])) ?? {};
+  const { claude, ...limits } = (text === undefined ? undefined : parseSection(text, ['budgets', 'max_diff', 'tools', 'claude'], { [STUB_TOKEN]: '-' }, undefined, withoutAccounts)) ?? {};
+  return { ...limits, ...(claude ? { claude: { defaultModel: claude.defaultModel, ...(claude.perStep ? { perStep: claude.perStep } : {}) } } : {}) };
 }
 
 /** Why a source's credential option (`credentialOptions`) not written `env:NAME` is refused (ORC-418). */
