@@ -72,6 +72,9 @@ export function effectMarker(effectId: string): string {
   return `${EFFECT_MARKER}${effectId} -->`;
 }
 
+/** `body` without the markers of the factory's effects. */
+export const stripEffectMarkers = (body: string): string => body.replace(new RegExp(`${EFFECT_MARKER}[^>]*-->`, 'g'), '');
+
 /** A comment the factory wrote for an outbox effect: never a human's reply, whichever actor Linear names (ORC-196). */
 export const isEffectComment = (body: string): boolean => body.includes(EFFECT_MARKER);
 

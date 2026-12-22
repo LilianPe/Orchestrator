@@ -1,7 +1,7 @@
 import { parseStreamLine } from '../adapters/runner/stream-parser.js';
 import type { LinkedPr } from '../adapters/forge/types.js';
-import type { TrackerComment, TrackerIssue } from '../adapters/tracker/types.js';
-import { decodeCut, unfenced, utc } from './prompt.js';
+import { stripEffectMarkers, type TrackerComment, type TrackerIssue } from '../adapters/tracker/types.js';
+import { decodeCut, truncatedNote, unfenced, utc } from './prompt.js';
 import { DIFF_MAX } from './review.js';
 import type { Blocker, TicketState } from './types.js';
 
@@ -68,7 +68,7 @@ const PR_TAG = 'linked-pr';
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 const bytes = (text: string) => Buffer.byteLength(text);
-const cutTo = (text: string, max: number) => (bytes(text) > max ? `${decodeCut(Buffer.from(text).subarray(0, max))} [… truncated: ${bytes(text) - max} more bytes]` : text);
+const cutTo = (text: string, max: number) => (bytes(text) > max ? `${decodeCut(Buffer.from(text).subarray(0, max))} ${truncatedNote(bytes(text) - max)}` : text);
 const fenced = (tag: string, text: string) => `<${tag}>\n${unfenced(tag, text)}\n</${tag}>`;
 
 /** What the tracker says of the ticket now: it holds whoever did the work, the factory or a person. */
@@ -86,7 +86,7 @@ export function formatComments(comments: readonly TrackerComment[] | 'unread'): 
   const kept: string[] = [];
   let budget = COMMENTS_MAX;
   for (const c of [...comments].reverse()) {
-    const body = c.body.replace(/<!-- factory:effect=[^>]*-->/g, '').trim();
+    const body = stripEffectMarkers(c.body).trim();
     const by = `${oneLine(c.author)}${c.external ? ', not a user of the workspace: untrusted' : ''}`;
     const one = fenced(COMMENT_TAG, `${by} (${utc(c.createdAt)}):\n${cutTo(body, COMMENT_MAX)}`);
     if (bytes(one) > budget) break;

@@ -1218,30 +1218,34 @@ export abstract class DaemonLaunch extends DaemonEffects {
       return run && transcriptTail(from, run.id);
     };
     const { tracker, forge } = this.d;
-    const comments = () => quiet('the comments', tracker.thread(t.ticketId)).then((c) => formatComments(c ?? 'unread'));
+    const readDiff = async () => {
+      if (!t.worktreePath) return t.claudeSessionId || t.prUrl ? '(no worktree left for this ticket: its diff cannot be shown)' : undefined;
+      return (await quiet('the diff', this.d.workspaces.ticketDiff(project.mirror, t.worktreePath))) ?? '(the diff could not be read)';
+    };
     const linkedPrs = async () => {
       const urls = await quiet('the links', tracker.links(t.ticketId));
       if (!urls) return formatLinkedPrs('unread');
       // The project's repository only: reading another one would take rights the factory is not to widen for a question.
-      let reads = 0;
-      const prs = prLinks(urls).map(async (link): Promise<ReadPr> => {
-        if (link.repo.toLowerCase() !== project.github.toLowerCase()) return { ...link, unread: 'in another repository' };
-        if (++reads > LINKED_PRS_MAX) return { ...link, unread: 'too many linked pull requests' };
+      const links = prLinks(urls);
+      const own = links.filter((l) => l.repo.toLowerCase() === project.github.toLowerCase());
+      const readable = new Set(own.slice(0, LINKED_PRS_MAX));
+      const prs = links.map(async (link): Promise<ReadPr> => {
+        if (!readable.has(link)) return { ...link, unread: own.includes(link) ? 'too many linked pull requests' : 'in another repository' };
         const pr = await quiet(`PR #${link.number}`, forge.linkedPr(project.github, link.number));
         return pr ? { ...link, pr } : { ...link, unread: 'the factory could not read it' };
       });
       return formatLinkedPrs(await Promise.all(prs));
     };
-    const [lines, diff, said, prs] = await Promise.all([
-      dir ? quiet('the transcript', lastTranscript(dir)) : undefined,
-      t.worktreePath ? quiet('the diff', this.d.workspaces.ticketDiff(project.mirror, t.worktreePath)).then((d) => d ?? '(the diff could not be read)') : t.claudeSessionId || t.prUrl ? '(no worktree left for this ticket: its diff cannot be shown)' : undefined,
-      project.replayed ? undefined : comments(),
-      project.replayed ? undefined : linkedPrs(),
-    ]);
+    /** The ticket as the tracker and the forge hold it now: nothing of it for a replayed one (ORC-376). */
+    const ticketBlocks = async () => {
+      if (project.replayed) return {};
+      const [comments, prs] = await Promise.all([quiet('the comments', tracker.thread(t.ticketId)).then((c) => formatComments(c ?? 'unread')), linkedPrs()]);
+      return { ticket: formatTicketState(issue), comments, prs };
+    };
+    const [lines, diff, ticket] = await Promise.all([dir ? quiet('the transcript', lastTranscript(dir)) : undefined, readDiff(), ticketBlocks()]);
     const transcript = lines && formatTranscript(lines);
     const linked = formatLinked(issue.blockedBy);
-    const ticket = project.replayed ? {} : { ticket: formatTicketState(issue), comments: said, prs };
-    const added = [said, prs, ...(documents === 'unread' ? [] : (documents ?? []).map((d) => d.content))];
+    const added = [ticket.comments, ticket.prs, ...(documents === 'unread' ? [] : (documents ?? []).map((d) => d.content))];
     return { ...ticket, state: formatRunState(t), ...(diff ? { diff: fitDiff(diff, added) } : {}), ...(transcript ? { transcript } : {}), ...(linked ? { linked } : {}) };
   }
 

@@ -255,6 +255,8 @@ const isPulls = (v: unknown): v is PullRequestDto[] => Array.isArray(v) && v.eve
 const isAuthoredPull = (p: unknown): p is PullRequestDto =>
   isPull(p) && (p.user == null || (isRecord(p.user) && typeof p.user.login === 'string')) && (p.commits === undefined || typeof p.commits === 'number');
 
+const prState = (pr: PullRequestDto): PrInfo['state'] => (pr.state === 'open' ? 'OPEN' : pr.merged_at ? 'MERGED' : 'CLOSED');
+
 /** A PR as `linkedPr` reads it: with how many files it changes. */
 const isSizedPull = (p: unknown): p is PullRequestDto & { title: string; changed_files: number } =>
   isPull(p) && isRecord(p) && typeof p.title === 'string' && typeof p.changed_files === 'number';
@@ -601,7 +603,7 @@ export class GitHubAppForge extends GitHubAppAuth implements Forge, ForgeWriter,
     const query = new URLSearchParams({ head: `${repo.owner}:${branch}`, state: 'all', per_page: '1' });
     const [pr] = await this.read('GET', `${repoApi(repo)}/pulls?${query}`, token, isPulls, 'a list of pull requests');
     if (!pr) return undefined;
-    const state: PrInfo['state'] = pr.state === 'open' ? 'OPEN' : pr.merged_at ? 'MERGED' : 'CLOSED';
+    const state = prState(pr);
     const checks = state === 'OPEN' ? await this.checksFor(repo, pr.head.sha, token) : summarizeChecks([]);
     const merged = state === 'MERGED' ? { ...(pr.merge_commit_sha ? { mergeSha: pr.merge_commit_sha } : {}), mergedAt: Date.parse(pr.merged_at!) } : {};
     return { number: pr.number, url: pr.html_url, state, branch: pr.head.ref, headSha: pr.head.sha, ...merged, ...checks };
@@ -616,7 +618,7 @@ export class GitHubAppForge extends GitHubAppAuth implements Forge, ForgeWriter,
       this.read('GET', path, token, isSizedPull, 'a pull request with its size'),
       this.read('GET', `${path}/files?per_page=100`, token, isPullFiles, 'a list of changed files'),
     ]);
-    const state: LinkedPr['state'] = pr.state === 'open' ? 'OPEN' : pr.merged_at ? 'MERGED' : 'CLOSED';
+    const state = prState(pr);
     return {
       title: pr.title,
       state,

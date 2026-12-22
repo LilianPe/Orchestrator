@@ -7,6 +7,7 @@ import { effectMarker, IssueNotFoundError, labelsWritten, teamOf, type ActivityI
 import { LinearApiError, type LinearApi, type LinearGqlError } from './api.js';
 import { allNodes, type Connection } from '../../graphql-pages.js';
 import { Q } from './queries.js';
+import { isExternal } from './webhook.js';
 
 interface IssueNode {
   id: string;
@@ -308,7 +309,7 @@ export class LinearTracker implements Tracker, TeamDirectory {
         author: n.user?.name ?? n.externalUser?.name ?? n.botActor?.name ?? 'unknown',
         body: n.body,
         createdAt: Date.parse(n.createdAt),
-        ...(n.user ? {} : { external: true as const }),
+        ...(!n.user || isExternal(n) ? { external: true as const } : {}),
       }));
   }
 

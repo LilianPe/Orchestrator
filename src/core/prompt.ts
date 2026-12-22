@@ -178,7 +178,7 @@ export const DOCUMENTS_MAX = 40_000;
 
 /** The bytes of `buf` as text, cut where they end: `stream` drops a multibyte char the cut splits. */
 export const decodeCut = (buf: Uint8Array) => new TextDecoder().decode(buf, { stream: true });
-const truncatedNote = (more: number) => `[… truncated: ${more} more bytes]`;
+export const truncatedNote = (more: number) => `[… truncated: ${more} more bytes]`;
 
 /** `documents` within `max` bytes, in order: what is over it is left out, each saying how much in `cut`. */
 export function fitDocuments(documents: readonly PromptDocument[], max = DOCUMENTS_MAX): PromptDocument[] {
