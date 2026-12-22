@@ -26,7 +26,7 @@ import { knowledgePrompt, type KbIndex } from '../knowledge/kb.js';
 import { searchAsked, searchCounted } from '../knowledge/preview-recipe.js';
 import { formatLinked, formatRunState, formatTranscript } from '../core/answer-context.js';
 import { transcriptTail } from '../adapters/runner/transcript.js';
-import { carriedAtLaunch, forAgent, undecided } from '../core/human-message.js';
+import { carriedAtLaunch, forAgent, inboxUse, undecided } from '../core/human-message.js';
 import { branchAnew, heldByOther, pendingOf, samePending } from '../core/reduce.js';
 import { advancePlan, planStepOfJob } from '../core/session-plan.js';
 import { startMove } from '../core/chain.js';
@@ -914,9 +914,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // A relaunch runs the session the lost attempt ran. Cut before Claude wrote it, that session does not
       // exist yet: it starts under the id the ticket already holds (ORC-128).
       const ticketSession = job.queue === 'dev' && (from?.sessionRole ? from.sessionRole === 'implementer' : (opts.resume ?? (job.session === 'resume' || job.pickup)));
-      // Its step boundary (ORC-180): the agent that implements starts a step, it reads what came in since its last one. The spec's
-      // step too, which the guidance given to `intake` shapes (ORC-516).
-      const stepInbox = !from && kind !== 'feedback' && (ticketSession || job.step === 'spec_draft') ? carriedAtLaunch(t.humanInbox) : [];
+      // Its step boundary (ORC-180): the agent that implements starts a step, it reads what came in since its last one. So does a
+      // draft of the spec (ORC-516).
+      const use = inboxUse(job.step);
+      const stepInbox = !from && kind !== 'feedback' && (ticketSession || use === 'hold') ? carriedAtLaunch(t.humanInbox) : [];
       // Review comments are external content: whoever can comment on the PR wrote them, and nothing
       // authenticates them as the team's (ORC-160). Untrusted, whatever the forge says. The fix of the review loop reads
       // them too, as they are, with the review's findings (ORC-184).
@@ -950,8 +951,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // were handed to before is over. Their taint, the one each question came in with, is part of what the launch reads.
       const relayed = ticketSession && t.relayed?.length ? await state(this.relayedQuestions(t.relayed)) : [];
       // A launch that empties the inbox takes the taint of all it empties, what the agent is not given included (`runTaint`).
-      // `intake` writes nothing: what it reads stays for the step that does (ORC-516).
-      const consumes = (kind === 'feedback' && job.step !== 'intake') || stepInbox.length > 0;
+      const consumes = use !== 'leave' && (kind === 'feedback' || stepInbox.length > 0);
       const fedUntrusted = sensitivePathsAtLaunch(opts.sensitivePaths ?? from?.sensitivePaths, consumes ? [...read, ...t.humanInbox] : read) ?? (ciRead || relayed.some((q) => q.untrusted) ? SENSITIVE_PATHS : undefined);
       // What the run reads beyond its input takes the mark of who wrote it, not of who started the run (ORC-349): a resumed
       // session, what its earlier attempts read, which the branch's mark keeps (ORC-338). The mark read here serves below.
@@ -1106,8 +1106,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
       at.renew = undefined;
       await store.putRun(run);
       // Only what this launch read: a message that came in since stays for the next run (ORC-339).
-      // A draft of the spec may yield none: what it read is consumed by the spec that passes (ORC-516).
-      if (consumes) await this.apply(await this.ticket(project.id, ticketId), { type: job.step === 'spec_draft' ? 'feedback.held' : 'feedback.consumed', items: t.humanInbox });
+      if (consumes) {
+        const taken = use === 'hold' ? ({ type: 'feedback.held', items: t.humanInbox.filter((i) => !i.drafting) } as const) : ({ type: 'feedback.consumed', items: t.humanInbox } as const);
+        await this.apply(await this.ticket(project.id, ticketId), taken);
+      }
       // Handed to this run: its end answers them (`decide`), a question relayed since waits for the next launch.
       if (relayed.length) await this.apply(await this.ticket(project.id, ticketId), { type: 'relay.handed', runIds: relayed.map((q) => q.id), to: runId });
       const step = planStepOfJob(job, wf);
