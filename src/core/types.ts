@@ -485,6 +485,13 @@ export type DecidedEvent =
       patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
     }
   | { type: 'feedback.appended'; item: FeedbackItem }
+  /**
+   * The pending feedback was given to a run, recorded once that run is written (ORC-220): a launch cut
+   * before it keeps the replies for the start taken up again. `items`: those the launch read, a message that came
+   * in since stays for the next run (ORC-339); absent, the whole inbox. Decided too, when a spec passes
+   * `spec_check`: what its drafts read leaves then (ORC-516).
+   */
+  | { type: 'feedback.consumed'; items?: readonly FeedbackItem[] }
   /** A question the answer agent relays to the agent that implements, into the run inbox (ORC-182). */
   | { type: 'relay.added'; question: RelayedQuestion }
   /** The end of the run the relayed questions were handed to (ORC-182): they leave the run inbox, answered or not. */
@@ -544,12 +551,6 @@ export type ShellEvent =
       /** What the run starts, in the shape of a pending job: the run that starts the ticket's pending job takes it off (ORC-339). */
       starts?: PendingJob;
     }
-  /**
-   * The pending feedback was given to a run, recorded once that run is written (ORC-220): a launch cut
-   * before it keeps the replies for the start taken up again. `items`: those the launch read, a message that came
-   * in since stays for the next run (ORC-339); absent, the whole inbox.
-   */
-  | { type: 'feedback.consumed'; items?: readonly FeedbackItem[] }
   /** Read by a draft of the spec and kept (ORC-516): consumed once a spec passes `spec_check`. */
   | { type: 'feedback.held'; items: readonly FeedbackItem[] }
   /** The active run is gone without a `run.finished` (launch failure, or a launch cut before its run was written). */
