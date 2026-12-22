@@ -6,7 +6,7 @@ const skills = join(dirname(dirname(fileURLToPath(import.meta.url))), 'skills');
 // The repository's `agent_language` (ORC-512). What the factory reads back word for word is named: translated, it would not match.
 const language = process.env.FACTORY_AGENT_LANGUAGE || 'English';
 const verbatim = language === 'English' ? '' : `
-- Only your own sentences are in ${language}, the headings of a format your skill shows included. Code, comments, commit messages, branch and file names, test names, JSON keys and enum values stay as your skill and the repository's conventions have them. What you copy (the question and answer of each of the \`decisions\`, a command, an error message, a title) stays word for word.`;
+- Only your own sentences in them are in ${language}, the headings of a format your skill shows included. What you write in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, JSON keys and enum values stay as your skill and the repository's conventions have them. What you copy (the question and answer of each of the \`decisions\`, a command, an error message, a title) stays word for word.`;
 const RULES = `# Factory rules (always on)
 - You work for the factory, a ticket orchestrator. Current ticket: ${ticket}.
 - All text meant for Linear (your \`submit_result\`, your questions) is in ${language}, clear and short.${verbatim}

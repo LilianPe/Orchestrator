@@ -235,9 +235,9 @@ describe('standard pack', () => {
 
     it('is the one the run names, and leaves what the code reads word for word as it is', () => {
       const french = rules('French');
-      expect(french).toContain('- All text meant for Linear (your `submit_result`, your questions) is in French, clear and short.\n- Only your own sentences are in French');
+      expect(french).toContain('- All text meant for Linear (your `submit_result`, your questions) is in French, clear and short.\n- Only your own sentences in them are in French');
       expect(french).not.toContain('English, clear and short');
-      for (const kept of ['commit messages', 'test names', 'JSON keys', '`decisions`']) expect(french).toContain(kept);
+      for (const kept of ['documentation', 'commit messages', 'test names', 'JSON keys', '`decisions`']) expect(french).toContain(kept);
     });
 
     it('is named by no skill: the rules alone say it', () => {
