@@ -1131,6 +1131,12 @@ export const isOpenPr = (ticket: TicketState | undefined, number: number): ticke
 /** `headSha`, when the source names it, is a head a push left behind since (ORC-466): its verdict says nothing of the PR. */
 export const isLeftHead = (ticket: TicketState, headSha: string | undefined): boolean => !!headSha && !!ticket.leftHeads?.includes(headSha);
 
+/** The session a human delegates or writes in: what they ask to start is followed there. */
+function askingSession(event: FactoryEvent): string | undefined {
+  if (event.type !== 'ticket.delegated' && event.type !== 'session.mentioned' && event.type !== 'session.prompted') return undefined;
+  return event.payload.linearSessionId;
+}
+
 /**
  * Starts `job`, unless the ticket is delivered (traced only). Every `start_run` of `decide` goes through here, so the rule
  * applies whatever branch starts the run.
@@ -1143,7 +1149,9 @@ function startRun(out: Decision, event: FactoryEvent, ticket: TicketState | unde
   const taint = runTaint(event, ticket, run.input ?? job.input);
   // A human message's start says whether it relaunches the ticket's work, read by the rework measure (ORC-440): not the answer agent's.
   const relaunch = MESSAGES.has(event.type) ? { relaunches: job.queue !== 'questions' } : {};
-  const effect: StartRun = { kind: 'start_run', job: job.name, ...run, ...relaunch };
+  // Dev work runs in the ticket's session: its start keeps the asker's, where a refusal at launch is said (ORC-540).
+  const askedBy = job.queue === 'dev' && !run.linearSessionId ? askingSession(event) : undefined;
+  const effect: StartRun = { kind: 'start_run', job: job.name, ...run, ...relaunch, ...(askedBy ? { askedBy } : {}) };
   out.effects.push(taint === 'untrusted' ? { ...effect, sensitivePaths: SENSITIVE_PATHS } : effect);
 }
 
@@ -1722,8 +1730,9 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
  * made in place of the wait's start once they are done, with the block's lift (`blockersDone`); a human gives the bounds back now.
  */
 function liftOnWait(out: Decision, event: FactoryEvent, ticket: TicketState, lift: PendingJob): void {
-  if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket);
-  const kept = relaunchedByHuman(event, ticket) ? askedAgain(lift, event) : lift;
+  const human = relaunchedByHuman(event, ticket);
+  if (human) giveBoundsBack(out, ticket);
+  const kept = human ? askedAgain(lift, event) : lift;
   out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift: kept } } });
   out.trace.push(`${LIFT_ON_WAIT}: ${lift.job}`);
 }
@@ -2248,28 +2257,11 @@ export function decide(state: TicketState | undefined, event: FactoryEvent, work
     out.effects.push(blockedLabelChange(true, false)!);
   }
   if (event.type === 'ticket.delegated') newRun(out, state, workflow);
-  nameAsker(out, event, workflow);
   endTakeOver(out, state, event);
   acknowledge(out, event, state);
   // A comment decide did not read (no reply awaited, refused) is not the factory's to answer.
   if (event.type !== 'ticket.commented' || out.events.some((e) => e.type === 'feedback.appended')) noticeMasked(out, event);
   return out;
-}
-
-/** The session a human delegates or writes in: what they ask to start is followed there. */
-function askingSession(event: FactoryEvent): string | undefined {
-  if (event.type !== 'ticket.delegated' && event.type !== 'session.mentioned' && event.type !== 'session.prompted') return undefined;
-  return event.payload.linearSessionId;
-}
-
-/**
- * The dev work a human asks for runs in the ticket's session: its start keeps theirs, where a refusal at launch is said
- * (ORC-540). A start that runs in their session already names it.
- */
-function nameAsker(out: Decision, event: FactoryEvent, workflow: Workflow): void {
-  const askedBy = askingSession(event);
-  if (!askedBy) return;
-  out.effects = out.effects.map((e) => (e.kind === 'start_run' && !e.linearSessionId && workflow.jobs[e.job]?.queue === 'dev' ? { ...e, askedBy } : e));
 }
 
 /**
