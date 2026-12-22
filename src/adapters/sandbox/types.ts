@@ -1,3 +1,4 @@
+import type { Repeats } from '../../network/reads.js';
 import type { ExecResult } from '../exec.js';
 
 /** Network levels of the MVP doc: a step can only narrow the repository's level. */
@@ -38,6 +39,8 @@ export interface SandboxRequest {
   allow?: readonly string[];
   /** Its model calls are not signed with the factory's token (ORC-524): a setup on code nobody reviewed, which calls no agent. */
   unsigned?: boolean;
+  /** What the run's lockfile repeats (`EgressPolicy.repeats`, ORC-528), at `limited`. */
+  repeats?: Repeats;
   requirements: SandboxRequirements;
   /**
    * Whose services (ORC-309) the sandbox joins when `requirements.services` names some: an attempt's `setup` and its

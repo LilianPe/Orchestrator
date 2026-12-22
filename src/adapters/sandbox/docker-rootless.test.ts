@@ -207,6 +207,13 @@ describe('ContainerSandboxProvider.create', () => {
     }
   });
 
+  it("opens the egress with the repeats of the run's lockfile (ORC-528)", async () => {
+    const egress = fakeEgress();
+    const p = new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: empty().exec, egress });
+    await p.create(req({ network: 'limited', repeats: { 'npm:picomatch': 10 } }));
+    expect(egress.opened[0]!.policy).toEqual({ level: 'limited', allow: [], repeats: { 'npm:picomatch': 10 } });
+  });
+
   it('with an egress proxy: --network none, the run’s socket and the CA mounted, the relay in front, tools pointed at both', async () => {
     const e = empty();
     const egress = fakeEgress();

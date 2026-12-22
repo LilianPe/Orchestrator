@@ -259,7 +259,7 @@ export class ContainerSandboxProvider implements SandboxProvider {
     let egress: string | undefined;
     try {
       if (services.length) service = await this.service(req, key);
-      egress = this.opts.egress && (await this.opts.egress.open(req.runId, { level: req.network, allow: req.allow ?? [] }, req.unsigned));
+      egress = this.opts.egress && (await this.opts.egress.open(req.runId, { level: req.network, allow: req.allow ?? [], ...(req.repeats ? { repeats: req.repeats } : {}) }, req.unsigned));
       const id = await this.start(this.runArgs(req, image, mounts, egress, service?.id), service ? { DATABASE_URL: databaseUrl(service.password) } : {});
       this.known.set(id, { runId: req.runId, joined: !!service });
       return withServices({ id, network: req.network, level: 'L3' }, service);

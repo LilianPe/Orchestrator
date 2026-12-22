@@ -1,6 +1,7 @@
 import { open, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_REQUIREMENTS, type SandboxMount, type SandboxProvider } from '../adapters/sandbox/types.js';
+import type { Repeats } from '../network/reads.js';
 import { cappedCommand, cappedExit, VERIFY_TIMEOUT_MS } from './verify.js';
 
 /**
@@ -142,6 +143,8 @@ export interface SealedSetupRequest {
   argv?: (command: string) => string[];
   env: Record<string, string>;
   secrets: Record<string, string>;
+  /** What the base commit's lockfile repeats (ORC-528), never the worktree's: code nobody reviewed could raise its own cap. */
+  repeats?: Repeats;
   /** The repository's (ORC-309): started for the attempt, `DATABASE_URL` in the setup's environment, kept for its agent. */
   services?: readonly string[];
   /** As `SandboxRequest.unsigned`. */
@@ -166,6 +169,7 @@ export async function runSealedSetup(sandboxes: Pick<SandboxProvider, 'create' |
     ticketId: req.ticketId,
     workspacePath: req.workspacePath,
     network: 'limited',
+    ...(req.repeats ? { repeats: req.repeats } : {}),
     requirements: { ...DEFAULT_REQUIREMENTS, services },
     ...(services.length ? { servicesOf: req.runId } : {}),
     mounts: req.mounts,

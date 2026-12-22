@@ -68,7 +68,7 @@ describe('ReadCounter (ORC-370)', () => {
   it('caps the reads of one version too: each download moves its counter, so repeats could spell out data', () => {
     const c = new ReadCounter({ versionsPerPackage: 3, assetsPerRepo: 1 });
     for (let i = 0; i < READ_REPEATS_MAX; i++) expect(c.admit(npm('1'))).toEqual({ ok: true });
-    expect(c.admit(npm('1'))).toEqual({ ok: false, reason: `suspicious: npm package lodash 1 read more than ${READ_REPEATS_MAX} times in this run` });
+    expect(c.admit(npm('1'))).toEqual({ ok: false, reason: `suspicious: npm package lodash 1 read ${READ_REPEATS_MAX + 1} times in this run, past its limit of ${READ_REPEATS_MAX}` });
     expect(c.admit(npm('2'))).toEqual({ ok: true });
   });
 
@@ -85,7 +85,7 @@ describe('ReadCounter (ORC-370)', () => {
     const byName = countedRead('api.github.com', '/repos/Owner/Repo/releases/assets/789')!;
     const byId = countedRead('api.github.com', '/repositories/123/releases/assets/789')!;
     for (let i = 0; i < READ_REPEATS_MAX; i++) expect(c.admit(i % 2 ? byId : byName), String(i)).toEqual({ ok: true });
-    expect(c.admit(byId)).toMatchObject({ ok: false, reason: expect.stringMatching(/asset 789 read more than/) as string });
+    expect(c.admit(byId)).toMatchObject({ ok: false, reason: expect.stringMatching(/asset 789 read \d+ times/) as string });
     // One place under the cap of owner/repo: one more of its assets goes through, the next is refused.
     expect(c.admit({ kind: 'release', name: 'owner/repo', item: 'v1/a.zip' })).toEqual({ ok: true });
     expect(c.admit({ ...byName, item: 'asset 790' })).toMatchObject({ ok: false });
@@ -101,6 +101,34 @@ describe('ReadCounter (ORC-370)', () => {
     for (let i = 0; i < READ_NAMES_MAX; i++) c.admit(npm('1', `p${i}`));
     expect(c.admit(npm('1', 'one-more'))).toMatchObject({ ok: false, reason: expect.stringMatching(/suspicious: more than .* packages/) as string });
     expect(c.admit(npm('1', 'p0'))).toEqual({ ok: true });
+  });
+});
+
+describe('the reads a lockfile repeats (ORC-528)', () => {
+  const lock = (...paths: [path: string, version: string][]) => JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(paths.map(([path, version]) => [path, { version }])) });
+  const places = (name: string, version: string, n: number) => Array.from({ length: n }, (_, i): [string, string] => [`node_modules/p${i}/node_modules/${name}`, version]);
+
+  it('declares, by npm package, the most places one of its versions is locked at, a package locked once aside', async () => {
+    const text = lock(...places('picomatch', '4.0.7', 10), ...places('debug', '4.3.0', 5), ['node_modules/picomatch', '2.3.1'], ['node_modules/lodash', '4.17.21']);
+    expect((await declaredReads(async (f) => (f === 'package-lock.json' ? text : undefined))).repeats).toEqual({ 'npm:picomatch': 10, 'npm:debug': 5 });
+  });
+
+  it('declares no repeat for PyPI, whose lockfiles name several files of one version', async () => {
+    const wheels = ['cp311', 'cp312', 'cp313'].map((t) => `{ url = "https://files.pythonhosted.org/packages/a/b/tool-1.0-${t}-none-any.whl" }`).join(', ');
+    expect((await declaredReads(async (f) => (f === 'uv.lock' ? `wheels = [${wheels}]\n` : undefined))).repeats).toBeUndefined();
+  });
+
+  const picomatch = (item: string) => ({ kind: 'npm' as const, name: 'picomatch', item });
+  const reads = (c: ReadCounter, item: string, n: number) => Array.from({ length: n }, () => c.admit(picomatch(item)).ok).filter(Boolean).length;
+
+  it('lets a version of a repeated package be read once per place, plus the retries of a single one', () => {
+    const c = new ReadCounter(READ_CAPS, { 'npm:picomatch': 10 });
+    for (let i = 0; i < 9 + READ_REPEATS_MAX; i++) expect(c.admit(picomatch('4.0.7')), String(i)).toEqual({ ok: true });
+    expect(c.admit(picomatch('4.0.7'))).toEqual({ ok: false, reason: 'suspicious: npm package picomatch 4.0.7 read 15 times in this run, past its limit of 14' });
+    // A version the lockfile does not hold, one a ticket moves to.
+    expect(reads(c, '4.0.8', 20)).toBe(14);
+    // Another package, locked at one place, keeps the cap.
+    expect(Array.from({ length: 20 }, () => c.admit({ kind: 'npm', name: 'lodash', item: '1.0.0' }).ok).filter(Boolean)).toHaveLength(READ_REPEATS_MAX);
   });
 });
 

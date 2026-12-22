@@ -255,6 +255,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       workspacePath: ws.path,
       network: policy.level,
       ...(policy.allow.length ? { allow: policy.allow } : {}),
+      ...(declared?.repeats ? { repeats: declared.repeats } : {}),
       requirements: { ...DEFAULT_REQUIREMENTS, services },
       // Its git dir is in its worktree, its own (ORC-317): the repository's, which git reads on the host, is never mounted.
       mounts: [
@@ -292,7 +293,9 @@ export abstract class DaemonLaunch extends DaemonEffects {
     }
     // Read before its container exists: a source that fails leaves nothing to destroy, and no silent fallback.
     const secrets = unreviewed || !declared ? {} : await this.readSetupSecrets(vars.setupSecrets);
+    const repeats = (await this.declaredAtBase(project, ws))?.repeats;
     const { purged } = await runSealedSetup(sandboxes, {
+      ...(repeats ? { repeats } : {}),
       runId,
       ticketId,
       workspacePath: ws.path,

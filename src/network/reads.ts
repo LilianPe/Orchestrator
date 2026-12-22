@@ -28,13 +28,20 @@ export type ReadCaps = z.infer<typeof readCapsSchema>;
 export const READ_CAPS: ReadCaps = { versionsPerPackage: 10, assetsPerRepo: 5 };
 
 /**
- * The reads of one version or asset in a run: each download moves its counter again. An install downloads each tarball
- * once, its cache serving the next; a failed download is tried again a few times.
+ * The reads of one version or asset in a run: each download moves its counter again. A failed download is tried again a
+ * few times; `npm ci` downloads a tarball once per place its lockfile holds it (ORC-528, `Repeats`).
  */
 export const READ_REPEATS_MAX = 5;
 
 /** The packages and repositories a run's counter follows: past them, a new one is refused (the proxy's memory). A big install reads ~3 000. */
 export const READ_NAMES_MAX = 20_000;
+
+/**
+ * By `npm:<package>`, the most places one of its versions is locked at, when over one: what one version of it may be read
+ * beyond `READ_REPEATS_MAX` (ORC-528). By package, not by version, so that a ticket which moves a repeated dependency
+ * to its next version still installs.
+ */
+export type Repeats = Readonly<Record<string, number>>;
 
 const NPM_HOSTS = ['registry.npmjs.org', 'registry.yarnpkg.com'];
 /** The hosts whose reads can be counted: any other request is not looked at. */
@@ -103,7 +110,7 @@ export class ReadCounter {
    */
   private readonly assets = new Map<string, string>();
 
-  constructor(private readonly caps: ReadCaps) {}
+  constructor(private readonly caps: ReadCaps, private readonly repeats: Repeats = {}) {}
 
   /** Lets the read through, counted, or refuses it past its cap: a refused read is not counted. */
   admit(read: CountedRead): Verdict {
@@ -111,7 +118,8 @@ export class ReadCounter {
     const key = (asset && this.assets.get(asset)) ?? `${read.kind}:${read.name}`;
     let items = this.seen.get(key);
     const reads = items?.get(read.item) ?? 0;
-    if (reads >= READ_REPEATS_MAX) return { ok: false, reason: `suspicious: ${KIND[read.kind]} ${read.name} ${read.item} read more than ${READ_REPEATS_MAX} times in this run` };
+    const max = READ_REPEATS_MAX - 1 + (this.repeats[`${read.kind}:${read.name}`] ?? 1);
+    if (reads >= max) return { ok: false, reason: `suspicious: ${KIND[read.kind]} ${read.name} ${read.item} read ${reads + 1} times in this run, past its limit of ${max}` };
     if (!items && this.seen.size >= READ_NAMES_MAX) return { ok: false, reason: `suspicious: more than ${READ_NAMES_MAX} packages and repositories read in this run` };
     const cap = read.kind === 'release' ? this.caps.assetsPerRepo : this.caps.versionsPerPackage;
     if (!reads && (items?.size ?? 0) >= cap) {
@@ -132,6 +140,8 @@ export class ReadCounter {
 export interface DeclaredReads {
   judged: CountedRead['kind'][];
   reads: string[];
+  /** What its npm lockfile locks at several places; absent when nothing is. */
+  repeats?: Repeats;
 }
 
 export const readKey = (r: CountedRead) => `${r.kind}:${r.name}@${r.item}`;
@@ -159,6 +169,7 @@ const LOCKFILES: [file: string, kind: CountedRead['kind'], read: (text: string) 
 export async function declaredReads(show: (file: string) => Promise<string | undefined>): Promise<DeclaredReads> {
   const judged = new Set<CountedRead['kind']>();
   const reads = new Set<string>();
+  const repeats: Record<string, number> = {};
   // Read side by side, kept in this order: a read that fails, or a file past its cap, declares nothing.
   const texts = await Promise.all(LOCKFILES.map(([file]) => show(file).catch(() => undefined)));
   for (const [i, [, kind, read, whole]] of LOCKFILES.entries()) {
@@ -172,8 +183,21 @@ export async function declaredReads(show: (file: string) => Promise<string | und
     }
     if (whole && found.length) judged.add(kind);
     for (const r of found) reads.add(readKey(r));
+    // npm's alone: the others download a version once, and uv's names several files of one.
+    if (read === npmLock) countRepeats(found, repeats);
   }
-  return { judged: [...judged], reads: [...reads] };
+  return { judged: [...judged], reads: [...reads], ...(Object.keys(repeats).length ? { repeats } : {}) };
+}
+
+/** Adds to `repeats` the packages one lockfile's entries hold a version of at several places. */
+function countRepeats(found: readonly CountedRead[], repeats: Record<string, number>): void {
+  const places = new Map<string, number>();
+  for (const r of found) {
+    const n = (places.get(readKey(r)) ?? 0) + 1;
+    places.set(readKey(r), n);
+    const name = `${r.kind}:${r.name}`;
+    if (n > 1 && n > (repeats[name] ?? 1)) repeats[name] = n;
+  }
 }
 
 /** Whether a read is absent from the lockfiles: a release asset no lockfile names, a version of an ecosystem the repository locks. */
