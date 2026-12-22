@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approveSpec, assessment, chainHarness, delegate, drafted, RED_ASSERTION, tested, toBuild } from '../helpers/chain.js';
+import { approveSpec, assessment, chainHarness, delegate, drafted, RED_ASSERTION, SPEC, tested, toBuild } from '../helpers/chain.js';
 import { createHarness } from '../helpers/harness.js';
 
 const DESCRIPTION = 'Export the audits as CSV from the audit list.\n\nAcceptance criteria:\n1. A CSV button downloads the list.';
@@ -57,6 +57,33 @@ describe('the labels a repository requires to start a ticket (ORC-509)', () => {
     h.runner.enqueue(tested(), { events: [{ kind: 'text', text: 'Done.' }] });
     await reply(h);
     expect(skills(h).slice(2)).toEqual(['/factory:tests', '/factory:build']);
+  });
+
+  it('does not ask again when spec_check sends the draft back, which keeps what was refused', async () => {
+    const h = chainHarness({ requiredLabels: ['Ready'] });
+    h.tracker.addIssue({ ...issue, labels: ['Ready'] });
+    h.runner.enqueue(assessment(), { ...drafted({ ...SPEC, criteria: [] }), hold: true }, drafted());
+    await delegate(h);
+    setLabels(h);
+    h.runner.release(h.runner.requests.at(-1)!.runId);
+    await h.orch.drained();
+    expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft', '/factory:spec-draft']);
+    expect(h.runner.requests.at(-1)!.prompt).toContain('No acceptance criterion');
+    expect((await h.ticket()).blocked).toBe(false);
+  });
+
+  it('does not ask again when a cut run is started again', async () => {
+    const h = chainHarness({ requiredLabels: ['Ready'] });
+    h.tracker.addIssue({ ...issue, labels: ['Ready'] });
+    h.runner.enqueue(assessment(), { hold: true }, drafted());
+    await delegate(h);
+    setLabels(h);
+    const runId = h.runner.requests.at(-1)!.runId;
+    h.runner.forget(runId);
+    await h.restart();
+    await h.orch.drained();
+    expect(skills(h)).toEqual(['/factory:intake', '/factory:spec-draft', '/factory:spec-draft']);
+    expect((await h.ticket()).blocked).toBe(false);
   });
 
   it('changes nothing for a repository without the option', async () => {

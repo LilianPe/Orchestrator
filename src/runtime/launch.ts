@@ -760,8 +760,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
       }
       const issue = project.replayed?.issue ?? (await tracker.getIssue(ticketId));
       // `required_labels` (ORC-509): no agent works on a ticket that carries none of them, `intake` included, until its session
-      // is open. A replayed ticket (ORC-376) is past that choice.
-      const unlabelled = job.queue === 'dev' && !t.claudeSessionId && !project.replayed ? missingLabel(project.requiredLabels, issue.labels) : undefined;
+      // is open. A replayed ticket (ORC-376) is past that choice. Nor is it asked of a step the factory starts again by itself, a
+      // refused spec or a cut run: the label let that step start, and a reply would not give it back what it reads.
+      const again = !!opts.relaunchOf || opts.input === 'spec_check';
+      const unlabelled = job.queue === 'dev' && !t.claudeSessionId && !project.replayed && !again ? missingLabel(project.requiredLabels, issue.labels) : undefined;
       if (unlabelled) return refuse(t, 'pickup', blockFacts({ reason: unlabelled, step: stepOf(wf, job.name), tried: [unlabelled], question: 'Can you add one of these labels, then reply here?' }), 'the refused pickup of');
       // The deterministic checks, before the ticket's first run: at intake, inputs of its guard, journaled with its end
       // (ORC-206); else they block a job that picks up the ticket. The « blocked by » tickets not done likewise (ORC-363),
