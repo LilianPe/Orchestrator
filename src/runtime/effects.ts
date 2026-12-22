@@ -9,6 +9,7 @@ import type { ActivityInput } from '../adapters/tracker/types.js';
 import { KEPT_PR, type EffectOutcome, type OutboxRow, type RunRecord } from '../store/types.js';
 import { describePr, START_SAID, verifySummary, type PrFacts } from '../publish/describe.js';
 import { composeResult, OutputRefused } from '../publish/output-policy.js';
+import { isRepoConfigFault } from '../config/repo-config.js';
 import type { Effect } from '../core/decision.js';
 import { blockFacts, composeBlockComment, type BlockFacts, type BlockStatus } from '../core/block-comment.js';
 import { mayPublish, RECONCILE_MS, reconcileTicket } from '../core/engine.js';
@@ -19,6 +20,7 @@ import { MERGE_PUSHED, upcast, upcastMergeRefusal, type MergeRefusal } from '../
 import { type LogicalState, type TicketState, SCHEMA_VERSION, TRUSTED } from '../core/types.js';
 import { VERIFY_CHECK } from '../core/verify.js';
 import { WORKFLOW_FORMAT } from '../core/workflow.js';
+import { branchType, labelled } from '../core/naming.js';
 import { REVIEW_LABELS, reviewLabel } from '../core/diff-class.js';
 import { blockingFindings, inlineComment, NO_CHANGE, onItsLine, REVIEW_CHECK, reviewBody, reviewVerdict } from '../core/review.js';
 import { FREEZE_CHECK } from '../checks/freeze.js';
@@ -79,6 +81,25 @@ const bundleKey = (projectId: string, ticketId: string): string => `bundle-${pro
 
 /** The daemon's outbox effects (ORC-394): `exec` and each effect, the publication, the merge, the review, the moves, the comments, the plan, the take-over. */
 export abstract class DaemonEffects extends DaemonChecks {
+  /**
+   * The repository's model of the PR's title (ORC-511), from its config on the default branch, with what the ticket's labels
+   * give now; the tracker is read only for a repository that declares one. A config refused since `verify` costs the model, not the PR.
+   */
+  private async titleFormat(project: ProjectRuntime, t: TicketState): Promise<Pick<PrFacts, 'titleFormat'>> {
+    let config;
+    try {
+      config = await this.repoConfigOf(project, { fetch: false });
+    } catch (err) {
+      if (!isRepoConfigFault(err)) throw err;
+      this.log('warn', `${t.ticketId}: PR titled without the repository's model: ${err.message}`);
+      return {};
+    }
+    if (!config.prTitle) return {};
+    const { labels } = await this.d.tracker.getIssue(t.ticketId);
+    const scope = labelled(labels, config.prTitle.scopes);
+    return { titleFormat: { pattern: config.prTitle.pattern, type: branchType(labels, config.branches), ...(scope ? { scope } : {}) } };
+  }
+
   /**
    * The captures `verify` took on the published commit, hosted for its PR (ORC-407): each file `keepCaptures` kept, read back by its
    * row in `artifacts`, committed on the repository's `factory/artifacts` branch under `<ticket>/`. What cannot be shown is said
@@ -212,7 +233,7 @@ export abstract class DaemonEffects extends DaemonChecks {
     if (diff === undefined || nothing) return done(nothing);
     let text;
     try {
-      text = await this.policy.pr(describePr(c.output, { ...publishFacts(t, c), ...(await this.hostCaptures(project, t, c)) }));
+      text = await this.policy.pr(describePr(c.output, { ...publishFacts(t, c), ...(await this.titleFormat(project, t)), ...(await this.hostCaptures(project, t, c)) }));
     } catch (err) {
       if (!(err instanceof OutputRefused)) throw err;
       return refuse(`the PR's text does not pass the output policy: ${err.refusals.map((r) => r.detail).join('; ')}.`);
@@ -621,7 +642,7 @@ export abstract class DaemonEffects extends DaemonChecks {
         const untrusted = untrustedMark ? { untrusted: untrustedMark } : {};
         // An open PR keeps its description (`ensurePr` finds it): a fixed body, the same for each fix (one scan), so a text never shown cannot hold one back.
         const open = t.prNumber !== undefined && t.prState === 'OPEN';
-        const described = describePr(c.output, { ...publishFacts(t, c), ...(open ? {} : await this.hostCaptures(project, t, c)) });
+        const described = describePr(c.output, { ...publishFacts(t, c), ...(open ? {} : { ...(await this.titleFormat(project, t)), ...(await this.hostCaptures(project, t, c)) }) });
         const text = await this.policy.pr(open ? { title: described.title, body: `Ticket: ${t.ticketId}` } : described);
         const pr = await publisher.publish({ projectId: project.id, github: project.github, ticketId: t.ticketId, runId: c.runId, worktree: t.worktreePath, branch: t.branch, sha: c.sha, ...untrusted, ...(rewrites ? { rewrites } : {}), ...text });
         if (pr.before) await this.d.store.setMeta(beforeMark, pr.before);

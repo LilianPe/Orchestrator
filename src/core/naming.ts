@@ -37,11 +37,14 @@ const VARIABLES = new Set(['type', 'id', 'slug']);
 
 const render = (pattern: string, values: Partial<Record<string, string>>): string => pattern.replace(VARIABLE, (whole, name: string) => values[name] ?? whole);
 
-/** The type a ticket's labels give: the first of the repository's `types` it carries, else its `fallback`. */
-export function branchType(labels: readonly string[], naming: BranchNaming = DEFAULT_BRANCH_NAMING): string {
+/** What the first label of `map` the ticket carries gives, labels compared without case. */
+export function labelled(labels: readonly string[], map: BranchNaming['types']): string | undefined {
   const has = new Set(labels.map((l) => l.toLowerCase()));
-  return naming.types.find(([label]) => has.has(label.toLowerCase()))?.[1] ?? naming.fallback;
+  return map.find(([label]) => has.has(label.toLowerCase()))?.[1];
 }
+
+/** The type a ticket's labels give: the first of the repository's `types` it carries, else its `fallback`. */
+export const branchType = (labels: readonly string[], naming: BranchNaming = DEFAULT_BRANCH_NAMING): string => labelled(labels, naming.types) ?? naming.fallback;
 
 export function branchName(identifier: string, title: string, labels: readonly string[] = [], naming: BranchNaming = DEFAULT_BRANCH_NAMING): string {
   return branchNameOfType(identifier, title, branchType(labels, naming), naming);
@@ -139,5 +142,34 @@ export function branchNamingErrors(naming: BranchNaming, defaultBranch?: string)
   if (refused !== undefined) errors.push(`"${refused}" is not a branch name git takes (git check-ref-format)`);
   const collides = defaultBranch && samples.find((s) => s === defaultBranch || s.startsWith(`${defaultBranch}/`) || defaultBranch.startsWith(`${s}/`));
   if (collides) errors.push(`"${collides}" collides with the default branch ${defaultBranch}`);
+  return errors;
+}
+
+/**
+ * How a repository titles the factory's PRs (ORC-511): `pr_title` in `.factory/config.yml`. `{type}` is the branches'
+ * (`branchType`), `{scope}` what `scopes` gives the ticket's labels, `{id}` the ticket's identifier, `{title}` its title.
+ */
+export interface PrTitleNaming {
+  pattern: string;
+  /** Label to scope, in the repository's order, as `BranchNaming.types`. */
+  scopes: BranchNaming['types'];
+}
+
+const TITLE_VARIABLES = new Set(['type', 'scope', 'id', 'title']);
+
+/** A pattern for a ticket without a scope: its brackets gone, with the space before them. */
+export const withoutScope = (pattern: string): string => pattern.replace(/\s*(\(\{scope\}\)|\[\{scope\}\])/g, '');
+
+/** Why a PR title's pattern cannot be used, empty when it can. */
+export function prTitleErrors(pattern: string): string[] {
+  const errors: string[] = [];
+  const names = [...pattern.matchAll(VARIABLE)].map((m) => m[1]!);
+  const unknown = names.filter((v) => !TITLE_VARIABLES.has(v));
+  if (unknown.length) errors.push(`unknown variable(s) ${unknown.map((v) => `{${v}}`).join(', ')}: only {type}, {scope}, {id} and {title}`);
+  if (/[{}]/.test(pattern.replace(VARIABLE, ''))) errors.push('a `{` or `}` that opens or closes no variable');
+  for (const name of new Set(names.filter((v, i) => names.indexOf(v) !== i))) errors.push(`{${name}} is written more than once`);
+  if (withoutScope(pattern).includes('{scope}')) errors.push('{scope} must be written as ({scope}) or [{scope}], removed whole for a ticket without a scope');
+  if (!names.includes('id')) errors.push('{id} is required: the title names its ticket');
+  else if ([pattern, withoutScope(pattern)].some((p) => /[\p{L}\p{N}}]\{id\}|\{id\}[\p{L}\p{N}{]/u.test(p))) errors.push('{id} must not touch a letter, a digit or another variable');
   return errors;
 }

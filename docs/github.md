@@ -85,7 +85,7 @@ The factory publishes (ORC-125), through the outbox's `publish` effect, which `d
 
 A refusal is an answer: the ticket is blocked with the reason (`publish.refused`), decided once; the retry that publishes takes it where it was meant to go (`owedMove`). A failure is replayed by the outbox, then blocks the ticket. A run with no commit beyond the base ends without a PR.
 
-The PR's text is composed by the factory (ORC-195, `describePr` in `src/publish/describe.ts`), never copied from the agent's messages. Its title: the ticket's id and title, clipped to GitHub's 256 characters. Its body, after a `Ticket: <id>` line, always in the reviewer's order, each section present even when empty (« None stated. »):
+The PR's text is composed by the factory (ORC-195, `describePr` in `src/publish/describe.ts`), never copied from the agent's messages. Its title: the ticket's id and title, or the repository's model ([`pr_title`](repository-configuration.md#pr-titles)), clipped to GitHub's 256 characters. Its body, after a `Ticket: <id>` line, always in the reviewer's order, each section present even when empty (« None stated. »):
 
 1. **Why** (`why`);
 2. **What changes** (`summary`);
