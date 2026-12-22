@@ -108,6 +108,8 @@ describe("a PR title's model without a scope (ORC-511)", () => {
     ['{type}: ({scope}): {title} ({id})', '{type}: {title} ({id})'],
     ['{title} - ({scope}) ({id})', '{title} - ({id})'],
     ['{type}({scope}): {title} ({id})', '{type}: {title} ({id})'],
+    ['[{type}: ({scope})] {id} {title}', '[{type}] {id} {title}'],
+    ['({type} | [{scope}]) {id} {title}', '({type}) {id} {title}'],
   ])('leaves no separator doubled or dangling: %s', (pattern, expected) => {
     expect(withoutScope(pattern)).toBe(expected);
   });

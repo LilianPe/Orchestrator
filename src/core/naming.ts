@@ -170,12 +170,12 @@ const SCOPE = String.raw`(?:\(\{scope\}\)|\[\{scope\}\])`;
 
 /**
  * A pattern for a ticket without a scope: its brackets gone with the space before them, and no separator left doubled or
- * dangling (the one after them when they open the pattern, the one before them when a separator or nothing follows).
+ * dangling (the one after them when they open the pattern, the one before them when a separator, a closing bracket or nothing follows).
  */
 export const withoutScope = (pattern: string): string =>
   pattern
     .replace(new RegExp(`^\\s*${SCOPE}\\s*[:|-]?`), '')
-    .replace(new RegExp(`\\s*[:|-]\\s*${SCOPE}(?=\\s*(?:[:|-]|$))`), '')
+    .replace(new RegExp(`\\s*[:|-]\\s*${SCOPE}(?=\\s*(?:[:|)\\]-]|$))`), '')
     .replace(new RegExp(`\\s*${SCOPE}`), '');
 
 /** Why a PR title's pattern cannot be used, empty when it can. */
