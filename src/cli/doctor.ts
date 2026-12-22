@@ -1253,6 +1253,8 @@ function labelWarnings(projects: readonly Pick<ProjectConfig, 'id' | 'linearTeam
   );
 }
 
+const MAX_DECLARATION_BYTES = 1024 * 1024;
+
 /**
  * The Node version the repository asks for on its default branch, as the clone last fetched it, against the runner image's own
  * (ORC-532), asked of the engine only when it asks for one: the image is the operator's, any Node.
@@ -1263,8 +1265,9 @@ export async function nodeWarnings(checkout: string, env: NodeJS.ProcessEnv, run
   if (!sandbox || 'refusals' in sandbox) return [];
   const { ref } = await originHeadOf(run, checkout);
   const declared = await declaredNode(async (path) => {
-    const read = await run('git', ['-C', checkout, 'show', `${ref}:${path}`]);
-    return read.code === 0 ? read.stdout : undefined;
+    // Capped: a huge file of the repository never comes into memory, and reads as none.
+    const read = await run('git', ['-C', checkout, 'show', `${ref}:${path}`], { maxStdout: MAX_DECLARATION_BYTES });
+    return read.code === 0 && !read.overflow ? read.stdout : undefined;
   });
   // An engine that cannot be run rejects: said as an image that does not answer, never thrown.
   const ask = () => run(sandbox.cli, ['run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'node', sandbox.image, '--version'], { timeoutMs: 60_000 }).catch(() => ({ code: null, stdout: '' }));

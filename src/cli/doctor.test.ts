@@ -144,6 +144,16 @@ describe('factory doctor and the repository\'s Node version (ORC-532)', () => {
     expect(await nodeWarnings('/repo', { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER }, exec)).toEqual([expect.stringContaining('could not be read')]);
   });
 
+  it('reads a file that names a version up to a cap, and one past it as none', async () => {
+    const caps: (number | undefined)[] = [];
+    const exec: Exec = async (cmd, args, opts) => {
+      if (args.includes('show')) caps.push(opts?.maxStdout);
+      return args.includes('show') ? { stdout: '22', stderr: '', code: 0, overflow: true } : { stdout: '', stderr: 'fatal', code: 128 };
+    };
+    expect(await nodeWarnings('/repo', { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER }, exec)).toEqual([]);
+    expect(caps).toEqual([1024 * 1024, 1024 * 1024, 1024 * 1024]);
+  });
+
   it('asks nothing of the engine for a repository that declares none', async () => {
     const { warnings, asked } = await run({}, { stdout: 'v24.22.1\n', code: 0 });
     expect({ warnings, asked }).toEqual({ warnings: [], asked: [] });
