@@ -13,13 +13,18 @@ const dated = (comments: number) => `identifier title description createdAt comm
 
 export const Q = {
   /** With its creator (ORC-197), read for one issue only: the list of delegated tickets stays under Linear's cost bound. */
-  issue: `query Issue($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} creator { id name url } } }`,
+  issue: `query Issue($id: String!) { issue(id: $id) { ${ISSUE_FIELDS} creator { id name url } assignee { name } } }`,
   /**
    * The documents linked to an issue (ORC-508), a page at a time. Apart from `ISSUE_FIELDS`: read for one ticket, when a run
    * needs them, so the list of delegated tickets stays under Linear's cost bound and a refusal fails no other read of the ticket.
    */
   issueDocuments: `query IssueDocuments($id: String!, $after: String) { issue(id: $id) { documents(first: 50, after: $after) {
     nodes { title content createdAt trashed creator { id } } ${PAGE} } } }`,
+  /** An issue's comments, a page at a time (ORC-541): read for one ticket, when a question is asked about it. */
+  issueComments: `query IssueComments($id: String!, $after: String) { issue(id: $id) { comments(first: 100, after: $after) {
+    nodes { body createdAt user { name } botActor { name } externalUser { name } } ${PAGE} } } }`,
+  /** The URLs linked to an issue, a page at a time (ORC-541): Linear's GitHub integration links the PRs. */
+  issueLinks: `query IssueLinks($id: String!, $after: String) { issue(id: $id) { attachments(first: 50, after: $after) { nodes { url createdAt } ${PAGE} } } }`,
   /**
    * An issue's thread and its related issues with theirs, both ways (ORC-376), each dated: what the replay of a closed ticket reads.
    * First pages only, under Linear's cost bound: 100 comments of the issue, 25 relations each way, 25 comments of each related one.

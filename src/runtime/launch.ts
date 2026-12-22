@@ -6,7 +6,7 @@ import type { RunHandle, RunResult } from '../adapters/runner/types.js';
 import { DEFAULT_REQUIREMENTS, PACK_TARGET, REFUSALS_TARGET, SANDBOX_HOME, SETTINGS_TARGET, WORKSPACE_TARGET, type Sandbox, type SandboxProvider } from '../adapters/sandbox/types.js';
 import { ExecFailure } from '../adapters/exec.js';
 import { ActivityRelay, composedActivity } from '../adapters/tracker/activity-relay.js';
-import type { TrackerDocument } from '../adapters/tracker/types.js';
+import type { TrackerDocument, TrackerIssue } from '../adapters/tracker/types.js';
 import type { Workspace } from '../adapters/workspace/types.js';
 import type { RepoVariables } from '../config/repo-variables.js';
 import { isRepoConfigFault, RepoConfigRefusal, setupOf, ticketTokenCap } from '../config/repo-config.js';
@@ -25,7 +25,7 @@ import { dryRunRefusal } from '../core/dry-run.js';
 import { buildPrompt, formatFeedback, formatVerifyFailures, fitDocuments, readConventions, withHumanInbox, type PromptInput } from '../core/prompt.js';
 import { knowledgePrompt, type KbIndex } from '../knowledge/kb.js';
 import { searchAsked, searchCounted } from '../knowledge/preview-recipe.js';
-import { formatLinked, formatRunState, formatTranscript } from '../core/answer-context.js';
+import { ANSWER_DOCUMENTS_MAX, formatComments, formatLinked, formatLinkedPrs, formatRunState, formatTicketState, formatTranscript, LINKED_PRS_MAX, prLinks, type ReadPr } from '../core/answer-context.js';
 import { transcriptTail } from '../adapters/runner/transcript.js';
 import { carriedAtLaunch, forAgent, inboxUse, undecided } from '../core/human-message.js';
 import { branchAnew, heldByOther, pendingOf, samePending } from '../core/reduce.js';
@@ -669,7 +669,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
    * The documents attached to the ticket (ORC-508), as `read` gave them. Never dropped without a word: one the factory cannot
    * read, or cannot give whole, is told in the log and the ticket's session.
    */
-  private async documentsOf(t: TicketState, sessionId: string, read: () => Promise<TrackerDocument[] | 'unread'>): Promise<PromptInput['documents']> {
+  private async documentsOf(t: TicketState, sessionId: string, read: () => Promise<TrackerDocument[] | 'unread'>, max?: number): Promise<PromptInput['documents']> {
     let documents: PromptInput['documents'];
     let problem: string | undefined;
     const found = await read();
@@ -677,7 +677,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       documents = 'unread';
       problem = 'The factory could not read the documents attached to this ticket: the agent works without them.';
     } else {
-      const fitted = fitDocuments(found);
+      const fitted = fitDocuments(found, max);
       if (fitted.some((d) => d.cut)) problem = 'The documents attached to this ticket are too long for the agent: it reads them truncated.';
       documents = fitted.length ? fitted : undefined;
     }
@@ -773,7 +773,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
     let reading: Promise<TrackerDocument[] | 'unread'> | undefined;
     const attached = () =>
       (reading ??= tracker.attachedDocuments(ticketId).catch((err: unknown) => {
-        if (isTransient(err)) throw err;
+        // A question is answered without them rather than started again (ORC-541).
+        if (isTransient(err) && !isAnswerer(job)) throw err;
         this.log('warn', `documents of ${ticketId} unread: ${err instanceof Error ? err.message : String(err)}`);
         return 'unread' as const;
       }));
@@ -957,10 +958,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
           })
           : undefined;
       // The documents attached to the ticket (ORC-508), for the steps that understand it and specify it, and, with no approved spec,
-      // those that test and build it (ORC-517). None for a replayed ticket (ORC-376): the tracker holds them as they are now, not
+      // those that test and build it (ORC-517), and for the answer agent (ORC-541). None for a replayed ticket (ORC-376): the tracker holds them as they are now, not
       // as of its start.
-      const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft' || ((job.step === 'tests' || job.step === 'build') && !t.spec?.approval)) && !project.replayed;
-      const documents = readsDocuments ? await this.documentsOf(t, linearSessionId, attached) : undefined;
+      const readsDocuments = (job.step === 'intake' || job.step === 'spec_draft' || ((job.step === 'tests' || job.step === 'build') && !t.spec?.approval) || isAnswerer(job)) && !project.replayed;
+      const documents = readsDocuments ? await this.documentsOf(t, linearSessionId, attached, isAnswerer(job) ? ANSWER_DOCUMENTS_MAX : undefined) : undefined;
       const held = ticketSession && !t.newSession ? t.claudeSessionId : undefined;
       const resume = !!held && (!opts.relaunchOf || !this.d.sessionsDir || sessionSaved(join(this.d.sessionsDir, project.id, ticketId), held));
       // The questions relayed to the agent that implements (ORC-182): any launch of its session takes them all, whatever run they
@@ -978,7 +979,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       const claudeSessionId = held ?? this.newId();
       const sessionRole = roleOf(job, ticketSession);
       // The answer agent reads the run beside the question (ORC-182).
-      const runContext = sessionRole === 'answerer' ? await this.answerContext(project, t, issue.blockedBy) : undefined;
+      const runContext = sessionRole === 'answerer' ? await this.answerContext(project, t, issue) : undefined;
 
       const vars = await this.repoVariablesOf(project, config);
       // A set-up worktree's setup runs again for each attempt's new services (ORC-309), without the secrets (the worktree
@@ -1200,10 +1201,11 @@ export abstract class DaemonLaunch extends DaemonEffects {
 
   /**
    * What the answer agent reads beside the question (ORC-182): the run's state, the ticket's last diff, the end of the transcript
-   * of the implementer's last session (the one at work, if it is), the linked tickets. A read that fails is said or left out:
+   * of the implementer's last session (the one at work, if it is), the linked tickets, and the ticket's status, comments and linked
+   * PRs as they are now (ORC-541), none of them for a replayed ticket. A read that fails is said or left out:
    * the answer starts all the same.
    */
-  private async answerContext(project: ProjectRuntime, t: TicketState, blockers: readonly Blocker[] | undefined): Promise<NonNullable<PromptInput['run']>> {
+  private async answerContext(project: ProjectRuntime, t: TicketState, issue: TrackerIssue): Promise<NonNullable<PromptInput['run']>> {
     const quiet = <T>(what: string, io: Promise<T>): Promise<T | undefined> =>
       io.catch((err: Error) => {
         this.log('warn', `answer of ${t.ticketId}: ${what} not read: ${err.message}`);
@@ -1215,13 +1217,31 @@ export abstract class DaemonLaunch extends DaemonEffects {
       const run = (await this.d.store.ticketRuns(project.id, t.ticketId)).findLast((r) => r.sessionRole === 'implementer');
       return run && transcriptTail(from, run.id);
     };
-    const [lines, diff] = await Promise.all([
+    const { tracker, forge } = this.d;
+    const comments = () => quiet('the comments', tracker.thread(t.ticketId)).then((c) => formatComments(c ?? 'unread'));
+    const linkedPrs = async () => {
+      const urls = await quiet('the links', tracker.links(t.ticketId));
+      if (!urls) return formatLinkedPrs('unread');
+      // The project's repository only: reading another one would take rights the factory is not to widen for a question.
+      let reads = 0;
+      const prs = prLinks(urls).map(async (link): Promise<ReadPr> => {
+        if (link.repo.toLowerCase() !== project.github.toLowerCase()) return { ...link, unread: 'in another repository' };
+        if (++reads > LINKED_PRS_MAX) return { ...link, unread: 'too many linked pull requests' };
+        const pr = await quiet(`PR #${link.number}`, forge.linkedPr(project.github, link.number));
+        return pr ? { ...link, pr } : { ...link, unread: 'the factory could not read it' };
+      });
+      return formatLinkedPrs(await Promise.all(prs));
+    };
+    const [lines, diff, said, prs] = await Promise.all([
       dir ? quiet('the transcript', lastTranscript(dir)) : undefined,
-      t.worktreePath ? quiet('the diff', this.d.workspaces.ticketDiff(project.mirror, t.worktreePath)).then((d) => d ?? '(the diff could not be read)') : undefined,
+      t.worktreePath ? quiet('the diff', this.d.workspaces.ticketDiff(project.mirror, t.worktreePath)).then((d) => d ?? '(the diff could not be read)') : t.claudeSessionId || t.prUrl ? '(no worktree left for this ticket: its diff cannot be shown)' : undefined,
+      project.replayed ? undefined : comments(),
+      project.replayed ? undefined : linkedPrs(),
     ]);
     const transcript = lines && formatTranscript(lines);
-    const linked = formatLinked(blockers);
-    return { state: formatRunState(t), ...(diff ? { diff } : {}), ...(transcript ? { transcript } : {}), ...(linked ? { linked } : {}) };
+    const linked = formatLinked(issue.blockedBy);
+    const ticket = project.replayed ? {} : { ticket: formatTicketState(issue), comments: said, prs };
+    return { ...ticket, state: formatRunState(t), ...(diff ? { diff } : {}), ...(transcript ? { transcript } : {}), ...(linked ? { linked } : {}) };
   }
 
   /** A saving of tokens, never a reason to block a ticket: whatever goes wrong, the run starts without the list. */

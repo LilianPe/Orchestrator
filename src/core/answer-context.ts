@@ -1,9 +1,13 @@
 import { parseStreamLine } from '../adapters/runner/stream-parser.js';
+import type { LinkedPr } from '../adapters/forge/types.js';
+import type { TrackerComment, TrackerIssue } from '../adapters/tracker/types.js';
+import { decodeCut, unfenced, utc } from './prompt.js';
 import type { Blocker, TicketState } from './types.js';
 
 /**
  * What the answer agent reads of the run beside the question (ORC-182): its state as the projection has it, the transcript
- * of the session at work, the linked tickets. Pure; `Daemon.launch` reads their sources.
+ * of the session at work, the linked tickets, and the ticket as the tracker and the forge hold it (ORC-541): its status, comments
+ * and linked PRs, whoever did the work. Pure; `Daemon.launch` reads their sources.
  */
 
 /** Characters of the transcript the prompt carries, its end kept: the reasoning that led to where the agent is now. */
@@ -45,4 +49,94 @@ export function formatTranscript(lines: readonly string[], max = TRANSCRIPT_MAX)
 /** The tickets this one is « blocked by » in the tracker (ORC-363), as the launch read them. */
 export function formatLinked(blockers: readonly Blocker[] | undefined): string | undefined {
   return blockers?.length ? blockers.map((b) => `- ${b.identifier} (${b.stateName}), blocks this ticket`).join('\n') : undefined;
+}
+
+/** Bytes, all comments together, and each one: the prompt goes as one command-line argument, which Linux caps at 128 KiB. */
+export const COMMENTS_MAX = 12_000;
+export const COMMENT_MAX = 2_000;
+/** Bytes, all linked PRs together; and how many of them are read on the forge. */
+export const PRS_MAX = 6_000;
+export const LINKED_PRS_MAX = 5;
+/** Bytes of the documents the answer agent reads, under the other steps' cap: its prompt carries the diff and the transcript too. */
+export const ANSWER_DOCUMENTS_MAX = 16_000;
+
+const COMMENT_TAG = 'ticket-comment';
+const PR_TAG = 'linked-pr';
+
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+const bytes = (text: string) => Buffer.byteLength(text);
+const cutTo = (text: string, max: number) => (bytes(text) > max ? `${decodeCut(Buffer.from(text).subarray(0, max))} [… truncated: ${bytes(text) - max} more bytes]` : text);
+const fenced = (tag: string, text: string) => `<${tag}>\n${unfenced(tag, text)}\n</${tag}>`;
+
+/** What the tracker says of the ticket now: it holds whoever did the work, the factory or a person. */
+export function formatTicketState(issue: Pick<TrackerIssue, 'stateName' | 'stateType' | 'assignee' | 'labels'>): string {
+  return [
+    `Linear status: ${oneLine(issue.stateName)} (${issue.stateType})`,
+    `Assignee: ${issue.assignee ? oneLine(issue.assignee) : 'no one'}`,
+    `Labels: ${issue.labels.map(oneLine).join(', ') || 'none'}`,
+  ].join('\n');
+}
+
+/** The latest comments within `COMMENTS_MAX`, oldest first; how many older ones are left out is said. */
+export function formatComments(comments: readonly TrackerComment[] | 'unread'): string {
+  if (comments === 'unread') return 'Not read: the factory could not read the comments. Do not assume there is none.';
+  const kept: string[] = [];
+  let budget = COMMENTS_MAX;
+  for (const c of [...comments].reverse()) {
+    const body = c.body.replace(/<!-- factory:effect=[^>]*-->/g, '').trim();
+    const by = `${oneLine(c.author)}${c.external ? ', not a user of the workspace: untrusted' : ''}`;
+    const one = fenced(COMMENT_TAG, `${by} (${utc(c.createdAt)}):\n${cutTo(body, COMMENT_MAX)}`);
+    if (bytes(one) > budget) break;
+    budget -= bytes(one);
+    kept.unshift(one);
+  }
+  const left = comments.length - kept.length;
+  if (left) kept.unshift(`[… ${left} older comments left out]`);
+  return kept.join('\n') || 'None.';
+}
+
+/** A GitHub PR among the URLs linked to a ticket. */
+export interface PrLink {
+  url: string;
+  repo: string;
+  number: number;
+}
+
+export function prLinks(urls: readonly string[]): PrLink[] {
+  const found = urls.flatMap((url) => {
+    const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?=$|[/?#])/.exec(url);
+    return m ? [{ url: m[0], repo: m[1]!, number: Number(m[2]) }] : [];
+  });
+  return [...new Map(found.map((p) => [p.url.toLowerCase(), p])).values()];
+}
+
+/** A linked PR with what the forge said of it, or why it was not read. */
+export type ReadPr = PrLink & ({ pr: LinkedPr } | { unread: string });
+
+export function formatLinkedPrs(prs: readonly ReadPr[] | 'unread'): string {
+  if (prs === 'unread') return 'Not read: the factory could not read the links of the ticket. Do not assume there is none.';
+  if (!prs.length) return 'None linked in Linear.';
+  let budget = PRS_MAX;
+  const blocks: string[] = [];
+  for (const [i, p] of prs.entries()) {
+    const room = Math.floor(budget / (prs.length - i));
+    let text: string;
+    if ('unread' in p) text = `${p.url} — not read: ${p.unread}`;
+    else {
+      const { title, state, mergedAt, files, filesTotal } = p.pr;
+      const head = [p.url, `Title: ${cutTo(oneLine(title), 200)}`, `State: ${mergedAt === undefined ? state.toLowerCase() : `merged ${utc(mergedAt)}`}`, `Files changed (${filesTotal}):`];
+      let used = bytes(head.join('\n'));
+      const listed: string[] = [];
+      for (const f of files) {
+        used += bytes(f) + 3;
+        if (used > room) break;
+        listed.push(`- ${oneLine(f)}`);
+      }
+      if (filesTotal > listed.length) listed.push(`[… ${filesTotal - listed.length} more files left out]`);
+      text = [...head, ...listed].join('\n');
+    }
+    budget = Math.max(0, budget - bytes(text));
+    blocks.push(fenced(PR_TAG, text));
+  }
+  return blocks.join('\n');
 }

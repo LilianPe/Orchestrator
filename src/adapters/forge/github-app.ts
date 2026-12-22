@@ -7,7 +7,7 @@ import { openPullRequests, recentRepoBranches, repoBranches } from './active-wor
 import { mergedPullRequests } from './merged-prs.js';
 import { unresolvedReviewFeedback, type GraphQl } from './review-threads.js';
 import type { RepoPermission, RepoPermissions } from '../roles/types.js';
-import { ARTIFACTS_BRANCH, ArtifactsRefused, isFactoryCheck, NoCommitsBetween, ReviewLinesRefused, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type PullRequestView, type ReviewRequest } from './types.js';
+import { ARTIFACTS_BRANCH, ArtifactsRefused, isFactoryCheck, NoCommitsBetween, ReviewLinesRefused, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type LinkedPr, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type PullRequestView, type ReviewRequest } from './types.js';
 
 export interface GitHubRepoRef {
   owner: string;
@@ -254,6 +254,12 @@ const isPulls = (v: unknown): v is PullRequestDto[] => Array.isArray(v) && v.eve
 /** A PR as `pullRequest` reads it: its author's login too, when GitHub still has the account. */
 const isAuthoredPull = (p: unknown): p is PullRequestDto =>
   isPull(p) && (p.user == null || (isRecord(p.user) && typeof p.user.login === 'string')) && (p.commits === undefined || typeof p.commits === 'number');
+
+/** A PR as `linkedPr` reads it: with how many files it changes. */
+const isSizedPull = (p: unknown): p is PullRequestDto & { title: string; changed_files: number } =>
+  isPull(p) && isRecord(p) && typeof p.title === 'string' && typeof p.changed_files === 'number';
+
+const isPullFiles = (v: unknown): v is { filename: string }[] => Array.isArray(v) && v.every((f) => isRecord(f) && typeof f.filename === 'string');
 
 /** A commit message's subject as git's `%s` gives it, which `cloneAtStart` compares with: its first paragraph, on one line. */
 const gitSubject = (message: string): string =>
@@ -599,6 +605,25 @@ export class GitHubAppForge extends GitHubAppAuth implements Forge, ForgeWriter,
     const checks = state === 'OPEN' ? await this.checksFor(repo, pr.head.sha, token) : summarizeChecks([]);
     const merged = state === 'MERGED' ? { ...(pr.merge_commit_sha ? { mergeSha: pr.merge_commit_sha } : {}), mergedAt: Date.parse(pr.merged_at!) } : {};
     return { number: pr.number, url: pr.html_url, state, branch: pr.head.ref, headSha: pr.head.sha, ...merged, ...checks };
+  }
+
+  /** The PR `number` with the first page of its files (ORC-541): one page only, `filesTotal` says how many there are. */
+  async linkedPr(github: string, number: number): Promise<LinkedPr> {
+    const repo = repoRef(github);
+    const token = await this.installationToken(repo);
+    const path = `${repoApi(repo)}/pulls/${number}`;
+    const [pr, files] = await Promise.all([
+      this.read('GET', path, token, isSizedPull, 'a pull request with its size'),
+      this.read('GET', `${path}/files?per_page=100`, token, isPullFiles, 'a list of changed files'),
+    ]);
+    const state: LinkedPr['state'] = pr.state === 'open' ? 'OPEN' : pr.merged_at ? 'MERGED' : 'CLOSED';
+    return {
+      title: pr.title,
+      state,
+      ...(state === 'MERGED' ? { mergedAt: Date.parse(pr.merged_at!) } : {}),
+      files: files.map((f) => f.filename),
+      filesTotal: pr.changed_files,
+    };
   }
 
   /**

@@ -1403,6 +1403,18 @@ describe('GitHubAppForge artifacts (ORC-407)', () => {
   });
 });
 
+describe('GitHubAppForge.linkedPr, for the answer agent (ORC-541)', () => {
+  const pull = (pr: Record<string, unknown>): Route => (url) => (url.pathname === '/repos/acme/app/pulls/12' ? { body: pr } : undefined);
+  const files: Route = (url) =>
+    url.pathname === '/repos/acme/app/pulls/12/files' && url.searchParams.get('per_page') === '100' ? { body: [{ filename: 'a.ts' }] } : undefined;
+
+  it('reads its title, state, merge date and first files, with how many it changes', async () => {
+    const merged = openPr({ number: 12, title: 'Restyle', state: 'closed', merged_at: '2026-10-01T10:00:00Z', changed_files: 240 });
+    const { forge } = makeForge([installationRoute(42), tokenRoute(42), pull(merged), files]);
+    expect(await forge.linkedPr('acme/app', 12)).toEqual({ title: 'Restyle', state: 'MERGED', mergedAt: Date.parse('2026-10-01T10:00:00Z'), files: ['a.ts'], filesTotal: 240 });
+  });
+});
+
 describe('GitHubAppForge.pullRequest, for factory ghost (ORC-181)', () => {
   const pull = (pr: Record<string, unknown>): Route => (url, init) => (url.pathname === '/repos/acme/app/pulls/12' && init.method === 'GET' ? { body: pr } : undefined);
   const commits = (headlines: string[]): Route => (url) =>

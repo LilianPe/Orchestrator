@@ -13,6 +13,8 @@ export interface TrackerIssue {
   teamKey: string;
   priority: number;
   createdAt: number;
+  /** The name of who the issue is assigned to (ORC-541). */
+  assignee?: string;
   /** When Linear last changed the issue, when read: orders what the factory reads of its labels (ORC-185). */
   updatedAt?: number;
   /** The issues this one is « blocked by » in the tracker (ORC-363), with their status type. Absent: none read. */
@@ -25,6 +27,14 @@ export interface TrackerIssue {
 export interface TrackerDocument {
   title: string;
   content: string;
+}
+
+/** A comment of a ticket (ORC-541): `external`, written by no user of the workspace (a bot, an integration, a guest synced in). */
+export interface TrackerComment {
+  author: string;
+  body: string;
+  createdAt: number;
+  external?: true;
 }
 
 /** A ticket with its comments, each dated (ORC-376): what the replay of a closed ticket reads of it and of its linked tickets. */
@@ -102,6 +112,10 @@ export interface Tracker {
    * are no design to read back. Rejects when they cannot all be read, never answers part of them.
    */
   attachedDocuments(identifier: string): Promise<TrackerDocument[]>;
+  /** Every comment of the ticket (ORC-541), oldest first. Rejects when they cannot all be read, never answers part of them. */
+  thread(identifier: string): Promise<TrackerComment[]>;
+  /** The URLs linked to the ticket (ORC-541), the latest linked first: pull requests among them. Rejects as `comments` does. */
+  links(identifier: string): Promise<string[]>;
   /**
    * The ticket with its comments, and the tickets related to it with theirs (ORC-376), each dated: the replay of a closed ticket
    * keeps what was there at its start (`ghost/history.ts`). Rejects an unknown ticket with `IssueNotFoundError`.

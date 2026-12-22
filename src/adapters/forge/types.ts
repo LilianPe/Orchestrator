@@ -45,6 +45,8 @@ export interface ForgeBranch {
 /** Every method names the repository by its GitHub `owner/name` (ORC-478), the project's `github`: never by a clone. */
 export interface Forge {
   findPr(github: string, branch: string): Promise<PrInfo | undefined>;
+  /** A PR of the repository by its number, with its first files (ORC-541). */
+  linkedPr(github: string, number: number): Promise<LinkedPr>;
   unresolvedReviewComments(github: string, prNumber: number): Promise<FeedbackItem[]>;
   /**
    * The PR's red CI as its fix reads it (ORC-459): the failed checks of its head, each with the end of its log as the forge
@@ -57,6 +59,15 @@ export interface Forge {
   branches(github: string, prefix: string): Promise<ForgeBranch[]>;
   /** The most recently committed branches, the default one left out (ORC-207): a selection, not the whole list. */
   recentBranches(github: string): Promise<ForgeBranch[]>;
+}
+
+/** A PR linked to a ticket, as the answer agent reads it (ORC-541). `files`: its first ones, of `filesTotal`. */
+export interface LinkedPr {
+  title: string;
+  state: 'OPEN' | 'CLOSED' | 'MERGED';
+  mergedAt?: number;
+  files: string[];
+  filesTotal: number;
 }
 
 /** A PR read by its number, as a replay compares with it (`factory ghost`): its author's login, its merge commit once merged, its commits' headlines oldest first. */

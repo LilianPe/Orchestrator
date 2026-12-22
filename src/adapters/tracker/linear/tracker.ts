@@ -3,7 +3,7 @@ import type { PlanStep } from '../../../core/session-plan.js';
 import type { LogicalState } from '../../../core/types.js';
 import type { TeamDirectory } from '../../roles/types.js';
 import type { CompletedIssue } from '../../../core/baseline.js';
-import { effectMarker, IssueNotFoundError, labelsWritten, teamOf, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerDocument, type TrackerIssue } from '../types.js';
+import { effectMarker, IssueNotFoundError, labelsWritten, teamOf, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerComment, type TrackerDocument, type TrackerIssue } from '../types.js';
 import { LinearApiError, type LinearApi, type LinearGqlError } from './api.js';
 import { allNodes, type Connection } from '../../graphql-pages.js';
 import { Q } from './queries.js';
@@ -28,6 +28,8 @@ interface IssueNode {
   team: { id: string; key: string };
   /** Null for an issue an integration created, or whose creator was deleted. Absent from answers older than ORC-197. */
   creator?: { id: string; name: string; url: string } | null;
+  /** Read by `Q.issue` alone (ORC-541). */
+  assignee?: { name: string } | null;
 }
 interface TeamLineage {
   key: string;
@@ -103,6 +105,7 @@ function toIssue(n: IssueNode): TrackerIssue {
       r.type === 'blocks' && r.issue && !r.issue.trashed ? [{ identifier: r.issue.identifier, stateName: r.issue.state.name, stateType: r.issue.state.type }] : [],
     ),
     delegateId: n.delegate?.id,
+    ...(n.assignee ? { assignee: n.assignee.name } : {}),
     ...(n.creator ? { creator: { id: n.creator.id, name: n.creator.name, url: n.creator.url } } : {}),
     teamKey: n.team.key,
     priority: n.priority,
@@ -291,6 +294,30 @@ export class LinearTracker implements Tracker, TeamDirectory {
       .filter((n) => !n.trashed && n.creator?.id !== this.appUserId)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((n) => ({ title: n.title, content: n.content ?? '' }));
+  }
+
+  async thread(identifier: string): Promise<TrackerComment[]> {
+    type Actor = { name: string } | null;
+    type Node = { body: string; createdAt: string; user: Actor; botActor: Actor; externalUser: Actor };
+    const nodes = await allNodes<Node>(`the comments of ${identifier}`, async (after) =>
+      (await this.api.gql<{ issue: { comments: Connection<Node> } }>(Q.issueComments, { id: identifier, after })).issue.comments,
+    );
+    return nodes
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((n) => ({
+        author: n.user?.name ?? n.externalUser?.name ?? n.botActor?.name ?? 'unknown',
+        body: n.body,
+        createdAt: Date.parse(n.createdAt),
+        ...(n.user ? {} : { external: true as const }),
+      }));
+  }
+
+  async links(identifier: string): Promise<string[]> {
+    type Node = { url: string; createdAt: string };
+    const nodes = await allNodes<Node>(`the links of ${identifier}`, async (after) =>
+      (await this.api.gql<{ issue: { attachments: Connection<Node> } }>(Q.issueLinks, { id: identifier, after })).issue.attachments,
+    );
+    return nodes.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((n) => n.url);
   }
 
   async history(identifier: string): Promise<IssueHistory> {
