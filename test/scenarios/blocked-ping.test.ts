@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { assessment, chainHarness, delegate, drafted, result } from '../helpers/chain.js';
-import type { Harness } from '../helpers/harness.js';
+import type { createHarness } from '../helpers/harness.js';
+
+type Harness = ReturnType<typeof createHarness>;
 
 const DESCRIPTION = 'Export the audits as CSV from the audit list.\n\nAcceptance criteria:\n1. A CSV button downloads the list.';
 const issue = { identifier: 'REL-1', title: 'Export CSV', description: DESCRIPTION };
