@@ -90,6 +90,15 @@ describe('parseRepoConfig (.factory/config.yml, ORC-209)', () => {
       expect(refused('[({scope})] {id} {title}').join()).toContain('pr_title.pattern: {scope} must be written as ({scope}) or [{scope}]');
     });
 
+    it('refuses a model that would keep a doubled or dangling separator without a scope', () => {
+      for (const pattern of ['[({scope}): {type}] {id}', '[{type}: ({scope})] {id}', '{id} [({scope}) | {title}]', '{id} {title}: [- ({scope})] x', '{type} - : ({scope}) {id}']) {
+        expect(refused(pattern).join(), pattern).toContain('pr_title.pattern:');
+      }
+      for (const pattern of ['{id} - ({scope}) - {title}', '{type}({scope}): {title} ({id})', '[{type}]: ({scope}) {title} ({id})']) {
+        expect(violations(`pr_title: { pattern: "${pattern}" }`), pattern).toEqual([]);
+      }
+    });
+
     it('refuses a model without {id}', () => {
       expect(refused('{type}: {title}')).toEqual(['pr_title.pattern: {id} is required: the title names its ticket']);
     });
