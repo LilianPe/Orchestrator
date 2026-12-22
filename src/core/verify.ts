@@ -53,3 +53,9 @@ export function cappedCommand(command: string, seconds = VERIFY_TIMEOUT_MS / 100
 export function cappedExit(code: number, startedAt: number, capMs = VERIFY_TIMEOUT_MS): number | null {
   return code !== 0 && Date.now() - startedAt >= capMs ? null : code;
 }
+
+/** What a command run under `capMs` gave: cut at it, no exit code, its output ending on the limit, which it carries (ORC-529). */
+export function cappedResult(code: number, startedAt: number, output: string, capMs = VERIFY_TIMEOUT_MS): { exitCode: number | null; output: string; limitMin?: number } {
+  const exitCode = cappedExit(code, startedAt, capMs);
+  return exitCode === null ? { exitCode, output: `${output}\n${cutNote(capMs)}`, limitMin: capMs / 60_000 } : { exitCode, output };
+}

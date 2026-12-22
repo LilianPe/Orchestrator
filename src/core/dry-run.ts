@@ -463,7 +463,7 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
     // The default branch's, even when another commit is given (ORC-528).
     const { repeats } = await declaredReads((file) => show(git, BASE, file));
     try {
-      await runSealedSetup(sandboxes, { ...(repeats ? { repeats } : {}), runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: (c) => verifyCommand(c, capMs), commandTimeoutMs: capMs, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
+      await runSealedSetup(sandboxes, { ...(repeats ? { repeats } : {}), runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, commandTimeoutMs: capMs, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
     } catch (err) {
       if (!(err instanceof SetupFailure)) throw err;
       const broke: DryRunBreak = err.exitCode === null
