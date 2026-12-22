@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { causeOf } from './block-cause.js';
 import { liftDeadLetterBlock, repairedEvent } from './dead-letter.js';
 import { CREATES_TICKET, newTicketState, UNBLOCKED, type InternalEvent, type FactoryEvent, type FeedbackItem, type IssueSnapshot, type PendingJob, type TicketState } from './types.js';
 
@@ -290,7 +291,7 @@ function movesOn(state: TicketState, next: TicketState, event: FactoryEvent | In
 function endsSeries(state: TicketState, next: TicketState, event: FactoryEvent | InternalEvent): boolean {
   if (event.type === 'run.started') return event.queue === 'dev' && next.activeRunId === event.runId;
   if (event.type === 'verify.started') return true;
-  if (event.type === 'ticket.blocked') return event.kind === 'stopped';
+  if (event.type === 'ticket.blocked') return causeOf(event.kind) === 'stopped';
   return next.logical !== state.logical && (next.logical === 'done' || next.logical === 'cancelled');
 }
 
