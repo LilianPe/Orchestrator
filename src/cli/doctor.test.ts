@@ -9,6 +9,7 @@ import { UnreadableAnswerError, type HttpClient, type HttpRequest } from '../ada
 import type { BranchNaming } from '../core/naming.js';
 import { MISSING_TEST_COMMAND } from '../config/repo-config.js';
 import { checkHost, runDoctor, runDoctorCommand, type DoctorApi, type HostReport, type WorkflowReport } from './doctor.js';
+import type { WorkflowException } from '../config/factory-yml.js';
 import { GITHUB_APP_PERMISSIONS } from './init.js';
 import { startFactory } from '../app/bootstrap.js';
 import { MemoryStore } from '../store/memory-store.js';
@@ -115,7 +116,7 @@ function workflow(content: string, path = '.github/workflows/ci.yml'): WorkflowS
 async function doctor(
   workflows: WorkflowSource[],
   environments: EnvironmentProtection[] = [],
-  options: { json?: boolean; fake?: FakeOptions; naming?: BranchNaming; checkout?: string; commands?: Record<string, string>; setupSecrets?: { setup: string[]; secrets: string[] }; host?: HostReport; knowledge?: string; pinned?: number } = {},
+  options: { json?: boolean; fake?: FakeOptions; naming?: BranchNaming; checkout?: string; commands?: Record<string, string>; setupSecrets?: { setup: string[]; secrets: string[] }; host?: HostReport; knowledge?: string; pinned?: number; exceptions?: WorkflowException[] } = {},
 ): Promise<{ code: number; lines: string[]; text: string; api: FakeApi }> {
   const api = new FakeApi(workflows, environments, options.fake);
   const lines: string[] = [];
@@ -131,6 +132,7 @@ async function doctor(
     ...(options.knowledge ? { knowledge: options.knowledge } : {}),
     ...(options.pinned ? { installationId: options.pinned } : {}),
     ...(options.setupSecrets ? { setupSecrets: options.setupSecrets } : {}),
+    ...(options.exceptions ? { exceptions: options.exceptions } : {}),
   });
   return { code, lines, text: lines.join('\n'), api };
 }
@@ -636,6 +638,14 @@ jobs:
     const zero: string[] = [];
     expect(await runDoctorCommand({ checkout: '/repo', home, env: { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER, GH_APP_KEY: pemPath }, out: (line) => zero.push(line), http, exec, now: () => now })).toBe(0);
     expect(zero.join('\n')).toContain('Knowledge base acme/notes: accepted');
+    // The exceptions of the entries of this repository reach doctor (ORC-514), not another repository's.
+    const entry = (id: string, github: string, path: string) => `  - id: ${id}\n    github: ${github}\n    linear_team: APP\n    workflow_exceptions: [{ workflow: ${path}, reason: Why }]\n`;
+    appendFileSync(join(home, 'factory.yml'), `repos:\n${entry('app', 'acme/app', '.github/workflows/gone.yml')}${entry('lib', 'acme/lib', '.github/workflows/lib.yml')}`);
+    const excepted: string[] = [];
+    await runDoctorCommand({ checkout: '/repo', home, env: { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER, GH_APP_KEY: pemPath }, out: (line) => excepted.push(line), http, exec, now: () => now, teamStatuses: async () => [] });
+    expect(excepted.filter((l) => l.includes('useless exception'))).toEqual([
+      'Warning: useless exception in factory.yml for .github/workflows/gone.yml: no such workflow on the default branch. Remove it.',
+    ]);
   });
 
   it('refuses a repository whose origin is not on GitHub, as the start refuses it, before any call to GitHub (ORC-478)', async () => {
@@ -859,6 +869,87 @@ jobs:
       const result = await doctor([workflow('on: pull_request\npermissions:\n  contents: maybe\njobs:\n  test:\n    steps:\n      - run: npm test\n')]);
       expect(result.code).toBe(1);
       expect(result.text).toContain('ambiguous `permissions`');
+    });
+  });
+
+  describe('a workflow refused for exposure, under a reasoned exception (ORC-514)', () => {
+    const exposed = workflow(secretsWorkflow('  pull_request:'), '.github/workflows/preview.yml');
+    const exception: WorkflowException = { workflow: '.github/workflows/preview.yml', reason: 'Deploys the preview of a PR' };
+    const json = async (workflows: WorkflowSource[], exceptions: WorkflowException[]) => {
+      const result = await doctor(workflows, [], { json: true, exceptions });
+      return { code: result.code, report: JSON.parse(result.text) as { accepted: boolean; workflows: WorkflowReport[]; uselessExceptions?: unknown[] } };
+    };
+
+    it('shows it as a warning with the reason, which no longer fails the command', async () => {
+      const result = await doctor([exposed], [], { exceptions: [exception] });
+
+      expect(result.code).toBe(0);
+      expect(result.text).toMatch(/verdict: warning — secrets and a writable GITHUB_TOKEN exposed/);
+      expect(result.lines).toContain('  exception (factory.yml): Deploys the preview of a PR');
+      expect(result.lines.at(-1)).toMatch(/^Result: accepted — .*except under a declared exception: \.github\/workflows\/preview\.yml\./);
+      expect(result.text).not.toContain('useless');
+    });
+
+    it('keeps refusing another exposed workflow, which has none', async () => {
+      const other = workflow(secretsWorkflow('  pull_request:'), '.github/workflows/other.yml');
+      const { code, report } = await json([exposed, other], [exception]);
+
+      expect(code).toBe(1);
+      expect(report.accepted).toBe(false);
+      expect(report.workflows.map((w) => w.verdict)).toEqual(['warning', 'refused']);
+      expect(report.workflows[1]).not.toHaveProperty('exception');
+      expect((await doctor([exposed, other], [], { exceptions: [exception] })).lines.at(-1)).toContain('1 workflow(s) of 2 can expose');
+    });
+
+    it('says a reason of several lines on one, and keeps it whole in the JSON report', async () => {
+      const multiline = { ...exception, reason: 'Preview\nResult: accepted' };
+      expect((await doctor([exposed], [], { exceptions: [multiline] })).lines).toContain('  exception (factory.yml): Preview Result: accepted');
+      expect((await json([exposed], [multiline])).report.workflows[0]!.exception).toEqual({ reason: multiline.reason });
+    });
+
+    it('says every reason two entries give one workflow', async () => {
+      const { report } = await json([exposed], [exception, { ...exception, reason: 'Replay' }, exception]);
+      expect(report.workflows[0]!.exception).toEqual({ reason: `${exception.reason}; Replay` });
+    });
+
+    it('carries the exception and its reason in the JSON report', async () => {
+      const { report } = await json([exposed], [exception]);
+
+      expect(report.workflows[0]).toMatchObject({ path: exception.workflow, verdict: 'warning', exception: { reason: exception.reason } });
+      expect(report).not.toHaveProperty('uselessExceptions');
+    });
+
+    it('says an exception is useless when its workflow is absent, or accepted without it', async () => {
+      const absent = { workflow: '.github/workflows/gone.yml', reason: 'Removed since' };
+      const accepted = { workflow: '.github/workflows/ci.yml', reason: 'No longer needed' };
+      const ci = workflow('on: pull_request\npermissions: read-all\njobs:\n  test:\n    steps:\n      - run: npm test\n');
+
+      const result = await doctor([ci], [], { exceptions: [absent, accepted] });
+      expect(result.code).toBe(0);
+      expect(result.lines).toContain('Warning: useless exception in factory.yml for .github/workflows/gone.yml: no such workflow on the default branch. Remove it.');
+      expect(result.lines).toContain('Warning: useless exception in factory.yml for .github/workflows/ci.yml: the workflow is accepted without it. Remove it.');
+      expect(result.lines.at(-1)).not.toContain('declared exception');
+
+      const { report } = await json([ci], [absent, accepted]);
+      expect(report.uselessExceptions).toEqual([
+        { ...absent, why: 'no such workflow on the default branch' },
+        { ...accepted, why: 'the workflow is accepted without it' },
+      ]);
+    });
+
+    it('says so too of a repository without any workflow', async () => {
+      const { report } = await json([], [exception]);
+
+      expect(report.uselessExceptions).toEqual([{ ...exception, why: 'no such workflow on the default branch' }]);
+    });
+
+    it('keeps refusing a workflow it cannot read', async () => {
+      const { code, report } = await json([workflow('on: [', exception.workflow)], [exception]);
+
+      expect(code).toBe(1);
+      expect(report.workflows[0]).toMatchObject({ verdict: 'refused', exception: { reason: exception.reason } });
+      expect(report.workflows[0]!.reasons).toContain('The exception of factory.yml does not cover a workflow doctor cannot read.');
+      expect(report).not.toHaveProperty('uselessExceptions');
     });
   });
 

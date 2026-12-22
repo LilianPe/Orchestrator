@@ -16,7 +16,7 @@ import { effectiveInstance, loadSecrets, validatorWarnings, type ProjectConfig }
 import type { Workflow } from '../core/workflow.js';
 import { isFantome } from '../presets/fantome.js';
 import { defaultWorkflow, missingStatusWarning } from '../presets/workflow.js';
-import { activeClaudeAccount, claudeAccountReader, stepSettings, type FactoryYml } from '../config/factory-yml.js';
+import { activeClaudeAccount, claudeAccountReader, stepSettings, type FactoryYml, type WorkflowException } from '../config/factory-yml.js';
 import { startRefusals } from '../config/start-refusals.js';
 import { cliLinearTracker } from './linear.js';
 import { originGithub, sameGithub } from '../app/project-github.js';
@@ -236,6 +236,8 @@ export interface DoctorOptions {
   json?: boolean;
   /** The repository's branch naming (`.factory/config.yml`, ORC-283): the team's convention without it. */
   naming?: BranchNaming;
+  /** factory.yml's `workflow_exceptions` of the repository (ORC-514): the server's file, never the repository's. */
+  exceptions?: readonly WorkflowException[];
   /** The repository's commands (`.factory/config.yml`): a warning without `test`, the red check's command (ORC-412). */
   commands?: Readonly<Record<string, string>>;
   /** The repository's `setup` (`setupOf`) and `setup_secrets`: a warning when verify refuses the one for the other (ORC-461). */
@@ -278,8 +280,16 @@ export interface WorkflowReport {
   environments: { name: string; requiredReviewers: boolean }[];
   /** True when every job that can see a secret or a writable GITHUB_TOKEN is attached to a protected environment. */
   protected: boolean;
-  verdict: 'accepted' | 'refused';
+  /** `warning` (ORC-514): exposed, and excepted by factory.yml: no refusal. */
+  verdict: 'accepted' | 'warning' | 'refused';
   reasons: string[];
+  /** The exception of factory.yml naming this file, with its reason (ORC-514). */
+  exception?: { reason: string };
+}
+
+/** An exception of factory.yml that changes nothing (ORC-514), and why. */
+export interface UselessException extends WorkflowException {
+  why: string;
 }
 
 interface TriggerFilters {
@@ -652,7 +662,9 @@ function analyzeWorkflow(
   environments: Map<string, EnvironmentProtection>,
   factory: FactoryBranches,
   permissionsRead: boolean,
+  exceptionReason: string | undefined,
 ): WorkflowReport {
+  const exception = exceptionReason === undefined ? {} : { exception: { reason: exceptionReason } };
   const parsed = parseWorkflow(source.content);
   if (!parsed.ok) {
     return {
@@ -664,7 +676,9 @@ function analyzeWorkflow(
       environments: [],
       protected: false,
       verdict: 'refused',
-      reasons: [parsed.reason],
+      // What doctor cannot read, no exception covers.
+      reasons: [parsed.reason, ...(exceptionReason === undefined ? [] : ['The exception of factory.yml does not cover a workflow doctor cannot read.'])],
+      ...exception,
     };
   }
   const workflow = parsed.workflow;
@@ -689,7 +703,7 @@ function analyzeWorkflow(
   } else if (unprotectedJobs.length === 0) {
     reasons.push(`${what} limited to jobs under a protected environment (${[...new Set(workflow.environmentNames)].join(', ')})`);
   } else {
-    verdict = 'refused';
+    verdict = exceptionReason === undefined ? 'refused' : 'warning';
     reasons.push(`${what} exposed on the factory's branches (${exposure.join('; ')}) without human approval`);
     const withoutEnvironment = unprotectedJobs.filter((jobId) => !workflow.jobEnvironments.has(jobId));
     const withUnprotectedEnvironment = unprotectedJobs.filter((jobId) => workflow.jobEnvironments.has(jobId));
@@ -714,7 +728,23 @@ function analyzeWorkflow(
     protected: sensitiveJobs.length > 0 && unprotectedJobs.length === 0,
     verdict,
     reasons,
+    ...exception,
   };
+}
+
+/** Two entries of one repository may except the same file: both reasons are said. */
+function reasonsByWorkflow(exceptions: readonly WorkflowException[]): Map<string, string> {
+  const reasons = new Map<string, Set<string>>();
+  for (const { workflow, reason } of exceptions) reasons.set(workflow, (reasons.get(workflow) ?? new Set()).add(reason));
+  return new Map([...reasons].map(([workflow, said]) => [workflow, [...said].join('; ')]));
+}
+
+function uselessExceptions(declared: ReadonlyMap<string, string>, reports: readonly WorkflowReport[]): UselessException[] {
+  return [...declared].flatMap(([workflow, reason]) => {
+    const report = reports.find(({ path }) => path === workflow);
+    if (report && report.verdict !== 'accepted') return [];
+    return [{ workflow, reason, why: report ? 'the workflow is accepted without it' : 'no such workflow on the default branch' }];
+  });
 }
 
 export interface InstallationReport {
@@ -920,8 +950,11 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
   const environmentMap = new Map(environments.map((environment) => [environment.name, environment] as const));
   const factory = factoryBranches(options.naming ?? DEFAULT_BRANCH_NAMING);
   const permissionsRead = installation.permissions !== undefined;
-  const reports = workflows.map((workflow) => analyzeWorkflow(workflow, environmentMap, factory, permissionsRead));
-  const refused = reports.filter((report) => report.verdict === 'refused').length;
+  const exceptions = reasonsByWorkflow(options.exceptions ?? []);
+  const reports = workflows.map((workflow) => analyzeWorkflow(workflow, environmentMap, factory, permissionsRead, exceptions.get(workflow.path)));
+  const useless = uselessExceptions(exceptions, reports);
+  const excepted = reports.filter((report) => report.verdict === 'warning').map((report) => report.path);
+  const refused = reports.filter((report) => report.verdict === 'refused');
   const branch = protection.branch ? ` ${protection.branch}` : '';
   const refusals = [
     ...(host.verdict === 'refused' ? ['the host cannot run a limited sandbox'] : []),
@@ -937,10 +970,10 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
             : `the GitHub App cannot push to the knowledge base ${knowledge.github}`,
         ]
       : []),
-    ...(refused > 0
+    ...(refused.length > 0
       ? [
-          `${refused} workflow(s) of ${reports.length} can expose secrets or a writable GITHUB_TOKEN to the factory's branches` +
-            (!permissionsRead && reports.some((report) => report.reasons.includes(MAKE_INSTALLATION_READABLE))
+          `${refused.length} workflow(s) of ${reports.length} can expose secrets or a writable GITHUB_TOKEN to the factory's branches` +
+            (!permissionsRead && refused.some((report) => report.reasons.includes(MAKE_INSTALLATION_READABLE))
               ? ' (workflow_dispatch counted as reaching them: the installation could not be read)'
               : ''),
         ]
@@ -950,7 +983,7 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
 
   if (options.json) {
     // `repoPath`: the JSON report's field, kept as documented (docs/github.md) though the option is `checkout`.
-    out(JSON.stringify({ repoPath: checkout, accepted, host, branchProtection: protection, installation, ...(knowledge ? { knowledge } : {}), workflows: reports, ...notes(ignored, warnings), ...instanceReportOf(options) }, null, 2));
+    out(JSON.stringify({ repoPath: checkout, accepted, host, branchProtection: protection, installation, ...(knowledge ? { knowledge } : {}), workflows: reports, ...(useless.length ? { uselessExceptions: useless } : {}), ...notes(ignored, warnings), ...instanceReportOf(options) }, null, 2));
   } else {
     for (const line of verdictLines({ host, branchProtection: protection, installation, ...(knowledge ? { knowledge } : {}) })) out(line);
     if (reports.length === 0) out('No GitHub Actions workflow found.');
@@ -974,12 +1007,14 @@ export async function runDoctor(options: DoctorOptions): Promise<number> {
         );
         out(`  protected environment: ${report.protected ? 'yes' : 'no'}`);
         out(`  verdict: ${report.verdict} — ${report.reasons.join(' ')}`);
+        if (report.exception) out(`  exception (factory.yml): ${report.exception.reason.replace(/\s*[\r\n]\s*/g, ' ')}`);
         out('');
       }
     }
+    for (const { workflow, why } of useless) out(`Warning: useless exception in factory.yml for ${workflow}: ${why}. Remove it.`);
     out(
       accepted
-        ? `Result: accepted — a cgroup v2 host, a protected default branch, ${unchecked ? '' : `an App installed without ${FORBIDDEN_NAMES}, `}and no workflow can expose a secret or a writable GITHUB_TOKEN to the factory's branches. ` +
+        ? `Result: accepted — a cgroup v2 host, a protected default branch, ${unchecked ? '' : `an App installed without ${FORBIDDEN_NAMES}, `}and no workflow can expose a secret or a writable GITHUB_TOKEN to the factory's branches${excepted.length > 0 ? `, except under a declared exception: ${excepted.join(', ')}` : ''}. ` +
             `Check by hand what the warning under the default branch names${installationWarned ? ', and act on the one under the GitHub App installation' : ''}.`
         : `Result: refused — ${refusals.join('; ')}.`,
     );
@@ -1214,5 +1249,5 @@ export async function runDoctorCommand(options: DoctorCommandOptions): Promise<n
   } catch (error) {
     return doctorFailure(report, `Cannot read the repository's branch naming: ${errorMessage(error)}`);
   }
-  return runDoctor({ ...report, github, ...(knowledge ? { knowledge } : {}), ...(githubApp.installationId ? { installationId: githubApp.installationId } : {}), api, host: await checkHost(env, options.exec), naming: config.branches, commands: config.commands, setupSecrets: { setup: setupOf(config, workflowSetup), secrets: config.setupSecrets } });
+  return runDoctor({ ...report, github, ...(knowledge ? { knowledge } : {}), ...(githubApp.installationId ? { installationId: githubApp.installationId } : {}), api, host: await checkHost(env, options.exec), naming: config.branches, exceptions: projects.flatMap((p) => p.workflowExceptions ?? []), commands: config.commands, setupSecrets: { setup: setupOf(config, workflowSetup), secrets: config.setupSecrets } });
 }

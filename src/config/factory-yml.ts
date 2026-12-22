@@ -34,6 +34,8 @@ export interface ProjectConfig {
   requiredLabels?: string[];
   /** The labels one of which a ticket carries for its Done to merge its PR (ORC-510), `required_merge_labels`. */
   requiredMergeLabels?: string[];
+  /** The workflows `doctor` only warns about though they expose a secret or a writable GITHUB_TOKEN (ORC-514), `workflow_exceptions`. */
+  workflowExceptions?: WorkflowException[];
   /** `none` (ORC-231): nothing of the project leaves the factory, its effects are kept as artifacts of its runs. */
   effects?: 'none';
   /** The preset its runs follow (ORC-231): `factory/fantome` replays closed tickets, at the Rapide level, always without effects. */
@@ -346,6 +348,16 @@ const SECTIONS: Record<string, string[]> = {
 const INSTANCE_KEYS = ['port', 'host', 'public_url', 'dev', 'relay', 'repos', 'knowledge'];
 const labelList = z.array(z.string().trim().min(1)).min(1).optional();
 
+/** One workflow file the server accepts as exposed, and why: never a pattern (ORC-514). */
+const workflowException = z.strictObject({
+  workflow: z
+    .string()
+    .trim()
+    .regex(/^\.github\/workflows\/[^/*?]+\.[yY][aA]?[mM][lL]$/, 'one workflow file expected, `.github/workflows/<name>.yml` or `.yaml`, without `*` nor `?`'),
+  reason: z.string().trim().min(1),
+});
+export type WorkflowException = z.infer<typeof workflowException>;
+
 const repoSchema = z.strictObject({
   id: z.string().min(1),
   github: z.string(),
@@ -359,6 +371,7 @@ const repoSchema = z.strictObject({
     .optional(),
   required_labels: labelList,
   required_merge_labels: labelList,
+  workflow_exceptions: z.array(workflowException).min(1).optional(),
   effects: z.literal('none').optional(),
   preset: z.literal(FANTOME).optional(),
   env: z.record(z.string(), z.unknown()).optional(),
@@ -667,12 +680,15 @@ export function parseFactoryYml(
   const repos = shaped('repos', r['repos'], z.array(repoSchema));
   if (repos) {
     const ids = new Map<string, number>();
-    out.repos = repos.map(({ linear_team, authz, required_labels, required_merge_labels, env, secrets, ...repo }, i) => {
+    out.repos = repos.map(({ linear_team, authz, required_labels, required_merge_labels, workflow_exceptions, env, secrets, ...repo }, i) => {
       if (!REPO.test(repo.github)) violations.push(`repos[${i}].github: \`<org>/<repo>\` expected`);
       // The key of its tickets and labels: two entries of one id would share them.
       const first = ids.get(repo.id);
       if (first !== undefined) violations.push(`repos[${i}].id: ${repo.id} is already the id of repos[${first}]`);
       else ids.set(repo.id, i);
+      workflow_exceptions?.forEach(({ workflow }, j) => {
+        if (workflow_exceptions.findIndex((e) => e.workflow === workflow) < j) violations.push(`repos[${i}].workflow_exceptions[${j}].workflow: ${workflow} already has an exception`);
+      });
       const read = <T>(key: 'env' | 'secrets', from: Record<string, unknown>, one: (path: string, v: unknown) => T | undefined): Record<string, T> => {
         const out: Record<string, T> = {};
         for (const [name, v] of Object.entries(from)) {
@@ -687,6 +703,7 @@ export function parseFactoryYml(
         ...(authz ? { authz: { maintainers: authz.maintainers, validators: authz.validators, githubLogins: authz.github_logins } } : {}),
         ...(required_labels ? { requiredLabels: required_labels } : {}),
         ...(required_merge_labels ? { requiredMergeLabels: required_merge_labels } : {}),
+        ...(workflow_exceptions ? { workflowExceptions: workflow_exceptions } : {}),
         ...(env ? { env: read('env', env, (path, v) => value(path, v)) } : {}),
         ...(secrets ? { secrets: read('secrets', secrets, reference) } : {}),
       };

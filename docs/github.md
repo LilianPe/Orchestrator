@@ -204,7 +204,7 @@ Refused: no protection and no ruleset, rulesets without the `pull_request` rule 
 
 ## `factory doctor`: host, branch protection, CI secrets and factory branches
 
-`factory doctor [repo] [--json] [--secrets]` (current repository by default; `--secrets` reads every server secret as the start does, [`cli.md`](cli.md#factory-doctor-repo)), run where the daemon runs, in the `factoryd` container under compose (`docker compose exec factoryd node dist/src/cli/factory.js doctor /srv/factory/repos/mon-app`, [`deployment.md`](deployment.md)), checks before entrusting a repository that the host can limit the sandbox, that the default branch is protected ([above](#branch-protection-required-by-factory-doctor)), that the App's installation holds neither *Administration*, nor *Workflows*, nor *Actions* above read, warning about any other permission above the manifest, and that no CI can expose secrets to the factory's branches. Each check has its verdict; one refusal refuses.
+`factory doctor [repo] [--json] [--secrets]` (current repository by default; `--secrets` reads every server secret as the start does, [`cli.md`](cli.md#factory-doctor-repo)), run where the daemon runs, in the `factoryd` container under compose (`docker compose exec factoryd node dist/src/cli/factory.js doctor /srv/factory/repos/mon-app`, [`deployment.md`](deployment.md)), checks before entrusting a repository that the host can limit the sandbox, that the default branch is protected ([above](#branch-protection-required-by-factory-doctor)), that the App's installation holds neither *Administration*, nor *Workflows*, nor *Actions* above read, warning about any other permission above the manifest, and that no CI can expose secrets to the factory's branches, the [excepted](#exceptions-orc-514) workflows aside. Each check has its verdict; one refusal refuses.
 
 **The App's installation (ORC-439, ORC-441, ORC-443).** With *Administration*, read or write, the daemon could edit or delete the rulesets that keep it from merging alone: the repository's (`administration`) or the organization's (`organization_administration`). `doctor` reads `GET /repos/{owner}/{repo}/installation` with the App's JWT (an installation token cannot call it) and refuses the repository when its `permissions` hold either, at any level: what GitHub granted to that installation, not what the manifest asks. The refusal says how to remove it: in the App's settings, *Permissions & events* → *Repository permissions* (or *Organization permissions*) → *Administration*: *No access*, then check the installation (*Settings → Applications → Installed GitHub Apps → Configure*). A call that fails (network, authentication) does not refuse: the verdict is `unchecked`, with a warning under it giving the error and the manual check, and the result line points to it. A workflow with secrets or a writable `GITHUB_TOKEN` on `workflow_dispatch` is then refused, unless its jobs are protected ([Rule](#rule), ORC-482). An answer GitHub gives without permissions it can read refuses (ORC-273).
 
@@ -233,7 +233,7 @@ It requires the GitHub App (`github.*` or `GH_APP_*`). Exit code `0` if the repo
 
 ### Rule
 
-Each workflow is read as YAML. A workflow **with secrets** (a `secrets.X`, `secrets['X']` or the whole `secrets` context in an expression, `${{ … }}` or an `if:`, or `secrets: inherit` on a reusable workflow call) or **with a writable `GITHUB_TOKEN`** is refused if it can run on a factory branch, unless every job that sees one is protected (see *Accepted* below). A shell text that names a secret outside an expression references none; `secrets.GITHUB_TOKEN` is the token, judged by its rights. The token's rights come from `permissions:`, the job's or else the workflow's: `read-all`, `{}` or scopes at `read`/`none` are read only; `write-all` or a scope at `write` can write. Without `permissions:`, the token has the repository's default rights, which the App cannot read (that read needs the *Administration* permission, which the App does not have): doctor counts it as writable, and says to declare `permissions:` (ORC-353). Every trigger reaches a factory branch, an unknown one included, except those known never to run a factory branch's code (ORC-476):
+Each workflow is read as YAML. A workflow **with secrets** (a `secrets.X`, `secrets['X']` or the whole `secrets` context in an expression, `${{ … }}` or an `if:`, or `secrets: inherit` on a reusable workflow call) or **with a writable `GITHUB_TOKEN`** is refused if it can run on a factory branch, unless every job that sees one is protected (see *Accepted* below) or an [exception](#exceptions-orc-514) names the workflow. A shell text that names a secret outside an expression references none; `secrets.GITHUB_TOKEN` is the token, judged by its rights. The token's rights come from `permissions:`, the job's or else the workflow's: `read-all`, `{}` or scopes at `read`/`none` are read only; `write-all` or a scope at `write` can write. Without `permissions:`, the token has the repository's default rights, which the App cannot read (that read needs the *Administration* permission, which the App does not have): doctor counts it as writable, and says to declare `permissions:` (ORC-353). Every trigger reaches a factory branch, an unknown one included, except those known never to run a factory branch's code (ORC-476):
 
 - `schedule`, `issues`, `label`, `milestone`, `discussion`, `discussion_comment`, `gollum`, `page_build`, `watch`, `fork`, `public`, `branch_protection_rule` and `delete`: GitHub runs them on the last commit of the default branch, from a workflow file on it (`GITHUB_SHA` "Last commit on default branch" in its [events reference](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)), and their event names no factory commit nor pull request to check out;
 - `workflow_dispatch`: it runs on the branch or tag the dispatcher picks, a factory branch included, but only someone with write access to Actions can dispatch, and `doctor` refuses an App that has it (*The App's installation* above, ORC-443). Only the installation's permissions show that: when `doctor` could not read them (a failed call, verdict `unchecked`, or an unreadable answer), `workflow_dispatch` counts as reaching, the workflow's reasons say to make the installation readable and run `doctor` again, and so does the result line (ORC-482);
@@ -258,6 +258,27 @@ Accepted:
 Nothing else protects a job (ORC-283). A job-level or step-level `if:` on `github.actor`, `github.triggering_actor` or the PR's author is not credited, nor is a `needs:` on a protected job: each job that sees a secret runs under its own protected environment. The job keeps its condition if the team wants it; `doctor` reads past it.
 
 When in doubt, `doctor` refuses: invalid or ambiguous YAML (multi-document, dynamic `on`, mistyped filters), environment not found or without required reviewers, `secrets: inherit` without a protected environment, `permissions:` it cannot read, a `GITHUB_TOKEN` without `permissions:`, GitHub API error, unreadable API response (never read as "no workflow", "no environment", "no reviewer" or "protected"), more than 1000 environments. A 404 on `.github/workflows` means "no CI"; a 404 on the App's installation or on its token is a configuration error: `doctor` refuses.
+
+### Exceptions (ORC-514)
+
+Some workflows are exposed on purpose, the deployment of a preview for one. `repos[].workflow_exceptions` of `factory.yml` records that choice, so that `doctor` stays green on it and a new refusal is not lost among the known ones:
+
+```yaml
+repos:
+  - id: app
+    github: org/app
+    linear_team: ENG
+    workflow_exceptions:
+      - workflow: .github/workflows/preview.yml
+        reason: Deploys the preview of a PR, with a token limited to the preview project
+```
+
+- Each names one workflow file by its path, never a pattern, and carries a reason: without one, or with a `*` or a `?`, the configuration is refused, by `factory up` as by `doctor`.
+- The workflow it names is shown as `verdict: warning`, with why it is exposed and the reason of the exception, and no longer fails the command. `Result: accepted` names the workflows excepted.
+- It covers the exposure of secrets or of a writable GITHUB_TOKEN alone: a workflow `doctor` cannot read stays refused.
+- An exception naming a workflow absent from the default branch, or accepted without it, is warned about as useless.
+- It is set on the server only, never in the repository: a PR of the agent's cannot grant itself one. The exception holds for the file whatever it becomes: review a change to an excepted workflow as one that reads secrets on the factory's branches. The agent cannot change `.github/**`, but the code of its branch that an excepted workflow runs (a build, tests, their configuration, dependencies) can read what that workflow sees, before anyone reviews it: except a workflow only if its secrets and token are scoped to what you accept to lose.
+- Several entries of `repos` may name the checked repository: their exceptions add up.
 
 ### Examples
 
@@ -295,14 +316,14 @@ jobs:
 
 `factory doctor` then displays `secrets: yes`, `protected environment: yes` and `verdict: accepted`. The CI without secrets can still run on the factory's branches beside it, in another job or workflow, without approval.
 
-`--json` produces the same verdict in an object `{ repoPath, accepted, host: { engine?, cgroupV2?, controllers?, rootless?, verdict, reasons }, branchProtection: { branch, classic, rules, pullRequestRulesets: [{ id, bypass }], verdict, reasons, warnings? }, installation: { id?, pinned?, permissions?, verdict (accepted, refused or unchecked), reasons, warnings? }, knowledge?: { github, installation?, pinned?, verdict, reasons }, workflows: [{ path, triggers, secrets, githubToken, factoryBranches, environments, protected, verdict, reasons }] }`, without any secret value (`githubToken`: the jobs whose token can write, with their rights; `host`: what the engine reported, its fields absent when it could not be asked or read).
+`--json` produces the same verdict in an object `{ repoPath, accepted, host: { engine?, cgroupV2?, controllers?, rootless?, verdict, reasons }, branchProtection: { branch, classic, rules, pullRequestRulesets: [{ id, bypass }], verdict, reasons, warnings? }, installation: { id?, pinned?, permissions?, verdict (accepted, refused or unchecked), reasons, warnings? }, knowledge?: { github, installation?, pinned?, verdict, reasons }, workflows: [{ path, triggers, secrets, githubToken, factoryBranches, environments, protected, verdict (accepted, warning or refused), reasons, exception?: { reason } }], uselessExceptions?: [{ workflow, reason, why }] }`, without any secret value (`githubToken`: the jobs whose token can write, with their rights; `host`: what the engine reported, its fields absent when it could not be asked or read).
 
 ### Limitations
 
 - Reading targets the **default branch** (Contents API without `ref`): the `pull_request` workflows are indeed the ones GitHub uses for a PR from a factory branch; a workflow that only exists on a pushed branch is not seen.
 - The App cannot list the repository's secrets: `doctor` detects **references** to secrets, not their existence.
 - Called reusable workflows are not downloaded: `secrets: inherit` is treated as a secret, and a reusable workflow called without `secrets:` receives no secret.
-- This check does not replace branch protection: it only guarantees that CI does not read a secret on a factory branch without approval.
+- This check does not replace branch protection: it only guarantees that CI does not read a secret on a factory branch without approval, the [excepted](#exceptions-orc-514) workflows aside.
 - Required permission: **Actions: read** (present in [`github-app-manifest.json`](github-app-manifest.json)); it is the permission GitHub associates with `GET /repos/{owner}/{repo}/environments`. An App created before ORC-135 must add it, otherwise this read returns 403 and `doctor` refuses the repository.
 
 ## CI

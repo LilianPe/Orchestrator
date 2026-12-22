@@ -626,6 +626,52 @@ describe('the labels a repository requires to merge (ORC-510)', () => {
   });
 });
 
+describe('the workflows a repository excepts from the refusal of doctor (ORC-514)', () => {
+  const repo = (line: string) => `repos:\n  - id: app\n    github: org/app\n    linear_team: ORC\n    ${line}\n`;
+  const exceptions = (...entries: string[]) => repo(`workflow_exceptions: [${entries.join(', ')}]`);
+
+  it('reads them on the entry of the repository, their surrounding spaces dropped', () => {
+    const text = exceptions("{ workflow: ' .github/workflows/preview.yml ', reason: ' Deploys a preview ' }", '{ workflow: .github/workflows/docs.yaml, reason: Publishes the docs }');
+    expect(parseFactoryYml(text, {}).repos?.[0]).toMatchObject({
+      workflowExceptions: [
+        { workflow: '.github/workflows/preview.yml', reason: 'Deploys a preview' },
+        { workflow: '.github/workflows/docs.yaml', reason: 'Publishes the docs' },
+      ],
+    });
+  });
+
+  it('takes the extension in any case, as doctor lists the files', () => {
+    expect(parseFactoryYml(exceptions('{ workflow: .github/workflows/preview.YML, reason: Why }'), {}).repos?.[0]?.workflowExceptions).toHaveLength(1);
+  });
+
+  it('leaves an entry without the option as it is', () => {
+    expect(parseFactoryYml(repo('effects: none'), {}).repos?.[0]).not.toHaveProperty('workflowExceptions');
+  });
+
+  it.each(['{ workflow: .github/workflows/ci.yml }', '{ workflow: .github/workflows/ci.yml, reason: }', "{ workflow: .github/workflows/ci.yml, reason: '  ' }"])('refuses `%s`, an exception without a reason', (entry) => {
+    expect(() => parseFactoryYml(exceptions(entry), {})).toThrow(/repos\[0\]\.workflow_exceptions\[0\]\.reason/);
+  });
+
+  it.each(["'.github/workflows/*.yml'", "'.github/workflows/preview-?.yml'", 'preview.yml', '.github/workflows/preview', '.github/workflows/sub/preview.yml', "''"])(
+    'refuses the workflow %s: one file, never a pattern',
+    (path) => {
+      expect(() => parseFactoryYml(exceptions(`{ workflow: ${path}, reason: Why }`), {})).toThrow(/repos\[0\]\.workflow_exceptions\[0\]\.workflow/);
+    },
+  );
+
+  it('refuses two exceptions for one workflow', () => {
+    const entry = '{ workflow: .github/workflows/ci.yml, reason: Why }';
+    expect(() => parseFactoryYml(exceptions(entry, entry), {})).toThrow(/repos\[0\]\.workflow_exceptions\[1\]\.workflow/);
+  });
+
+  it.each(['workflow_exceptions: []', 'workflow_exceptions:', 'workflow_exceptions: .github/workflows/ci.yml', 'workflow_exceptions: [{ workflow: .github/workflows/ci.yml, reason: Why, job: test }]'])(
+    'refuses `%s`, naming the key',
+    (line) => {
+      expect(() => parseFactoryYml(repo(line), {})).toThrow(/repos\[0\]\.workflow_exceptions/);
+    },
+  );
+});
+
 describe('who may sign in to the dashboard (ORC-399)', () => {
   const GH = 'github: { app_id: env:GH_APP_ID, private_key: env:GH_APP_KEY, client_id: Iv1.abc, client_secret: env:GH_APP_CLIENT_SECRET }\n';
   const env = { ...ENV, GH_APP_CLIENT_SECRET: 'client-secret-123' };
