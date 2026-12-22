@@ -93,12 +93,12 @@ function validateTools(config: RepoConfig, yml: FactoryLimits | undefined, out: 
   return 0;
 }
 
-/** The model of each step, as the daemon launches it, refused as it refuses it at load (ORC-538). */
+/** The model of each step, as the daemon launches it; the `claude` steps refused as it refuses them at load (ORC-538). */
 function validateModels(yml: FactoryLimits | undefined, out: (line: string) => void): number {
   const models = yml?.models;
   let lines: [string, string][];
   try {
-    lines = stepModels(defaultWorkflow({ models }));
+    lines = stepModels(defaultWorkflow({ models, effort: yml?.effort }));
   } catch (err) {
     return list(out, 'factory.yml refused:', [(err as Error).message.replace(/^factory\.yml: /, '')]);
   }

@@ -400,8 +400,8 @@ export function parseInstanceKeys(text: string): FactoryYml {
   return parseSection(text, INSTANCE_KEYS) ?? {};
 }
 
-/** What `factory validate` reads of `factory.yml`: of `claude`, its models alone. */
-export type FactoryLimits = Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'> & { models?: StepSettings['models'] };
+/** What `factory validate` reads of `factory.yml`: of `claude`, its models and effort alone. */
+export type FactoryLimits = Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'> & Pick<StepSettings, 'models' | 'effort'>;
 
 const STUB_TOKEN = 'STUB';
 
@@ -412,7 +412,7 @@ function withoutAccounts(kept: Record<string, unknown>): Record<string, unknown>
 }
 
 /**
- * The `budgets`, `max_diff`, `tools` and models of `<home>/factory.yml` alone (ORC-216, ORC-381, ORC-383, ORC-538), validated as the
+ * The `budgets`, `max_diff`, `tools`, models and effort of `<home>/factory.yml` alone (ORC-216, ORC-381, ORC-383, ORC-538), validated as the
  * daemon validates them: what `factory validate` reads, without resolving the file's `env:` secrets, which the shell it runs in need
  * not have. A read error is thrown as is.
  */
@@ -420,7 +420,7 @@ export function loadFactoryLimits(home: string): FactoryLimits {
   const text = factoryYmlText(home);
   // Only these keys are parsed: the result holds nothing else.
   const { claude, ...limits } = (text === undefined ? undefined : parseSection(text, ['budgets', 'max_diff', 'tools', 'claude'], { [STUB_TOKEN]: '-' }, undefined, withoutAccounts)) ?? {};
-  return { ...limits, ...(claude ? { models: modelsOf(claude) } : {}) };
+  return { ...limits, ...(claude ? { models: modelsOf(claude), effort: claude.effort } : {}) };
 }
 
 /** Why a source's credential option (`credentialOptions`) not written `env:NAME` is refused (ORC-418). */
