@@ -40,6 +40,7 @@ services:
       # A GH_APP_KEY given as a path is read in this container: under ${FACTORY_DIR}/data. Unset here, unset in the container.
       GH_APP_ID:
       GH_APP_KEY:
+      GH_APP_INSTALLATION_ID:
       GH_WEBHOOK_SECRET:
       # The key of secrets.json at rest (ORC-398), required as factoryd listens beyond its loopback: `secrets_key: env:FACTORY_SECRETS_KEY`
       # in factory.yml, at least 32 characters (`openssl rand -base64 32`). Unset here, unset in the container.
