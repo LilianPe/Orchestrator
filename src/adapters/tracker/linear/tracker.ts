@@ -29,6 +29,10 @@ interface IssueNode {
   /** Null for an issue an integration created, or whose creator was deleted. Absent from answers older than ORC-197. */
   creator?: { id: string; name: string; url: string } | null;
 }
+interface TeamLineage {
+  key: string;
+  parent?: TeamLineage | null;
+}
 /** `parent`: the label group, whose labels are exclusive in Linear (one per issue). */
 interface LabelNode {
   id: string;
@@ -240,9 +244,16 @@ export class LinearTracker implements Tracker, TeamDirectory {
     return (await this.teamStates(teamKey, refresh)).map((s) => s.name);
   }
 
-  /** The names of the labels a ticket of the team can carry (ORC-519), read each time: a label group is never put on a ticket. */
+  /**
+   * The names of the labels a ticket of the team can carry (ORC-519), read each time: a sub-team uses its parent teams' too, and
+   * a label group is never put on a ticket. An unknown team throws: the workspace's labels alone would pass for its own.
+   */
   async carriableLabels(teamKey: string): Promise<string[]> {
-    const labels = await this.pages<{ name: string; isGroup: boolean }>(`the labels of Linear team ${teamKey} and its workspace`, Q.teamLabelNames, { teamKey }, 'issueLabels');
+    const { teams } = await this.api.gql<{ teams: { nodes: TeamLineage[] } }>(Q.teamLineage, { key: teamKey });
+    if (!teams.nodes[0]) throw new Error(`Linear team not found: ${teamKey}`);
+    const teamKeys: string[] = [];
+    for (let team: TeamLineage | null | undefined = teams.nodes[0]; team; team = team.parent) teamKeys.push(team.key);
+    const labels = await this.pages<{ name: string; isGroup: boolean }>(`the labels of Linear team ${teamKey} and its workspace`, Q.teamLabelNames, { teamKeys }, 'issueLabels');
     return labels.filter((l) => !l.isGroup).map((l) => l.name);
   }
 

@@ -1086,8 +1086,8 @@ jobs:
       const home = homeWith('    required_labels: [Ready, Redy]\n    required_merge_labels: [Reviewd]\n');
       const got = await cli(home, ['Ready']);
       expect(got.lines).toEqual([
-        'Warning: app: the Linear team APP has no label "Redy", which `repos[].required_labels` in factory.yml names (nor does the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
-        'Warning: app: the Linear team APP has no label "Reviewd", which `repos[].required_merge_labels` in factory.yml names (nor does the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
+        'Warning: app: the Linear team APP has no label "Redy", which `repos[].required_labels` in factory.yml names (nor does a parent team or the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
+        'Warning: app: the Linear team APP has no label "Reviewd", which `repos[].required_merge_labels` in factory.yml names (nor does a parent team or the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
       ]);
       expect(got.code).toBe((await cli(home, ['Ready', 'Redy', 'Reviewd'])).code);
     });

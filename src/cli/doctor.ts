@@ -1211,7 +1211,7 @@ function labelWarnings(projects: readonly Pick<ProjectConfig, 'id' | 'linearTeam
         .map(
           (label) =>
             `Warning: ${p.id}: the Linear team ${p.linearTeamKey} has no label "${label}", which \`repos[].${key}\` in factory.yml names ` +
-            '(nor does the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
+            '(nor does a parent team or the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
         ),
     ),
   );
