@@ -673,8 +673,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
     let problem: string | undefined;
     try {
       const fitted = fitDocuments(await this.d.tracker.attachedDocuments(t.ticketId));
-      documents = fitted.documents;
-      if (fitted.cut) problem = 'The documents attached to this ticket are too long for the agent: it reads them truncated.';
+      if (fitted.some((d) => d.cut)) problem = 'The documents attached to this ticket are too long for the agent: it reads them truncated.';
+      documents = fitted.length ? fitted : undefined;
     } catch (err) {
       if (isTransient(err)) throw err;
       documents = 'unread';
@@ -682,7 +682,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       this.log('warn', `documents of ${t.ticketId} unread: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (!problem) return documents;
-    this.log('warn', `${t.ticketId}: ${problem}`);
+    if (documents !== 'unread') this.log('warn', `${t.ticketId}: ${problem}`);
     try {
       if (!this.silenced(t.projectId, `the unread documents of ${t.ticketId}`)) await this.d.tracker.activity(sessionId, { type: 'thought', body: problem });
     } catch (err) {
@@ -1012,7 +1012,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         skill: job.skill,
         issue: { identifier: issue.identifier, title: issue.title, description: issue.description, url: issue.url },
         ...(project.replayed?.history ? { history: project.replayed.history } : {}),
-        ...(documents?.length ? { documents } : {}),
+        ...(documents ? { documents } : {}),
         branch: job.queue === 'dev' ? t.branch : undefined,
         prUrl: t.prUrl,
         spec: specShown && t.spec ? { version: t.spec.version, approved: !!t.spec.approval, text: formatSpec(t.spec.spec), ...(job.step === 'tests' && approvedProperties(t.spec) ? { properties: propertyFiles(t.ticketId, approvedProperties(t.spec)) } : {}) } : undefined,

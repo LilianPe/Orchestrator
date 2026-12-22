@@ -187,12 +187,11 @@ describe('documents attached to the ticket (ORC-508)', () => {
   it('cuts what is over the cap, all documents together, and says so', () => {
     const big = { title: 'Long', content: 'é'.repeat(DOCUMENTS_MAX) };
     const fitted = fitDocuments([big, doc]);
-    expect(fitted.cut).toBe(true);
-    expect(Buffer.byteLength(fitted.documents.map((d) => d.content).join(''))).toBeLessThanOrEqual(DOCUMENTS_MAX);
-    const out = buildPrompt({ skill: 'factory:intake', issue, documents: fitted.documents });
+    expect(Buffer.byteLength(fitted.map((d) => d.content).join(''))).toBeLessThanOrEqual(DOCUMENTS_MAX);
+    const out = buildPrompt({ skill: 'factory:intake', issue, documents: fitted });
     expect(out).toContain(`[… truncated: ${DOCUMENTS_MAX} more bytes]`);
     expect(out).toContain(`### Design\n[… truncated: ${Buffer.byteLength(doc.content)} more bytes]`);
-    expect(fitDocuments([doc])).toEqual({ documents: [doc], cut: false });
+    expect(fitDocuments([doc])).toEqual([doc]);
   });
 });
 
