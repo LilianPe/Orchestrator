@@ -112,6 +112,13 @@ describe('instance config', () => {
     expect(loadFactoryYml(home, {})?.repos?.[0]?.requiredLabels).toEqual(['Ready']);
   });
 
+  it('keeps the labels a repository requires to merge when it writes the entry back (ORC-510)', () => {
+    const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
+    writeFileSync(join(home, 'factory.yml'), 'repos:\n  - id: app\n    github: org/app\n    linear_team: REL\n    required_merge_labels: [Reviewed]\n');
+    saveInstance(home, { port: 4100, host: '127.0.0.1', relay: { kind: 'none' }, projects: effectiveInstance(loadFactoryYml(home, {})!).projects });
+    expect(loadFactoryYml(home, {})?.repos?.[0]?.requiredMergeLabels).toEqual(['Reviewed']);
+  });
+
   it('refuses to read or write the instance of a factory.yml that still lists projects, saying how to rewrite it (ORC-480)', () => {
     const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
     writeFileSync(join(home, 'factory.yml'), 'projects:\n  - { id: perso, repo_path: /code/perso, linear_team_key: REL }\n');

@@ -15,6 +15,7 @@ import { mayPublish, RECONCILE_MS, reconcileTicket } from '../core/engine.js';
 import { codeRunTokens, mergeTime, runMeasure } from '../core/measures.js';
 import { DAY_MS } from '../core/baseline.js';
 import { advancePlan, closePlan, planStepOfJob, startPlan, type PlanStep } from '../core/session-plan.js';
+import { carriesOne, quoted } from '../core/pickup.js';
 import { MERGE_PUSHED, upcast, upcastMergeRefusal, type MergeRefusal } from '../core/upcast.js';
 import { type LogicalState, type TicketState, SCHEMA_VERSION, TRUSTED } from '../core/types.js';
 import { VERIFY_CHECK } from '../core/verify.js';
@@ -808,9 +809,21 @@ export abstract class DaemonEffects extends DaemonChecks {
   }
 
   /**
+   * Why `repos[].required_merge_labels` (ORC-510) holds the merge back. Read in Linear now, never from what the factory last
+   * knew: a read that fails throws, so that the outbox retries the effect and nothing is merged.
+   */
+  private async mergeLabelRefusal(project: ProjectRuntime, ticketId: string): Promise<string | undefined> {
+    const required = project.requiredMergeLabels;
+    if (!required) return undefined;
+    const { labels } = await this.d.tracker.getIssue(ticketId);
+    if (carriesOne(required, labels)) return undefined;
+    return `the ticket has none of the labels this repository requires to merge (\`repos[].required_merge_labels\` in factory.yml): ${quoted(required)}. Add one of them, then move the ticket to Done again`;
+  }
+
+  /**
    * The `merge` effect (ORC-148). The forge is read first, as only it knows the checks of the reviewed commit: the
-   * PR still open, its head still that commit, its checks green. Then merged with that head imposed, so a push in
-   * between is refused by GitHub itself. A refusal reaches the human through `pr.merge_refused`, and is decided once:
+   * PR still open, its head still that commit, its checks green; then the ticket's labels, where the repository
+   * requires one. Then merged with that head imposed, so a push in between is refused by GitHub itself. A refusal reaches the human through `pr.merge_refused`, and is decided once:
    * its mark, written before the event, makes a replay (a lost lease, a failed inbox write) send the same refusal
    * again (the inbox drops the copy by its id) instead of reading the forge anew, where checks green since would merge.
    */
@@ -844,17 +857,21 @@ export abstract class DaemonEffects extends DaemonChecks {
       reason = `the checks of the reviewed commit are not green (${pr.failedChecks.join(', ') || pr.checks}${unknown})`;
     }
     else {
-      // No check at all: the forge merges only in a repository with no CI (`mergePr`, `unchecked`).
-      // GitHub merges no draft: a Done is a merge decision, whatever became of the move's best effort (`prReady`).
-      await writer.markPrReady(project.github, t.prNumber);
-      const res: MergeResult = await writer.mergePr(project.github, t.prNumber, sha, pr.checks === 'none' ? { unchecked: true } : undefined);
-      if (res.merged) return res.deduplicated ? { deduplicated: true } : undefined;
-      headMoved = res.reason === 'head_moved';
-      reason = res.reason === 'head_moved'
-        ? MERGE_PUSHED
-        : res.reason === 'checks_missing'
-          ? 'no check ran on the reviewed commit, while the repository has a CI or the factory cannot check that it has none (CI not started yet, checks just appearing, or a GitHub App without the Actions read permission)'
-          : `GitHub refuses the merge (${res.message})`;
+      const unlabelled = await this.mergeLabelRefusal(project, t.ticketId);
+      if (unlabelled) reason = unlabelled;
+      else {
+        // No check at all: the forge merges only in a repository with no CI (`mergePr`, `unchecked`).
+        // GitHub merges no draft: a Done is a merge decision, whatever became of the move's best effort (`prReady`).
+        await writer.markPrReady(project.github, t.prNumber);
+        const res: MergeResult = await writer.mergePr(project.github, t.prNumber, sha, pr.checks === 'none' ? { unchecked: true } : undefined);
+        if (res.merged) return res.deduplicated ? { deduplicated: true } : undefined;
+        headMoved = res.reason === 'head_moved';
+        reason = res.reason === 'head_moved'
+          ? MERGE_PUSHED
+          : res.reason === 'checks_missing'
+            ? 'no check ran on the reviewed commit, while the repository has a CI or the factory cannot check that it has none (CI not started yet, checks just appearing, or a GitHub App without the Actions read permission)'
+            : `GitHub refuses the merge (${res.message})`;
+      }
     }
     const refusal: MergeRefusal = { reason, headMoved };
     await this.d.store.setMeta(mark, JSON.stringify(refusal));

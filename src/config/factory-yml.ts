@@ -32,6 +32,8 @@ export interface ProjectConfig {
   authz?: { maintainers: string[]; validators: string[]; githubLogins: Record<string, string> };
   /** The labels one of which a ticket carries to be started (ORC-509), `required_labels`: the server's file, out of a run's reach. */
   requiredLabels?: string[];
+  /** The labels one of which a ticket carries for its Done to merge its PR (ORC-510), `required_merge_labels`. */
+  requiredMergeLabels?: string[];
   /** `none` (ORC-231): nothing of the project leaves the factory, its effects are kept as artifacts of its runs. */
   effects?: 'none';
   /** The preset its runs follow (ORC-231): `factory/fantome` replays closed tickets, at the Rapide level, always without effects. */
@@ -342,6 +344,8 @@ const SECTIONS: Record<string, string[]> = {
 };
 /** The instance keys (ORC-199): what `loadInstance` reads and `saveInstance` writes, without the rest of the file. */
 const INSTANCE_KEYS = ['port', 'host', 'public_url', 'dev', 'relay', 'repos', 'knowledge'];
+const labelList = z.array(z.string().trim().min(1)).min(1).optional();
+
 const repoSchema = z.strictObject({
   id: z.string().min(1),
   github: z.string(),
@@ -353,7 +357,8 @@ const repoSchema = z.strictObject({
       github_logins: z.record(z.string().min(1), z.string().min(1)).default({}),
     })
     .optional(),
-  required_labels: z.array(z.string().trim().min(1)).min(1).optional(),
+  required_labels: labelList,
+  required_merge_labels: labelList,
   effects: z.literal('none').optional(),
   preset: z.literal(FANTOME).optional(),
   env: z.record(z.string(), z.unknown()).optional(),
@@ -662,7 +667,7 @@ export function parseFactoryYml(
   const repos = shaped('repos', r['repos'], z.array(repoSchema));
   if (repos) {
     const ids = new Map<string, number>();
-    out.repos = repos.map(({ linear_team, authz, required_labels, env, secrets, ...repo }, i) => {
+    out.repos = repos.map(({ linear_team, authz, required_labels, required_merge_labels, env, secrets, ...repo }, i) => {
       if (!REPO.test(repo.github)) violations.push(`repos[${i}].github: \`<org>/<repo>\` expected`);
       // The key of its tickets and labels: two entries of one id would share them.
       const first = ids.get(repo.id);
@@ -681,6 +686,7 @@ export function parseFactoryYml(
         linearTeamKey: linear_team,
         ...(authz ? { authz: { maintainers: authz.maintainers, validators: authz.validators, githubLogins: authz.github_logins } } : {}),
         ...(required_labels ? { requiredLabels: required_labels } : {}),
+        ...(required_merge_labels ? { requiredMergeLabels: required_merge_labels } : {}),
         ...(env ? { env: read('env', env, (path, v) => value(path, v)) } : {}),
         ...(secrets ? { secrets: read('secrets', secrets, reference) } : {}),
       };

@@ -122,13 +122,14 @@ export function currentProjectIds(home: string, fallback: readonly string[]): re
 }
 
 /** A repository as factory.yml writes it (ORC-480), without the daemon's keys (`repoNodes`). */
-function projectYml({ id, github, linearTeamKey, authz, requiredLabels, effects, preset }: ProjectConfig): Record<string, unknown> {
+function projectYml({ id, github, linearTeamKey, authz, requiredLabels, requiredMergeLabels, effects, preset }: ProjectConfig): Record<string, unknown> {
   return {
     id,
     github,
     linear_team: linearTeamKey,
     ...(authz ? { authz: { maintainers: authz.maintainers, validators: authz.validators, github_logins: authz.githubLogins } } : {}),
     ...(requiredLabels ? { required_labels: requiredLabels } : {}),
+    ...(requiredMergeLabels ? { required_merge_labels: requiredMergeLabels } : {}),
     ...(effects ? { effects } : {}),
     ...(preset ? { preset } : {}),
   };
