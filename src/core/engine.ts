@@ -2153,7 +2153,7 @@ export const ACK_BODY = 'Got it.';
  * blocked says why.
  */
 function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | undefined): void {
-  const { ack, linearSessionId, kind, commentId, waitedIn } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string; waitedIn?: string };
+  const { ack, linearSessionId, kind, commentId, waitedAcked } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string; waitedAcked?: true };
   if (!ack || !linearSessionId) return;
   if (out.effects.some((e) => e.kind === 'activity' && e.linearSessionId === linearSessionId)) return;
   // A command of a reply is answered by what it does: `/stop` says so in the ticket's session, whichever one it came from.
@@ -2162,8 +2162,8 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   const plan = delegation && out.effects.some((e) => e.kind === 'start_run');
   // A mention that asks a question keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
   let body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
-  // Out of a wait held in another project: the comment was written there, on the same ticket.
-  const silent = delegation && (!!state?.acked || !!waitedIn);
+  // `waitedAcked`: out of a wait held in another project, where the comment was written, on the same ticket.
+  const silent = delegation && (!!state?.acked || !!waitedAcked);
   if (delegation) {
     const after = afterDecision(state, event, out);
     // Blocked before it, or answered with no comment: the ack is where the person who delegated reads that nothing starts.
