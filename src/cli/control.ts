@@ -193,9 +193,12 @@ export async function runDryRunCommand(d: ControlDeps, projectId: string, at: Dr
   const query = new URLSearchParams(Object.entries(at).filter(([, v]) => v !== undefined)).toString();
   const res = await ask(d, `/api/projects/${encodeURIComponent(projectId)}/dry-run${query && `?${query}`}`, { method: 'POST' }, { slow: true });
   if (!res) return 1;
+  // What code that may not be reviewed printed (ORC-524): no control character of it reaches the terminal, and none of its
+  // line breaks starts a line that would read as one of the CLI's.
+  const out = (line: string) => d.out(line.replace(/[\r\n]+/g, ' ').replace(CONTROL, ''));
   if (!res.ok) {
     const { error } = (await res.json().catch(() => ({}))) as { error?: string };
-    d.out(`No dry run recorded (${res.status}): ${error ?? 'the daemon refuses it'}.`);
+    out(`No dry run recorded (${res.status}): ${error ?? 'the daemon refuses it'}.`);
     return 1;
   }
   const run = (await res.json()) as DryRun;
@@ -205,14 +208,12 @@ export async function runDryRunCommand(d: ControlDeps, projectId: string, at: Dr
     d.out(`The daemon ran the dry run of the default branch instead, and recorded it (${verdict}): restart it, then run this again.`);
     return 1;
   }
-  // The output of code that may not be reviewed (ORC-524): no control character of it reaches the terminal.
-  const out = (line: string) => d.out(line.replace(/\r\n?/g, '\n').replace(CONTROL, ''));
   const sha = run.sha.slice(0, 12);
   const on = run.branch !== undefined ? `branch ${run.branch} (${sha})` : run.target === 'commit' ? `commit ${sha}` : sha;
   out(`Dry run of ${projectId} on ${on}: ${verdict}${run.commands.length ? ` (${run.commands.join(' · ')})` : ''}.`);
   for (const b of run.breaks) {
     out(`  ${b.kind}, ${b.step} \`${b.command}\`: ${b.detail}`);
-    for (const line of b.output.split('\n').filter((l) => l.trim())) out(`    | ${line}`);
+    for (const line of b.output.split(/\r\n?|\n/).filter((l) => l.trim())) out(`    | ${line}`);
   }
   if (run.target === 'commit') out(`The tickets of ${projectId} are not affected: only the dry run of the default branch gates them.`);
   else if (verdict === 'red') out(`The tickets of ${projectId} are refused while its dry run is red: fix what breaks, then run this again. A ticket it refused starts on a reply once it is green.`);

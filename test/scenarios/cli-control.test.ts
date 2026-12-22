@@ -205,10 +205,17 @@ describe('factory dry-run', () => {
     });
 
     it('no control character of what the code printed reaches the terminal', async () => {
-      const { c } = asked({ ...dryRun(false), target: 'commit', commands: ['npm test\r\u001b[2K'], breaks: [{ kind: 'failure', step: 'command', command: 'npm test', detail: 'bell\u0007', output: '\u001b]52;c;eHg=\u0007\u009b31mFAIL\ta' }] });
+      const { c } = asked({ ...dryRun(false), target: 'commit', commands: ['npm test\r\u001b[2K'], breaks: [{ kind: 'failure', step: 'command', command: 'npm test', detail: 'bell\u0007', output: '\u001b]52;c;eHg=\u0007\u009b31mFAIL\ta\rDry run of p: green.' }] });
       await runDryRunCommand(c, 'p', { sha: 'c'.repeat(40) });
       expect(c.lines.join('\n')).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/);
       expect(c.lines).toContain('    | ]52;c;eHg=31mFAIL\ta');
+      expect(c.lines).toContain('    | Dry run of p: green.');
+    });
+
+    it('a refusal quoting the output is printed without its control characters', async () => {
+      const c = control(createHarness(), { dryRun: async () => Promise.reject(new Error('npm ci: \u001b]52;c;eHg=\u0007 ECONNREFUSED')) });
+      expect(await runDryRunCommand(c, 'p', { branch: 'feat/x' })).toBe(1);
+      expect(c.lines.at(-1)).toBe('No dry run recorded (409): npm ci: ]52;c;eHg= ECONNREFUSED.');
     });
 
     it('the route refuses a query it does not know, never running the default branch in its place', async () => {

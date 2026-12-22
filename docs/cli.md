@@ -141,7 +141,8 @@ The tickets of app are not affected: only the dry run of the default branch gate
 With `--sha`, the first line says `on commit 9c4e7a12f0b3`. Such a dry run, green or red, changes neither the project's state nor
 the acceptance of its tickets, and gets no secret. A commit or a branch the forge does not hold is said
 (`No dry run recorded (409): the branch feat/nope is not on the forge.`), and the command exits 1; so is a short sha or a name git
-does not take for a branch (400). It waits for no other dry run.
+does not take for a branch (400). It waits for the other dry runs of the project's commits and branches, which run one at a
+time, never for the default branch's.
 
 ### `factory replay <journal.json | directory>...` (ORC-174)
 
