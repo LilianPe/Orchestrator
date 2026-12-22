@@ -78,6 +78,14 @@ describe('parseRepoConfig (.factory/config.yml, ORC-209)', () => {
       expect(parseRepoConfig('pr_title: { pattern: "{id} [{scope}] {title}" }').prTitle).toEqual({ pattern: '{id} [{scope}] {title}', scopes: [] });
     });
 
+    it('takes `default` in `scopes` as the scope of a ticket with none of the labels, as `branches.types` does', () => {
+      expect(parseRepoConfig('pr_title: { pattern: "{id} ({scope})", scopes: { API: api, default: core } }').prTitle).toEqual({
+        pattern: '{id} ({scope})',
+        scopes: [['API', 'api']],
+        scopeFallback: 'core',
+      });
+    });
+
     it('refuses a {scope} in two pairs of brackets, which would leave the outer ones empty', () => {
       expect(refused('[({scope})] {id} {title}').join()).toContain('pr_title.pattern: {scope} must be written as ({scope}) or [{scope}]');
     });

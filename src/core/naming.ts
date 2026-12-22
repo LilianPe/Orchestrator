@@ -160,6 +160,8 @@ export interface PrTitleNaming {
   pattern: string;
   /** Label to scope, in the repository's order, as `BranchNaming.types`. */
   scopes: BranchNaming['types'];
+  /** `scopes.default`: the scope of a ticket with none of the labels, as `BranchNaming.fallback`. Absent: no scope. */
+  scopeFallback?: string;
 }
 
 const TITLE_VARIABLES = ['type', 'scope', 'id', 'title'];

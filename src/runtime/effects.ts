@@ -95,7 +95,7 @@ export abstract class DaemonEffects extends DaemonChecks {
     const config = (await this.d.store.getRun(runId))?.repoConfig;
     if (!config?.prTitle) return {};
     const { labels } = project.replayed?.issue ?? (await this.d.tracker.getIssue(t.ticketId));
-    const scope = labelled(labels, config.prTitle.scopes);
+    const scope = labelled(labels, config.prTitle.scopes) ?? config.prTitle.scopeFallback;
     return { titleFormat: { pattern: config.prTitle.pattern, type: branchType(labels, config.branches), ...(scope ? { scope } : {}) } };
   }
 

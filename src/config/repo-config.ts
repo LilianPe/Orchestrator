@@ -294,7 +294,10 @@ function branchesOf(raw: unknown, violations: string[], defaultBranch: string | 
   return naming;
 }
 
-/** `pr_title` (ORC-511): `pattern` over {type}, {scope}, {id} and {title}, `scopes` from a Linear label to a scope. */
+/**
+ * `pr_title` (ORC-511): `pattern` over {type}, {scope}, {id} and {title}, `scopes` from a Linear label to a scope, `default`
+ * the scope of a ticket with none of them.
+ */
 function prTitleOf(raw: unknown, violations: string[]): PrTitleNaming | undefined {
   if (raw === undefined || raw === null) return undefined;
   const res = z.strictObject({ pattern: z.string().min(1), scopes: z.record(z.string(), z.string().trim().min(1)).optional() }).safeParse(raw);
@@ -304,7 +307,8 @@ function prTitleOf(raw: unknown, violations: string[]): PrTitleNaming | undefine
   }
   const { pattern, scopes } = res.data;
   for (const e of prTitleErrors(pattern)) violations.push(`pr_title.pattern: ${e}`);
-  return { pattern, scopes: Object.entries(scopes ?? {}) };
+  const fallback = scopes?.['default'];
+  return { pattern, scopes: Object.entries(scopes ?? {}).filter(([label]) => label !== 'default'), ...(fallback ? { scopeFallback: fallback } : {}) };
 }
 
 function networkOf(raw: unknown, violations: string[]): RepoConfig['network'] {
