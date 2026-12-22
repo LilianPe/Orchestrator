@@ -327,6 +327,8 @@ Under compose, this state is in Postgres, not in a file.
 
 ## Updating
 
+A runner image built on another Node ([the Node version](repository-configuration.md#the-node-version)) takes its `--build-arg NODE_VERSION=…` again in the first build below.
+
 ```bash
 git pull
 docker build -f docker/runner.Dockerfile -t "$FACTORY_RUNNER_IMAGE" docker
