@@ -454,7 +454,7 @@ export class Daemon extends DaemonLaunch {
       if (sandboxes && !sandbox) return false;
       // The limits it was launched with: the ticket's token budget may have lowered the job's (ORC-340).
       const bounds = stagnationBounds(project.workflow, job);
-      handle = runner.attach({ runId: run.id, limits: run.limits ?? job.limits, model: job.model, elapsedMs: clock.now() - run.startedAt, env: this.d.agentEnv(run), ...bounds });
+      handle = runner.attach({ runId: run.id, limits: run.limits ?? job.limits, model: run.labels?.model ?? job.model, elapsedMs: clock.now() - run.startedAt, env: this.d.agentEnv(run), ...bounds });
       if (!handle) return false;
       await store.renewRun(run.id, clock.now() + RUN_LEASE_MS, run.leaseToken);
       // Its slot, in the memory of this process. Over a capacity lowered meanwhile, it goes on all the same.

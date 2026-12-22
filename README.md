@@ -4,7 +4,7 @@ Coding agent orchestrator: a Linear ticket delegated to the agent becomes a PR, 
 
 - The factory runs as a daemon (`factory up`) connected to **Linear** (OAuth agent application + webhooks) and to **GitHub** (the factory's GitHub App).
 - Each delegated ticket gets its own git worktree and a headless **Claude Code** session, resumed from run to run (feedback, CI, review).
-- Behavior (events, jobs, models, limits, checks) is the `factory/default` preset, compiled in the code; a repository adds its commands, checks and limits in `.factory/config.yml`, never removes any. The agents' instructions live in a skills pack, not in the core.
+- Behavior (events, jobs, models, limits, checks) is the `factory/default` preset, compiled in the code, whose models the instance's `factory.yml` may replace; a repository adds its commands, checks and limits in `.factory/config.yml`, never removes any. The agents' instructions live in a skills pack, not in the core.
 - Humans stay in control: only they merge, the agent asks its questions in Linear, and a shared knowledge base, edited by humans, is read by the agents.
 
 ## Prerequisites

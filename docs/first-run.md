@@ -110,7 +110,7 @@ It ends with `Configuration written.` and its next steps. It wrote `FACTORY_HOME
 
 Run again, `factory init` erases nothing (ORC-83): an empty answer keeps the team key and the stored Linear values (and « Connect Linear »'s tokens, as long as the client ID is the same), the repository's entry keeps its id, its roles, its `env` and its `secrets` (found by the GitHub repository the clone's `origin` names, ORC-480), and of an existing `factory.yml` it writes only the repositories and the webhook relay, the rest of the file and its comments kept (`… factory.yml: its repositories and webhook relay written, the rest kept as it is.`). A new client ID asks for its secrets: nothing of the old application is kept.
 
-`FACTORY_HOME/factory.yml` is read whole by `factory up` and `factory doctor` with the daemon's environment, by `factory validate` for its budgets, `max_diff` and tools, and by the other commands for its port and repositories alone. The one `init` wrote:
+`FACTORY_HOME/factory.yml` is read whole by `factory up` and `factory doctor` with the daemon's environment, by `factory validate` for its budgets, `max_diff`, tools and `claude` (accounts left unread), and by the other commands for its port and repositories alone. The one `init` wrote:
 
 ```yaml
 # Written by factory init: every secret is a reference, read from the daemon's environment.
@@ -124,6 +124,8 @@ claude:
       token: env:CLAUDE_CODE_OAUTH_TOKEN
   active: main
   default_model: claude-sonnet-5-5
+  per_step:
+    review: claude-opus-5-5
 budgets:
   per_step_tokens: off
   per_ticket_tokens: 5000000
@@ -159,7 +161,7 @@ repos:
 
 With a `public_url`, the App's steps give its webhook URL, optional: if you enable it, add `webhook_secret: env:GH_WEBHOOK_SECRET` under `github` and export it (`init` does not write it: an unset variable stops the daemon). `concurrency` is left to its default; `concurrency: 1` keeps a first run to one ticket at a time. The ticket cap is a first one, to calibrate (ORC-216).
 
-`claude.runtime` and `claude.default_model` are required once `claude` is there. The budgets: `factory validate` refuses a step cap left unset, and the daemon warns without a ticket cap; `per_step_tokens: off` with a ticket cap is the simplest accepted choice for a first run ([`configuration.md`](configuration.md#factoryyml-orc-209)).
+`claude.runtime` and `claude.default_model` are required once `claude` is there. `default_model` sets the model of every step `per_step` does not name, so `init` names the review's. The budgets: `factory validate` refuses a step cap left unset, and the daemon warns without a ticket cap; `per_step_tokens: off` with a ticket cap is the simplest accepted choice for a first run ([`configuration.md`](configuration.md#factoryyml-orc-209)).
 
 Then export the daemon's environment in the shell that will run `factory up` and `factory doctor`:
 
@@ -183,13 +185,13 @@ export FACTORY_DATABASE_URL=postgres://user:password@host:5432/database   # requ
 factory validate
 ```
 
-Expected: `.factory/config.yml valid: it only adds checks or prohibitions to the baseline.`, `Disabled in factory.yml: budgets.per_step_tokens.`, the tools of each agent step, and, with the budgets above, `No worst case of factory/default in tokens: budgets.per_step_tokens is disabled.`, exit code `0`.
+Expected: `.factory/config.yml valid: it only adds checks or prohibitions to the baseline.`, `Disabled in factory.yml: budgets.per_step_tokens.`, the tools of each agent step, the model of each step (the review on `claude-opus-5-5`), and, with the budgets above, `No worst case of factory/default in tokens: budgets.per_step_tokens is disabled.`, exit code `0`.
 
 If it breaks:
 
 - `Budgets of factory/default refused:` then one `not set` line per step: `factory.yml` has no `budgets`, or not in the daemon's `FACTORY_HOME`.
 - `worst case … exceeds budgets.per_ticket_tokens`: per-step caps whose worst case passes the ticket cap; raise the ticket cap, or lower the step caps.
-- `factory.yml refused:`: its `budgets`, `max_diff` or `tools`, the only sections `validate` reads. The rest of the file (`claude`, `github`, the `env:` references) is checked by `factory doctor` and `factory up`.
+- `factory.yml refused:`: its `budgets`, `max_diff`, `tools` or `claude` (its accounts left unread), the only sections `validate` reads. The rest of the file (the accounts, `github`, the `env:` references) is checked by `factory doctor` and `factory up`.
 
 ### `factory doctor`
 
@@ -264,6 +266,7 @@ The lines to read in its log (taken from a start on a scratch repository):
 ```text
 [factoryd] store: Postgres (Drizzle migrations applied)
 [factoryd] Disabled in factory.yml: budgets.per_step_tokens.
+[factoryd] Models of each step: intake claude-sonnet-5-5, spec_draft claude-sonnet-5-5, tests claude-sonnet-5-5, build claude-sonnet-5-5, review claude-opus-5-5, fix claude-sonnet-5-5, rebase claude-sonnet-5-5, ask claude-sonnet-5-5.
 [factoryd] GitHub forge: GitHub App <id> (installation tokens limited to the run's repository, installation resolved per repository)
 [factoryd] Linear not connected: open http://localhost:4100/oauth/start
 [factoryd] GitHub webhooks refused: neither github.webhookSecret nor GH_WEBHOOK_SECRET; only the reconciliation every 5 min follows GitHub.
