@@ -24,7 +24,7 @@ Linear and GitHub call the server directly, in HTTPS (ORC-221): `<public_url>/we
 - **the host's reverse proxy** (the default): the server's own nginx, Caddy, Traefik or Apache, the operator's choice, forwards the public name to `http://127.0.0.1:4100`;
 - **the `caddy` service** of `compose.yaml`, for a server without one: `docker compose --profile tls up -d` (or `COMPOSE_PROFILES=tls` in `.env`). It takes ports 80 and 443 and a Let's Encrypt certificate for `FACTORY_PUBLIC_HOST` (`docker/Caddyfile`), and refuses to start without it.
 
-A server with no port open to the internet takes the first one, behind [Tailscale Funnel](#with-no-open-port-tailscale-funnel).
+A server with no port open to the internet takes the first one, behind [Tailscale Funnel](#with-no-open-port-tailscale-funnel); `tailscaled` then holds the certificate, not the proxy.
 
 What the proxy must do, and nothing more:
 
@@ -84,7 +84,7 @@ Internet ──HTTPS──> Funnel relay ──HTTPS──> tailscaled ──HTT
 
 **This example has not been tried on a real server**: it follows the documentation of Tailscale and Caddy, and, for the `Host`, the source of Tailscale.
 
-1. Caddy: replace the content of `/etc/caddy/Caddyfile` with this, then `sudo systemctl reload caddy`. The site address is a port alone: Caddy then asks for no certificate and takes any `Host`, the public name included, and passes it on. `bind` keeps it on the loopback. `4100` is `FACTORY_LOOPBACK_PORT` if it is set.
+1. Caddy: add this block to `/etc/caddy/Caddyfile`, in place of the default `:80` site and of a public site of the factory (other sites stay), then `sudo systemctl reload caddy`. The site address is a port alone: Caddy then asks for no certificate and takes any `Host`, the public name included, and passes it on. `bind` keeps it on the loopback. `4100` is `FACTORY_LOOPBACK_PORT` if it is set.
 
    ```caddyfile
    :4180 {
@@ -105,11 +105,15 @@ Internet ──HTTPS──> Funnel relay ──HTTPS──> tailscaled ──HTT
    sudo tailscale funnel --https=443 off  # to unpublish
    ```
 
-3. Set `public_url` in `data/factory.yml` to the URL Funnel printed, and use that URL for the Linear application, the GitHub App and their webhooks ([First start](#first-start)):
+   On port 8443 or 10000 instead, add `--https=8443` (or `--https=10000`) to the first command, and give that port to the last one.
+
+3. Set `public_url` in `data/factory.yml` to the URL Funnel printed, without a trailing `/`, and use that URL for the Linear application, the GitHub App and their webhooks ([First start](#first-start)):
 
    ```yaml
    public_url: https://usine.mon-tailnet.ts.net
    ```
+
+   On a factory already running, `data/` is modified from a container only ([First start](#first-start)), and `public_url` is read at start: `docker compose restart factoryd`.
 
 4. Check from a machine outside the tailnet (the public name may take up to 10 minutes to resolve):
 
