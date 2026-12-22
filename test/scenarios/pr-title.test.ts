@@ -29,6 +29,10 @@ describe("the title of the factory's PR", () => {
     expect(await published(MODEL, [])).toEqual(['feat: Export CSV (REL-1)']);
   });
 
+  it('gives a ticket with no label of the scopes their `default`', async () => {
+    expect(await published(MODEL.replace('API: api', 'API: api, default: core'), [])).toEqual(['feat(core): Export CSV (REL-1)']);
+  });
+
   it("takes the model the run's launch read: a merge on the default branch meanwhile changes nothing", async () => {
     expect(await published(MODEL, ['API'], '')).toEqual(['feat(api): Export CSV (REL-1)']);
   });
