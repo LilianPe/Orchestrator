@@ -110,6 +110,7 @@ describe('ContainerSandboxProvider.create', () => {
       '--pids-limit', '512', '--memory', '4g', '--memory-swap', '4g', '--cpus', String(defaultLimits().cpus),
       '--user', '1000:1000',
       '-e', 'HOME=/home/factory',
+      '-e', 'NODE_OPTIONS=--max-old-space-size=3072',
       '--mount', 'type=bind,source=/home/d/wt/orc-1,target=/work',
       '--mount', 'type=bind,source=/h/.git,target=/h/.git,readonly',
       '--workdir', '/work',
@@ -137,6 +138,19 @@ describe('ContainerSandboxProvider.create', () => {
     const none = empty();
     await new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: none.exec, limits: {} }).create(req());
     expect(runArgs(none.calls).filter((x) => /^--(pids-limit|memory|memory-swap|cpus)$/.test(x))).toEqual([]);
+  });
+
+  it.each([['10g', 7680], ['10G', 7680], ['4096m', 3072], ['1048576k', 768], ['1073741824b', 768], ['1073741824', 768]])(
+    'gives Node a heap of three quarters of the memory limit %s, in MiB (ORC-520)', async (memory, heap) => {
+      const e = empty();
+      await new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: e.exec, limits: { memory } }).create(req());
+      expect(envOf(runArgs(e.calls)).filter((v) => v.startsWith('NODE_OPTIONS='))).toEqual([`NODE_OPTIONS=--max-old-space-size=${heap}`]);
+    });
+
+  it('leaves Node its own heap without a memory limit (ORC-520)', async () => {
+    const e = empty();
+    await new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: e.exec, limits: { pids: 64, cpus: 1 } }).create(req());
+    expect(runArgs(e.calls).some((x) => x.startsWith('NODE_OPTIONS'))).toBe(false);
   });
 
   it('asks for no more cpus than the host has: 2 at most', () => {

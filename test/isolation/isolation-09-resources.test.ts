@@ -21,6 +21,13 @@ describe.skipIf(!enabled)(`resource exhaustion (${cli}, isolation n° 9)`, () =>
     ]);
   });
 
+  it('gives Node a heap that follows the 4 GiB limit: three quarters of it, plus its young generation (ORC-520)', async () => {
+    const { id } = await defaults.create();
+    const heap = Number((await defaults.sh(id, `node -p 'require("v8").getHeapStatistics().heap_size_limit'`)).stdout) / 1024 ** 2;
+    expect(heap).toBeGreaterThanOrEqual(3072);
+    expect(heap).toBeLessThan(3584);
+  });
+
   it('stops a fork bomb at its pids limit, the neighbour still answering', async () => {
     const [a, b] = await Promise.all([small.create(), small.create()]);
     // More sleepers than the limit: the shell's forks start failing once it is reached. The sleepers write
