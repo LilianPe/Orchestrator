@@ -280,6 +280,8 @@ The GitHub webhooks line is expected locally: a merge or a CI verdict then reach
 | `Warning: no Claude token (claude.active in factory.yml, or CLAUDE_CODE_OAUTH_TOKEN): sandboxed runs will not be able to authenticate.` | item 7 not in the daemon's environment |
 | `Warning: <project>: no spec validator …` | item 11 |
 | `error: sandboxes not listed, … spawn podman ENOENT` | Podman is not on the daemon's `PATH` |
+| `Permission denied on the engine socket (FACTORY_ENGINE_SOCKET on the server): …` and exit `1` | under `docker compose` only: a `docker` group on the server owns the rootless socket ([`deployment.md`](deployment.md#the-engine-socket)) |
+| `Engine unreachable through docker: …` and exit `1` | under `docker compose` only: the rootless engine is stopped, or `FACTORY_ENGINE_SOCKET` is not its socket |
 
 Then open `http://localhost:4100`, click **Connect Linear** and authorize the application: « Linear is connected. You can close this tab. ». The factory creates the missing statuses of the team (Todo, Spec, In Progress, Human Review, AI Review, Done) and the `Bloqué` label.
 

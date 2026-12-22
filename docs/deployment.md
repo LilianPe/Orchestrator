@@ -215,12 +215,40 @@ docker compose exec factoryd node dist/src/cli/factory.js doctor /srv/factory/re
 
 Acceptance run: [`acceptance.md`](acceptance.md#8-docker-criterion-8).
 
+## The engine socket
+
+`factoryd` runs as `node` and opens the rootless socket through group 0 (`group_add: ["0"]` in `compose.yaml`): in the container, the socket belongs to uid 0, group 0, mode `0660`.
+
+**A `docker` group on the server breaks this.** `dockerd`, the rootless one included, gives its socket to the group `docker` when `/etc/group` has one: the socket is then no longer group 0, and `factoryd` is refused. `factoryd` does not start, and `docker compose logs factoryd` says:
+
+```text
+permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+Permission denied on the engine socket (FACTORY_ENGINE_SOCKET on the server): factoryd reaches it through group 0, …
+```
+
+Tell the rootless engine to keep its socket to group 0: in `~/.config/docker/daemon.json` of the engine's user (create the file, or add the key to the settings it already holds):
+
+```json
+{ "group": "root" }
+```
+
+Then restart the engine, and start the stack again:
+
+```bash
+systemctl --user restart docker
+docker compose up -d
+```
+
+`root` here is the group inside the engine's user namespace, which is that user's own group on the server: it opens nothing to the server's `root`. If the refusal stays, check that `FACTORY_ENGINE_SOCKET` is the rootless engine's socket (`/run/user/<uid>/docker.sock`), not `/var/run/docker.sock`.
+
+A socket that is absent, or an engine that is stopped, is said otherwise: `Engine unreachable through docker: …`, after the CLI's own error.
+
 ## What is only proven on the server
 
 The stack ran once under Docker Desktop, which is not rootless. These points remain to be checked by the acceptance run, on the server (ORC-126):
 
 - starting on a rootless engine (detection looks for `rootless` in `docker info`);
-- uid 1000's access to the rootless socket through its group 0 (`group_add`);
+- uid 1000's access to the rootless socket through its group 0 (`group_add`), and the refusal's message with a `docker` group ([The engine socket](#the-engine-socket));
 - owners under the sub-uids: `factoryd`, `proxy` and the runners under the same uid, a run socket in `0600` opened by the runner;
 - preparing the directories above;
 - `factoryd` published on the host's loopback by a rootless engine, and a webhook of Linear and of GitHub arriving through the host's reverse proxy;
