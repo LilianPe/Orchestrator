@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { disabledControls, FactoryYmlError, modelsOf, ticketCapOf, type FactoryLimits } from '../config/factory-yml.js';
+import { disabledControls, FactoryYmlError, ticketCapOf, type FactoryLimits } from '../config/factory-yml.js';
 import { parseRepoConfig, REPO_CONFIG_DIR, REPO_CONFIG_PATH, RepoConfigError, ticketTokenCap, type RepoConfig } from '../config/repo-config.js';
 import { runTools } from '../network/levels.js';
 import { checkBudgets } from '../presets/budget.js';
@@ -95,7 +95,7 @@ function validateTools(config: RepoConfig, yml: FactoryLimits | undefined, out: 
 
 /** The model of each step, as the daemon launches it, refused as it refuses it at load (ORC-538). */
 function validateModels(yml: FactoryLimits | undefined, out: (line: string) => void): number {
-  const models = modelsOf(yml?.claude);
+  const models = yml?.models;
   let lines: [string, string][];
   try {
     lines = stepModels(defaultWorkflow({ models }));

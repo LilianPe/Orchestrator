@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, renameSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FactoryYmlError, loadFactoryLimits, type FactoryYml } from '../config/factory-yml.js';
+import { FactoryYmlError, loadFactoryLimits, type FactoryLimits, type FactoryYml } from '../config/factory-yml.js';
 import { factoryDefault } from '../presets/factory-default.js';
 import { isAgentStep } from '../presets/preset.js';
 import { stepTools } from '../presets/tools.js';
@@ -26,7 +26,7 @@ function repo(config?: string): string {
   return dir;
 }
 
-function run(checkout: string, yml: FactoryYml | undefined = budgeted()): { code: number; out: string[] } {
+function run(checkout: string, yml: FactoryLimits | undefined = budgeted()): { code: number; out: string[] } {
   const out: string[] = [];
   return { code: runValidateCommand({ checkout, out: (l) => out.push(l), factoryYml: () => yml }), out };
 }
@@ -271,10 +271,7 @@ describe('factory validate: the tools of each step (ORC-383)', () => {
 });
 
 describe('factory validate, the models (ORC-538)', () => {
-  const claude = (defaultModel: string, perStep?: Record<string, string>): FactoryYml => ({
-    ...budgeted(),
-    claude: { runtime: 'claude-code', accounts: [], active: 'a', defaultModel, ...(perStep ? { perStep } : {}) },
-  });
+  const claude = (defaultModel: string, perStep?: Record<string, string>): FactoryLimits => ({ ...budgeted(), models: { default: defaultModel, perStep } });
 
   it('shows the model of each step, without a warning when the review keeps its own', () => {
     const { code, out } = run(repo(), claude('m-default', { review: 'claude-opus-5-5' }));
@@ -307,6 +304,6 @@ describe('factory validate, the models (ORC-538)', () => {
   it("reads them from factory.yml without its accounts' secrets", () => {
     const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
     writeFileSync(join(home, 'factory.yml'), 'claude: { runtime: claude-code, default_model: m, per_step: { review: r }, active: a, accounts: [{ name: a, token: env:UNSET_CLAUDE_TOKEN }] }\n');
-    expect(loadFactoryLimits(home).claude).toEqual({ defaultModel: 'm', perStep: { review: 'r' } });
+    expect(loadFactoryLimits(home).models).toEqual({ default: 'm', perStep: { review: 'r' } });
   });
 });
