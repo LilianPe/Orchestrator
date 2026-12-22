@@ -124,13 +124,12 @@ export function missingStatusWarning(p: { id: string; teamKey: string }, states:
 }
 
 /**
- * What a job takes from its agent step. The step sets the effort, `factory.yml` may change it and the job's model; the
- * step's turns are a ceiling that `factory.yml` only lowers, as a step only narrows the network.
+ * What a job takes from its agent step. The step sets the effort, `factory.yml` may change it; the step's turns are a
+ * ceiling that `factory.yml` only lowers, as a step only narrows the network.
  */
-function fromStep(step: AgentStep, model: string, own: RunLimits, settings: StepSettings): Pick<JobSpec, 'model' | 'effort' | 'limits' | 'network' | 'tools'> {
+function fromStep(step: AgentStep, own: RunLimits, settings: StepSettings): Pick<JobSpec, 'effort' | 'limits' | 'network' | 'tools'> {
   const tokens = settings.budgets?.perStepTokens?.[step.id];
   return {
-    model: settings.models?.perStep?.[step.id] ?? settings.models?.default ?? model,
     network: step.network,
     tools: settings.tools?.perStep?.[step.id] ?? stepTools(step),
     effort: settings.effort?.perStep?.[step.id] ?? step.effort,
@@ -163,8 +162,8 @@ function jobOf(p: Preset, name: string, b: Binding, perRun: RunLimits, settings:
   const _none: Record<string, never> = rest;
   const red = redOf(p, step);
   return {
-    name, step: step.id, queue, model, workspace, session, skill: skillOf(step, b), lens, cause, input, verify: [], repoChecks,
-    pickup, structuredOutput, red, ...fromStep(step, model, perRun, settings),
+    name, step: step.id, queue, model: settings.models?.perStep?.[step.id] ?? settings.models?.default ?? model, workspace, session, skill: skillOf(step, b), lens, cause, input, verify: [], repoChecks,
+    pickup, structuredOutput, red, ...fromStep(step, perRun, settings),
   };
 }
 
