@@ -34,7 +34,7 @@ or timed out, curl's and git's plain `Connection timed out` among them, a 502, 5
 Gateway`, the proxy's answer to a `CONNECT` as curl and git say it, Yarn's `statusCode=502`, undici's `Proxy response (502)`,
 curl's `returned error: 502`, npm's `code E502`, wget's and Go's `Bad Gateway` alone), pip's or uv's connection or DNS error, pip's `ProxyError`), even when it then says a
 dependency is missing. The proxy's body (`egress proxy: …`) is the same for its refusal (403) and its breakdown (502, as an
-upstream that hung up or a TLS cut): beside a 5xx it is a breakdown, otherwise a registry it does not allow. The relay refusing is read by its address, whatever the tool's
+upstream that hung up or a TLS cut): beside a 5xx it is a breakdown, otherwise a registry it does not allow. A body naming a cap of the counted reads (`egress proxy: suspicious: …`) is not that: the registry is allowed, the `setup` read too much of it, a `failure` whose detail is the proxy's reason ([the caps](interface-and-security.md#reads-that-move-a-public-counter-orc-370)). The relay refusing is read by its address, whatever the tool's
 words: a line that says a connection was refused and names `127.0.0.1:3128` (or `localhost`, `[::1]`, curl's `port 3128`,
 urllib3's `port=3128`) is a breakdown, from npm, curl, git, Go, wget, apt or Maven alike; a line that only names the relay
 (`HTTPS_PROXY=http://127.0.0.1:3128`) is not. A setup that exited on a variable, or on a service refusing (a connection refused
