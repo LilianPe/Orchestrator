@@ -135,6 +135,13 @@ describe('factory dry-run', () => {
     expect(await h.store.lastDryRun('p')).toMatchObject({ ok: true });
   });
 
+  it('prints the warnings of the dry run under its verdict (ORC-532)', async () => {
+    const h = createHarness();
+    const c = control(h, { dryRun: async () => ({ ...dryRun(true), warnings: ['Warning: Node'] }) });
+    expect(await runDryRunCommand(c, 'p')).toBe(0);
+    expect(c.lines.slice(1)).toEqual([`Dry run of p on ${'c'.repeat(12)}: green (npm test).`, 'Warning: Node']);
+  });
+
   it('red, it prints each break with its cause and what the command printed, and fails', async () => {
     const h = createHarness();
     const c = control(h, { dryRun: async () => dryRun(false) });

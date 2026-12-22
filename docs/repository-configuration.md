@@ -77,7 +77,7 @@ It runs under these settings, set through the environment:
 | -- | -- | -- |
 | No install scripts | `npm_config_ignore_scripts`, `YARN_ENABLE_SCRIPTS`, and a `~/.yarnrc` for Yarn 1 | npm, pnpm and Yarn run no `postinstall`. An explicit command (`npm run db:migrate`) still runs. A native build at install time therefore does not happen. |
 | Binary wheels | `PIP_ONLY_BINARY=:all:`, `UV_NO_BUILD=1` | No source package built at install time. uv still builds the project itself; pip refuses a package without a wheel. |
-| Minimum age: 7 days | `npm_config_minimum_release_age`, `npm_config_before`, `UV_EXCLUDE_NEWER` | A version published less than 7 days ago is refused at resolution. A respected lockfile (`npm ci`, `uv sync --frozen`) keeps its versions. `uv sync --locked` fails on a lockfile made without this cap, and a plain `uv sync` rewrites `uv.lock` (it resolves again under the cap and records its date in `[options]`, a change the agent would find in its worktree): use `--frozen` (measured with uv 0.13.7, ORC-311). |
+| Minimum age: 7 days | `npm_config_before`, `UV_EXCLUDE_NEWER`, pnpm's global config (`~/.config/pnpm/rc`) and, for a pnpm repository, `npm_config_minimum_release_age` | A version published less than 7 days ago is refused at resolution. A respected lockfile (`npm ci`, `uv sync --frozen`) keeps its versions. `uv sync --locked` fails on a lockfile made without this cap, and a plain `uv sync` rewrites `uv.lock` (it resolves again under the cap and records its date in `[options]`, a change the agent would find in its worktree): use `--frozen` (measured with uv 0.13.7, ORC-311). pnpm takes its age from its global config, which a repository's `.npmrc` overrides; for a repository with a `pnpm-lock.yaml` or a `pnpm-workspace.yaml` at its root, it is also in the environment, which wins over the `.npmrc`. npm is not told it there: it does not know the name and warns of it (ORC-532). |
 
 A repository command can override them (`--ignore-scripts=false`): these settings protect against a dependency, not against the repository itself.
 
@@ -88,6 +88,19 @@ After the `setup`, before the agent, `sealSecrets` deletes any worktree file tha
 The `setup` receives **no secrets** when its branch has commits beyond the default branch (a ticket resumed after its worktree was deleted): it would execute code no human has reviewed. A `setup` that needs a secret then fails, and the ticket is blocked.
 
 `verify`'s `setup` always runs on such a commit (the agent's, or a human's push on its branch), so it never gets the secrets: a `setup` that declares `setup_secrets` is refused there before it runs, the ticket blocked as an infrastructure failure, the secrets named in the block's detail (ORC-461). With sandboxes the dry run is red on it, and `factory doctor` warns, so that a repository is told at onboarding rather than at its first ticket's `verify` ([dry run](dry-run.md#a-setup-that-declares-setup_secrets-orc-461)).
+
+## The Node version
+
+The `setup`, the agent and `verify` run on the Node of the runner image (`FACTORY_RUNNER_IMAGE`): 24 as [`docker/runner.Dockerfile`](../docker/runner.Dockerfile) builds it. The factory does not choose a version per repository. A repository that asks for another one, in `.nvmrc`, `.node-version` or `engines.node` of the `package.json` at its root, gets a warning from `factory doctor` and the dry run, with both versions: a check may pass in the factory and fail in CI, or the reverse. The warning changes no verdict. A version is compared at the precision it is written (`22` is any 22.x; `lts/jod` is 22; `lts/*` and `node` name none). Other files (`.tool-versions`, `volta`) and a `package.json` below the root are not read.
+
+To run a repository on another version, build the runner image on it and name that image:
+
+```bash
+docker build -f docker/runner.Dockerfile --build-arg NODE_VERSION=22.22.0 -t factory-runner:node22 docker
+export FACTORY_RUNNER_IMAGE=factory-runner:node22
+```
+
+`NODE_VERSION` is a tag of the official `node:<version>-bookworm-slim` image. Then restart the daemon, rebuild the capture image on the new runner image if you use it (`FACTORY_BROWSER_IMAGE`, [`deployment.md`](deployment.md)), and run `factory dry-run <project>` if the image kept its name. There is one runner image per instance: every repository of the instance runs on it. Repositories that need different versions need instances of their own, or one of them moves to the other's version.
 
 ## Services
 

@@ -7,6 +7,7 @@ import { SHA } from '../adapters/workspace/git-workspaces.js';
 import { runAndRerun, settle, type CommandRun, type KnownFlaky, type Standing } from '../checks/flaky.js';
 import { isLockfile } from '../checks/diff-size.js';
 import { ANSI, logExcerpt } from '../checks/log-excerpt.js';
+import { declaredNode, nodeVersionWarnings } from '../checks/node-version.js';
 import { parseRepoConfig, REPO_CONFIG_DIR, REPO_CONFIG_PATH, RepoConfigError, setupOf, setupSecretsRefusal, type RepoConfig } from '../config/repo-config.js';
 import { IN_SANDBOX } from '../publish/extract.js';
 import { BASE, boxOpener, cloneGit, fetchFromForge, forgeDefaultBranch, initHardenedClone, reportRun, show, testCommands, verifyCommand, withDeadline, within, zFields, type CloneGit } from './clean-verify.js';
@@ -75,6 +76,8 @@ export interface DryRun {
   unverified?: DryRunBreak;
   /** What ran after the setup. */
   commands: string[];
+  /** Never part of the verdict: a Node version the runner image does not satisfy (ORC-532). Absent without one. */
+  warnings?: string[];
   startedAt: number;
   endedAt: number;
 }
@@ -400,9 +403,10 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   // Code nobody reviewed: what a launch would refuse of it is said now, and its setup gets no model token either.
   const aside = req.sha !== undefined || req.branch !== undefined;
   const files = await fingerprintFiles((...args) => git.raw('ls-tree', ...args), sha);
+  let warnings: string[] = [];
   const dryRun = (breaks: DryRunBreak[], ranSetup: readonly string[], ran: readonly string[]): DryRun => ({
     id: req.runId, projectId: req.projectId, sha, ...(req.branch === undefined ? {} : { branch: req.branch }), target: aside ? 'commit' : 'main', ok: !breaks.length,
-    fingerprint: dryRunFingerprint({ setup: ranSetup, image: req.image, ...files }), breaks, commands: [...ran], startedAt, endedAt: req.now(),
+    fingerprint: dryRunFingerprint({ setup: ranSetup, image: req.image, ...files }), breaks, commands: [...ran], ...(warnings.length ? { warnings } : {}), startedAt, endedAt: req.now(),
   });
   let config: RepoConfig;
   try {
@@ -433,10 +437,15 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   // A ticket's verify refuses this setup (ORC-461): said here, before the first ticket's build, never run without its secrets.
   const withheld = setupSecretsRefusal(setup, config.setupSecrets);
   if (withheld) return dryRun([{ kind: 'secret', step: 'config', command: REPO_CONFIG_PATH, detail: withheld, output: '' }], setup, []);
+  const declaredVersions = await declaredNode((path) => show(git, sha, path));
   await inBox('prepare', cloneDir, [], async (id) => {
     // `-c`: the clone's config is ours.
     const out = await sandboxes.exec(id, ['git', ...IN_SANDBOX, 'checkout', '--quiet', '--detach', sha]);
     if (out.code !== 0) throw new Error(`git checkout (sandbox): ${out.stderr.trim()}`);
+    if (!declaredVersions.length) return;
+    const node = await sandboxes.exec(id, ['node', '--version']);
+    warnings = nodeVersionWarnings(declaredVersions, node.code === 0 ? node.stdout : undefined, req.image);
+    for (const warning of warnings) req.log(warning);
   });
   // Read before any of its code runs, and before the setup opens services that a failure here would leave behind.
   const tests = await testCommands(git, sha, commands);
