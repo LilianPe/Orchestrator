@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LinearApiError } from '../../src/adapters/tracker/linear/api.js';
 import { assessment, chainHarness, delegate, drafted, SPEC, toBuild } from '../helpers/chain.js';
 import { createHarness } from '../helpers/harness.js';
@@ -112,17 +112,13 @@ describe('the pickup check of a ticket whose description is too short (ORC-518)'
   const UNREAD = 'The documents attached to the ticket could not be read.';
   const told = (h: ReturnType<typeof createHarness>) => h.tracker.comments('REL-1').join('\n');
 
-  /** A chain that starts at `build`, its first run held, on a ticket with a short description; `reads` counts the reads of its documents. */
-  function short(read?: () => Promise<never>, description = SHORT.description) {
+  /** A chain that starts at `build`, its first run held, on a ticket with a short description. */
+  function short(error?: LinearApiError) {
     const h = createHarness({ entry: 'build' });
-    h.tracker.addIssue({ ...ISSUE, description });
+    h.tracker.addIssue(SHORT);
     h.runner.enqueue({ hold: true });
-    const reads = { count: 0 };
-    const attached = read ?? h.tracker.attachedDocuments.bind(h.tracker);
-    h.tracker.attachedDocuments = (id) => {
-      reads.count++;
-      return attached(id);
-    };
+    const reads = vi.spyOn(h.tracker, 'attachedDocuments');
+    if (error) reads.mockRejectedValue(error);
     return { h, reads };
   }
 
@@ -132,7 +128,7 @@ describe('the pickup check of a ticket whose description is too short (ORC-518)'
     await delegate(h);
     expect(h.runner.requests).toHaveLength(1);
     expect(h.runner.requests[0]!.prompt).toContain('### Design\nExport in CSV only.');
-    expect(reads.count).toBe(1);
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 
   it('refuses the ticket without a document', async () => {
@@ -141,18 +137,18 @@ describe('the pickup check of a ticket whose description is too short (ORC-518)'
     expect(h.runner.requests).toHaveLength(0);
     expect(told(h)).toContain(TOO_SHORT);
     expect(told(h)).not.toContain(UNREAD);
-    expect(reads.count).toBe(1);
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 
   it('says in the refusal that the documents could not be read', async () => {
-    const { h } = short(async () => { throw new LinearApiError('Forbidden', [], 403); });
+    const { h } = short(new LinearApiError('Forbidden', [], 403));
     await delegate(h);
     expect(h.runner.requests).toHaveLength(0);
     expect(told(h)).toContain(`${TOO_SHORT} ${UNREAD}`);
   });
 
   it('refuses nothing on a passing read error: the start is tried again', async () => {
-    const { h } = short(async () => { throw new LinearApiError('Bad gateway', [], 502); });
+    const { h } = short(new LinearApiError('Bad gateway', [], 502));
     await delegate(h);
     expect(h.runner.requests).toHaveLength(0);
     expect(told(h)).not.toContain(TOO_SHORT);
@@ -163,14 +159,9 @@ describe('the pickup check of a ticket whose description is too short (ORC-518)'
     h.tracker.addIssue(SHORT);
     h.tracker.attach('REL-1', DOC);
     h.runner.enqueue(assessment(), { hold: true });
-    let count = 0;
-    const attached = h.tracker.attachedDocuments.bind(h.tracker);
-    h.tracker.attachedDocuments = (id) => {
-      count++;
-      return attached(id);
-    };
+    const reads = vi.spyOn(h.tracker, 'attachedDocuments');
     await delegate(h);
     expect(h.runner.requests.map((r) => r.prompt.split('\n')[0])).toEqual(['/factory:intake', '/factory:spec-draft']);
-    expect(count).toBe(2);
+    expect(reads).toHaveBeenCalledTimes(2);
   });
 });
