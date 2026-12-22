@@ -242,6 +242,8 @@ export function createHarness(
     clock?: FakeClock;
     /** `required_labels` of the project's entry (ORC-509). */
     requiredLabels?: string[];
+    /** `required_merge_labels` of the project's entry (ORC-510). */
+    requiredMergeLabels?: string[];
     /** More projects of the same Linear team as `p` (ORC-291), like it. */
     extraProjects?: string[];
     /** More projects of the same Linear team as `p` that replay closed tickets (ORC-497): without effects, never routed by Linear. */
@@ -328,6 +330,7 @@ export function createHarness(
     ...(opts.noEffect ? { effects: 'none' as const } : {}),
     ...(opts.fantome ? { replay: true as const } : {}),
     ...(opts.requiredLabels ? { requiredLabels: opts.requiredLabels } : {}),
+    ...(opts.requiredMergeLabels ? { requiredMergeLabels: opts.requiredMergeLabels } : {}),
   };
   const authz = opts.authz && { teamKey: 'REL', github: 'acme/app', maintainers: [], validators: [], githubLogins: {}, ...opts.authz };
   /** One life of the process: its store and its adapters, all of them silent once it is killed. */

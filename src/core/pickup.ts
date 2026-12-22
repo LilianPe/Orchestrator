@@ -17,11 +17,18 @@ export const openBlockers = (issue: TrackerIssue): Blocker[] =>
  * as Linear keeps one label per name. Unlike `tracker.pickup.checks`, never an input of `intake`'s guard.
  */
 export function missingLabel(required: readonly string[] | undefined, labels: readonly string[]): string | undefined {
-  if (!required) return undefined;
-  const carried = new Set(labels.map((l) => l.trim().toLowerCase()));
-  if (required.some((l) => carried.has(l.toLowerCase()))) return undefined;
-  return `The ticket has none of the labels this repository requires to start one (\`repos[].required_labels\` in factory.yml): ${required.map((l) => `"${l}"`).join(', ')}.`;
+  if (!required || carriesOne(required, labels)) return undefined;
+  return `The ticket has none of the labels this repository requires to start one (\`repos[].required_labels\` in factory.yml): ${quoted(required)}.`;
 }
+
+/** Whether the ticket carries one of `required`, by name whatever the case. */
+export function carriesOne(required: readonly string[], labels: readonly string[]): boolean {
+  const carried = new Set(labels.map((l) => l.trim().toLowerCase()));
+  return required.some((l) => carried.has(l.toLowerCase()));
+}
+
+/** Label names as a sentence lists them. */
+export const quoted = (labels: readonly string[]): string => labels.map((l) => `"${l}"`).join(', ');
 
 /** The names a section of acceptance criteria goes by (ORC-353), its heading's text once its marks are taken off. */
 const CRITERIA_SECTION =

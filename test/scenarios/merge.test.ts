@@ -277,3 +277,84 @@ describe('Done by a human, merge by the factory (ORC-148)', () => {
     expect((await h.forge.findPr('', BRANCH))?.state).toBe('OPEN');
   });
 });
+
+describe('the labels a repository requires to merge (ORC-510)', () => {
+  const required = { requiredMergeLabels: ['Reviewed', 'No review needed'] };
+  const carry = (h: Harness, ...labels: string[]) => {
+    h.tracker.issues.get('REL-1')!.labels = labels;
+  };
+  const done = (h: Harness) => h.send('status.changed', { from: 'human_review', to: 'done' }, 'REL-1', { actor: 'user-lilian' });
+
+  it('merges nothing on a ticket without one: back to Human Review, the reason naming them, and the next Done merges once one is on', async () => {
+    const h = await inHumanReview(required);
+    carry(h, 'bug');
+    await done(h);
+    expect(h.forge.merges).toEqual([]);
+    expect(comments(h).at(-1)).toContain(
+      'I did not merge PR #3: the ticket has none of the labels this repository requires to merge (`repos[].required_merge_labels` in factory.yml): "Reviewed", "No review needed". Add one of them, then move the ticket to Done again.',
+    );
+    expect(lastMove(h)).toBe('Human Review');
+    carry(h, 'bug', 'reviewed');
+    await done(h);
+    expect(h.forge.merges).toEqual([{ number: 3, sha: 'abc123' }]);
+  });
+
+  it('merges a ticket that carries one', async () => {
+    const h = await inHumanReview(required);
+    carry(h, 'No review needed');
+    await done(h);
+    expect(h.forge.merges).toEqual([{ number: 3, sha: 'abc123' }]);
+  });
+
+  it('keeps the other refusals on a ticket that carries one: a red check, a push since the review', async () => {
+    for (const [pr, reason] of [
+      [{ headSha: 'abc123', checks: 'fail' as const, failedChecks: ['test'] }, /checks of the reviewed commit are not green \(test\)/],
+      [{ headSha: 'def456', checks: 'pass' as const, failedChecks: [] }, /push since the review/],
+    ] as const) {
+      const h = await inHumanReview(required);
+      carry(h, 'Reviewed');
+      h.forge.setPr(BRANCH, { ...PR, state: 'OPEN', ...pr, failedChecks: [...pr.failedChecks] });
+      await done(h);
+      expect(h.forge.merges).toEqual([]);
+      expect(comments(h).at(-1)).toMatch(reason);
+    }
+  });
+
+  it('merges nothing when the labels cannot be read, the failure left to the retries of the effect', async () => {
+    const h = await inHumanReview(required);
+    carry(h, 'Reviewed');
+    const ready = vi.spyOn(h.forge, 'markPrReady');
+    const read = vi.spyOn(h.tracker, 'getIssue').mockRejectedValue(new Error('Linear unavailable'));
+    await done(h);
+    expect(read).toHaveBeenCalled();
+    expect(ready).not.toHaveBeenCalled();
+    expect(h.forge.merges).toEqual([]);
+    expect(comments(h).at(-1)).toBe('I could not merge PR #3: Linear unavailable. The ticket goes back to Human Review.');
+    expect(lastMove(h)).toBe('Human Review');
+  });
+
+  it('a refusal for a missing label replayed after the label was added still answers it, never merges', async () => {
+    let failures = 3;
+    const h = await inHumanReview({
+      ...required,
+      effectRetry: { attempts: 6, baseMs: 1, capMs: 1 },
+      wrapStore: (inner) =>
+        Object.assign(Object.create(inner) as Store, {
+          appendInbox: async (e: Parameters<Store['appendInbox']>[0]) => {
+            if (e.id.startsWith('merge-refused:') && failures > 0) {
+              failures--;
+              throw new Error('inbox unavailable');
+            }
+            return inner.appendInbox(e);
+          },
+        }),
+    });
+    await done(h);
+    expect(failures).toBeGreaterThan(0);
+    carry(h, 'Reviewed');
+    for (let i = 0; i < 6; i++) await h.advance(10);
+    expect(failures).toBe(0);
+    expect(h.forge.merges).toEqual([]);
+    expect(comments(h).at(-1)).toMatch(/none of the labels this repository requires to merge/);
+  });
+});

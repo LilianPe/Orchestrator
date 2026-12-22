@@ -54,6 +54,8 @@ export interface ProjectRuntime {
   workflow: Workflow;
   /** `required_labels` of its entry (ORC-509): a ticket carrying none of them is not started. */
   requiredLabels?: string[];
+  /** `required_merge_labels` of its entry (ORC-510): the factory merges no PR of a ticket carrying none of them. */
+  requiredMergeLabels?: string[];
   /**
    * `none` (ORC-231): nothing of the project's leaves the factory, no push, no PR, no comment; the outbox keeps each such effect
    * as an artifact of its run instead (`keptEffectsDir`). The replay of closed tickets runs so, and a prompt tried out.

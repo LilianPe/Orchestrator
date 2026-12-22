@@ -175,6 +175,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
     // The replay of closed tickets (ORC-231): nothing of the project leaves the factory.
     workflow: isFantome(p) ? ghost : workflow,
     ...(p.requiredLabels ? { requiredLabels: p.requiredLabels } : {}),
+    ...(p.requiredMergeLabels ? { requiredMergeLabels: p.requiredMergeLabels } : {}),
     ...(projectEffects(p) ? { effects: 'none' as const } : {}),
     ...(isFantome(p) ? { replay: true as const } : {}),
   }));
