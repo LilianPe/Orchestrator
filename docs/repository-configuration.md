@@ -150,7 +150,7 @@ The factory writes in English. A team that reads another language declares the o
 agent_language: fr
 ```
 
-- **What follows it**: what the agent writes itself: the spec, its questions and their options, the summary of a run, the answers to a question asked in Linear, `why`, the assumptions, risks and points to review, the findings of the AI review. The session-start rules of every run name the language.
+- **What follows it**: what the agent writes itself: the spec, its questions and their options, the summary of a run, the answers to a question asked in Linear, `why`, the assumptions, risks and points to review, the findings of the AI review. The session-start rules of every run name the language, or with `auto` say how to pick it.
 - **What stays in English**: every message the factory composes itself (its comments, activities and plan, the fixed sentences and section titles around the agent's texts). The names of the checks and of the commands do not change with it. There is no translation catalogue.
 - **The PR is concerned**: its description and the review's comments are built from the same fields of the agent's result, so they carry the agent's sentences in that language, under the factory's English titles.
 - **What never changes**: what the agent writes in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, the JSON keys and enum values of `submit_result`, and what the agent copies word for word, such as the answered questions a spec lists (`spec_check` compares them character for character).
@@ -159,8 +159,8 @@ agent_language: fr
 With `agent_language: auto` (ORC-539), the language is picked for each text instead:
 
 - the answer to a question asked to the agent is in the language of that question, even where the ticket is in another;
-- the spec, the agent's questions and the summaries are in the language of the ticket (its title and description);
-- a ticket or a question in another language than the seven above, or too short to tell, gets English.
+- the spec, the agent's questions and the summaries are in the language of the ticket (its title and description, or its attached documents where those are too short to tell);
+- where the text that sets the language (the question for an answer, the ticket for the rest) is in another language than the seven above, or too short to tell, the text is written in English.
 
 The model reads the ticket and the question and picks: no code detects a language, so this is an instruction of the session-start rules, not a check.
 

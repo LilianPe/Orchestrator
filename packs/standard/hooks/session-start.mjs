@@ -8,9 +8,9 @@ const language = process.env.FACTORY_AGENT_LANGUAGE || 'English';
 // `auto` (ORC-539): no code detects a language, the model reads the ticket and the question.
 const auto = language === 'auto';
 const spoken = auto
-  ? "is in the language of the ticket (its title and description, not the factory's words around them), clear and short. Your answer to a question someone asks you (a message, a relayed question) is in the language of that question, even where the ticket is in another. Write in English, French, German, Spanish, Italian, Portuguese or Dutch only: where the ticket or the question is in another language, or too short to tell its language, write in English."
+  ? "is in the language of the ticket (its title and description, or its attached documents where those are too short to tell; not the factory's words around them), clear and short. Your answer to a question someone asks you (a message, a relayed question) is in the language of that question, even where the ticket is in another. Write in English, French, German, Spanish, Italian, Portuguese or Dutch only: where the text that sets the language (the question for an answer, the ticket for everything else) is in another language, or too short to tell its language, write in English."
   : `is in ${language}, clear and short.`;
-const own = auto ? 'that language' : language;
+const own = auto ? 'the language set above for each' : language;
 const verbatim = language === 'English' ? '' : `
 - Only your own sentences in them are in ${own}, the headings of a format your skill shows included. What you write in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, JSON keys and enum values stay as your skill and the repository's conventions have them. What you copy (the question and answer of each of the \`decisions\`, a command, an error message, a title) stays word for word.`;
 const RULES = `# Factory rules (always on)
