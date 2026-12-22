@@ -243,12 +243,12 @@ describe('standard pack', () => {
 
     it("follows the ticket, and the question for an answer, where the run says auto (ORC-539)", () => {
       const auto = rules('auto');
-      expect(auto).toContain('is in the language of the ticket (its title and description');
+      expect(auto).toContain('is in the language of the ticket (its title and description, or its attached documents where those are too short to tell');
       expect(auto).toContain('Your answer to a question someone asks you (a message, a relayed question) is in the language of that question, even where the ticket is in another.');
       for (const name of Object.values(LANGUAGES).filter((n) => n !== 'auto')) expect(auto).toContain(name);
-      expect(auto).toContain('in another language, or too short to tell its language, write in English.');
+      expect(auto).toContain('where the text that sets the language (the question for an answer, the ticket for everything else) is in another language, or too short to tell its language, write in English.');
       expect(auto).not.toContain('in auto');
-      expect(auto).toContain('- Only your own sentences in them are in that language');
+      expect(auto).toContain('- Only your own sentences in them are in the language set above for each');
       for (const kept of ['documentation', 'commit messages', 'test names', 'JSON keys', '`decisions`']) expect(auto).toContain(kept);
     });
 
