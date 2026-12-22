@@ -78,6 +78,10 @@ describe('parseRepoConfig (.factory/config.yml, ORC-209)', () => {
       expect(parseRepoConfig('pr_title: { pattern: "{id} [{scope}] {title}" }').prTitle).toEqual({ pattern: '{id} [{scope}] {title}', scopes: [] });
     });
 
+    it('refuses a {scope} in two pairs of brackets, which would leave the outer ones empty', () => {
+      expect(refused('[({scope})] {id} {title}').join()).toContain('pr_title.pattern: {scope} must be written as ({scope}) or [{scope}]');
+    });
+
     it('refuses a model without {id}', () => {
       expect(refused('{type}: {title}')).toEqual(['pr_title.pattern: {id} is required: the title names its ticket']);
     });

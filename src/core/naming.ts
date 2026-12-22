@@ -164,16 +164,25 @@ export interface PrTitleNaming {
 
 const TITLE_VARIABLES = ['type', 'scope', 'id', 'title'];
 
-/** A pattern for a ticket without a scope: its brackets gone, with the space before them, or with the separator after them when they open it. */
+const SCOPE = String.raw`(?:\(\{scope\}\)|\[\{scope\}\])`;
+
+/**
+ * A pattern for a ticket without a scope: its brackets gone with the space before them, and no separator left doubled or
+ * dangling (the one after them when they open the pattern, the one before them when a separator or nothing follows).
+ */
 export const withoutScope = (pattern: string): string =>
-  pattern.replace(/^\s*(\(\{scope\}\)|\[\{scope\}\])\s*[:|-]?/, '').replace(/\s*(\(\{scope\}\)|\[\{scope\}\])/g, '');
+  pattern
+    .replace(new RegExp(`^\\s*${SCOPE}\\s*[:|-]?`), '')
+    .replace(new RegExp(`\\s*[:|-]\\s*${SCOPE}(?=\\s*(?:[:|-]|$))`), '')
+    .replace(new RegExp(`\\s*${SCOPE}`), '');
 
 /** Why a PR title's pattern cannot be used, empty when it can. */
 export function prTitleErrors(pattern: string): string[] {
   const errors = variableErrors(pattern, TITLE_VARIABLES);
   const names = [...pattern.matchAll(VARIABLE)].map((m) => m[1]!);
   for (const name of new Set(names.filter((v, i) => names.indexOf(v) !== i))) errors.push(`{${name}} is written more than once`);
-  if (withoutScope(pattern).includes('{scope}')) errors.push('{scope} must be written as ({scope}) or [{scope}], removed whole for a ticket without a scope');
+  const bare = withoutScope(pattern);
+  if (bare.includes('{scope}') || (names.includes('scope') && /\(\s*\)|\[\s*\]/.test(bare))) errors.push('{scope} must be written as ({scope}) or [{scope}], in no other brackets: it is removed whole for a ticket without a scope');
   if (!names.includes('id')) errors.push('{id} is required: the title names its ticket');
   else if ([pattern, withoutScope(pattern)].some((p) => /[\p{L}\p{N}}]\{id\}|\{id\}[\p{L}\p{N}{]/u.test(p))) errors.push('{id} must not touch a letter, a digit or another variable');
   return errors;
