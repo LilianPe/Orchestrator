@@ -76,7 +76,7 @@ describe("the repository's config at the launch", () => {
     expect(setups(h).map((e) => e.argv.at(-1))).toEqual(['pnpm install']);
   });
 
-  it.each([['agent_language: fr\n', 'French'], ['', undefined]])("names the repository's language to every run of the chain, none where none is declared (ORC-512): %j", async (yaml, language) => {
+  it.each([['agent_language: fr\n', 'French'], ['agent_language: auto\n', 'auto'], ['', undefined]])("names the repository's language to every run of the chain, none where none is declared (ORC-512): %j", async (yaml, language) => {
     const h = chainHarness({ sandboxed: true, repoConfig: async () => parseRepoConfig(`${yaml}commands: { test: npm test -- }\n`) });
     h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: 'Exporter les audits en CSV depuis la liste des audits.' });
     h.runner.enqueue(assessment(), drafted(), tested());

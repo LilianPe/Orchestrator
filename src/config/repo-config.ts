@@ -52,7 +52,7 @@ export interface RepoConfig {
   branches: BranchNaming;
   /** How the factory titles its PRs (ORC-511). Absent: the ticket's identifier and title. */
   prTitle?: PrTitleNaming;
-  /** The language the agent writes its texts in (ORC-512), by its English name, as the run is told it. Absent: English. */
+  /** The language the agent writes its texts in (ORC-512), by its English name, as the run is told it, or `auto` (ORC-539). Absent: English. */
   agentLanguage?: string;
 }
 
@@ -140,7 +140,7 @@ export const isRepoConfigFault = (err: unknown): err is RepoConfigError | RepoCo
 
 const KEYS = ['extends', 'setup', 'commands', 'preview', 'env', 'setup_secrets', 'services', 'sensitive_paths', 'budgets', 'max_diff', 'feature_flags', 'visual_paths', 'network', 'dependencies', 'branches', 'pr_title', 'agent_language', 'tools'];
 /** ponytail: languages in the Latin script, on which the output policy's blob check was calibrated; another is a line here and its own check. */
-const LANGUAGES: Record<string, string> = { en: 'English', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian', pt: 'Portuguese', nl: 'Dutch' };
+export const LANGUAGES: Record<string, string> = { en: 'English', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian', pt: 'Portuguese', nl: 'Dutch', auto: 'auto' };
 const strings = z.array(z.string().min(1));
 
 const VARIABLE = /^[A-Z][A-Z0-9_]*$/;
