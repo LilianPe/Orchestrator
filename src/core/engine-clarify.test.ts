@@ -107,11 +107,13 @@ describe('clarify (ORC-210)', () => {
   const expired = (n: number) => {
     const questions = Array.from({ length: n }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(6).trim()}`, options: ['A', 'B'] }));
     const [block] = decide(asking(questions), timer('clarify.expire'), workflow).effects.flatMap((x) => (x.kind === 'block_comment' ? [x.block] : []));
-    return { questions, comment: composeBlockComment(block!, {}) };
+    return { questions, reason: block!.reason, comment: composeBlockComment(block!, {}) };
   };
 
   it('a long list of open questions is written once in the blocking comment, which stays publishable (ORC-530)', () => {
-    const { questions, comment } = expired(30);
+    const { questions, reason, comment } = expired(30);
+    // The reason is shown alone (dashboard, CLI, status): it points to no question it does not carry.
+    expect(reason).toMatch(/: 30 still open\.$/);
     expect(comment.length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
     for (const q of questions) expect(comment.split(q.question)).toHaveLength(2);
   });
