@@ -84,14 +84,16 @@ export function specCheck(spec: Spec | undefined, decisions: readonly SpecDecisi
 }
 
 /**
- * The spec as the session shows it and as later steps read it: the sections in a fixed order, empty ones said so. Where its
- * decisions would push it past one message, they are counted, not listed: the agent cannot shorten them (ORC-530), the
- * session holds them, and the later steps get them in their own block of the prompt.
+ * The spec as the session shows it and as later steps read it: the sections in a fixed order, empty ones said so. Where a
+ * long list of decisions would push it past one message, they are counted, not listed: the agent cannot shorten them
+ * (ORC-530), the session holds them, and the later steps get them in their own block of the prompt. A short list stays:
+ * the agent shortens the rest.
  */
 export function formatSpec(spec: Spec): string {
   const decisions = spec.decisions ?? [];
-  const full = sections(spec, decisions.map((d) => `${d.question} → ${d.answer}`));
-  if (!decisions.length || full.length <= SPEC_ROOM) return full;
+  const listed = decisions.map((d) => `${d.question} → ${d.answer}`);
+  const full = sections(spec, listed);
+  if (full.length <= SPEC_ROOM || listed.join('\n').length <= OUTPUT_LIMITS.field) return full;
   return sections(spec, [`${decisions.length} answers to the questions about this ticket apply as given (too long to list here).`]);
 }
 

@@ -43,6 +43,13 @@ describe('spec_check (ORC-212)', () => {
     expect(specComment({ ...SPEC, decisions }, { version: 1 }).length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
   });
 
+  it('a short list of decisions stays listed: the agent shortens the rest of a spec that is too long (ORC-530)', () => {
+    const decisions = [{ question: 'CSV or XLSX?', answer: 'CSV' }];
+    const long = { ...SPEC, decisions, files: Array.from({ length: OUTPUT_LIMITS.items }, () => 'x'.repeat(OUTPUT_LIMITS.item)) };
+    expect(formatSpec(long)).toContain('CSV or XLSX? → CSV');
+    expect(parseSubmittedResult(result(long))).toEqual({ ok: false, error: expect.stringContaining('spec: the spec makes a message') });
+  });
+
   it('requires each decision of the ticket in the spec, with the answer the human gave', () => {
     const decisions = [{ question: 'CSV or XLSX?', answer: 'CSV' }];
     expect(specCheck(SPEC, decisions)).toEqual(['The decision « CSV or XLSX? » is not in `decisions`.']);
