@@ -138,7 +138,7 @@ export async function sealSecrets(roots: readonly string[], secrets: readonly st
 
 /**
  * Whether the worktree is pnpm's business, by its own files: only then does the release age go in the environment too. It
- * wins over every file that overrides `SETUP_RC` (a `.npmrc`, one the `setup` writes, another userconfig). pnpm is told by
+ * wins over a `.npmrc`, one the `setup` writes included, and another userconfig; not over `pnpm-workspace.yaml`. pnpm is told by
  * its lockfile, its workspace file or `packageManager`; a `.npmrc` that sets the age counts too, as does one that cannot be
  * read or is a link: it is not followed. The installed packages' are not the repository's.
  */
