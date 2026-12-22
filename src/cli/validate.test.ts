@@ -301,6 +301,14 @@ describe('factory validate, the models (ORC-538)', () => {
     expect(out).toContain('- claude.per_step.reviw: not an agent step of factory/default');
   });
 
+  it("refuses an effort for a step the preset does not have, read from factory.yml", () => {
+    const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
+    writeFileSync(join(home, 'factory.yml'), 'claude: { runtime: claude-code, default_model: m, effort: { default: medium, per_step: { reviw: high } }, active: a, accounts: [{ name: a, token: env:UNSET_CLAUDE_TOKEN }] }\n');
+    const out: string[] = [];
+    expect(runValidateCommand({ checkout: repo(), out: (l) => out.push(l), factoryYml: () => loadFactoryLimits(home) })).toBe(1);
+    expect(out).toContain('- claude.effort.per_step.reviw: not an agent step of factory/default');
+  });
+
   it("reads them from factory.yml without its accounts' secrets", () => {
     const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
     writeFileSync(join(home, 'factory.yml'), 'claude: { runtime: claude-code, default_model: m, per_step: { review: r }, active: a, accounts: [{ name: a, token: env:UNSET_CLAUDE_TOKEN }] }\n');

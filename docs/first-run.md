@@ -110,7 +110,7 @@ It ends with `Configuration written.` and its next steps. It wrote `FACTORY_HOME
 
 Run again, `factory init` erases nothing (ORC-83): an empty answer keeps the team key and the stored Linear values (and « Connect Linear »'s tokens, as long as the client ID is the same), the repository's entry keeps its id, its roles, its `env` and its `secrets` (found by the GitHub repository the clone's `origin` names, ORC-480), and of an existing `factory.yml` it writes only the repositories and the webhook relay, the rest of the file and its comments kept (`… factory.yml: its repositories and webhook relay written, the rest kept as it is.`). A new client ID asks for its secrets: nothing of the old application is kept.
 
-`FACTORY_HOME/factory.yml` is read whole by `factory up` and `factory doctor` with the daemon's environment, by `factory validate` for its budgets, `max_diff` and tools, and by the other commands for its port and repositories alone. The one `init` wrote:
+`FACTORY_HOME/factory.yml` is read whole by `factory up` and `factory doctor` with the daemon's environment, by `factory validate` for its budgets, `max_diff`, tools and `claude` (accounts left unread), and by the other commands for its port and repositories alone. The one `init` wrote:
 
 ```yaml
 # Written by factory init: every secret is a reference, read from the daemon's environment.
