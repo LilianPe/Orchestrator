@@ -12,7 +12,7 @@ const ping = (h: Harness, kind: 'question' | 'instruction', linearSessionId = 'l
 const reply = (h: Harness) =>
   h.send('session.prompted', { linearSessionId: 'ls-1', body: 'Label added.', author: 'Lilian', ack: true, kind: 'question' }, 'REL-1', { actor: 'user-lilian' });
 const comment = (h: Harness) => h.send('ticket.commented', { body: 'Label added.', author: 'Lilian', kind: 'question' }, 'REL-1', { actor: 'user-lilian' });
-const answers = (h: Harness, session: string) => h.tracker.activities(session).filter((a) => a.type === 'response').map((a) => a.body);
+const answers = (h: Harness, session: string) => h.tracker.activities(session).flatMap((a) => (a.type === 'response' ? [a.body] : []));
 
 /** REL-1 delegated without a required label: blocked at its pickup, nothing run. */
 async function blocked(opts: { concurrency?: number } = {}): Promise<Harness> {
