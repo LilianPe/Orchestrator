@@ -101,14 +101,14 @@ describe('setupEnv', () => {
 
   it('refuses the versions younger than the release age, for each package manager in its own unit', () => {
     const cutoff = new Date(NOW.getTime() - RELEASE_AGE_DAYS * 86_400_000).toISOString();
-    expect(setupEnv(NOW, { overridden: true })).toMatchObject({
+    expect(setupEnv(NOW, { pnpm: true })).toMatchObject({
       npm_config_minimum_release_age: String(RELEASE_AGE_DAYS * 24 * 60),
       npm_config_before: cutoff,
       UV_EXCLUDE_NEWER: cutoff,
     });
   });
 
-  it('keeps the setting npm does not know out of the environment unless a .npmrc sets it (ORC-532)', () => {
+  it('keeps the setting npm does not know out of the environment unless the repository calls for it (ORC-532)', () => {
     expect(setupEnv(NOW)).not.toHaveProperty('npm_config_minimum_release_age');
     expect(setupEnv(NOW)).toHaveProperty('npm_config_before');
   });
@@ -181,8 +181,16 @@ describe('runSealedSetup', () => {
     expect(await envOf(root)).toHaveProperty('npm_config_minimum_release_age');
   });
 
+  it.each([
+    ['pnpm-lock.yaml', ''],
+    ['web/pnpm-workspace.yaml', ''],
+    ['package.json', '{"packageManager": "pnpm@10.20.0"}'],
+  ])('a pnpm repository (%s) gets it in the environment: its setup can write a .npmrc no one reads before (ORC-532)', async (path, content) => {
+    expect(await envOf(tree({ [path]: content }))).toHaveProperty('npm_config_minimum_release_age');
+  });
+
   it('other .npmrc, and those of the installed packages, leave it out of the environment (ORC-532)', async () => {
-    const root = tree({ '.npmrc': 'engine-strict=true\n', 'node_modules/x/.npmrc': 'minimum-release-age=0\n', 'pnpm-lock.yaml': '' });
+    const root = tree({ '.npmrc': 'engine-strict=true\n', 'node_modules/x/.npmrc': 'minimum-release-age=0\n', 'node_modules/x/pnpm-lock.yaml': '', 'package.json': '{"packageManager":"npm@11.0.0"}' });
     expect(await envOf(root)).not.toHaveProperty('npm_config_minimum_release_age');
   });
 
