@@ -552,6 +552,8 @@ The pickup checks, `tracker.pickup.checks` (`has_description` and `not_started` 
 
 If a check fails, the ticket is blocked and the factory says so in its block comment, with the failed checks (« Can you fix this, then reply here? »); under `intake`, they are a question of its guard instead (ORC-206).
 
+The labels a repository requires (`repos[].required_labels`, ORC-509, [configuration](configuration.md#required-labels-orc-509)) are not one of these checks and never an input of the guard: a ticket carrying none of them is blocked before `intake`, or before whatever job comes first, until its agent session opens.
+
 ### Limits
 
 `limits.perRun` (150 turns, 90 minutes) is the limit of a job without limits of its own; a job of a step never exceeds its step's turns.

@@ -12,6 +12,17 @@ import type { Blocker } from './types.js';
 export const openBlockers = (issue: TrackerIssue): Blocker[] =>
   (issue.blockedBy ?? []).filter((b) => b.stateType !== 'completed').map(({ identifier, stateName }) => ({ identifier, stateName }));
 
+/**
+ * Why `repos[].required_labels` (ORC-509) holds the ticket back: it carries none of `required`, matched by name whatever the case,
+ * as Linear keeps one label per name. Unlike `tracker.pickup.checks`, never an input of `intake`'s guard.
+ */
+export function missingLabel(required: readonly string[] | undefined, labels: readonly string[]): string | undefined {
+  if (!required) return undefined;
+  const carried = new Set(labels.map((l) => l.trim().toLowerCase()));
+  if (required.some((l) => carried.has(l.toLowerCase()))) return undefined;
+  return `The ticket has none of the labels this repository requires to start one (\`repos[].required_labels\` in factory.yml): ${required.map((l) => `"${l}"`).join(', ')}.`;
+}
+
 /** The names a section of acceptance criteria goes by (ORC-353), its heading's text once its marks are taken off. */
 const CRITERIA_SECTION =
   /^(acceptance (criteria|tests?)|crit[eè]res? d['’]acceptation|tests? d['’]acceptation|definition of done|dod|d[ée]finition de (fini|termin[ée])|done when|expected (behaviou?rs?|results?)|(r[ée]sultats?|comportements?) attendus?|conditions? de satisfaction)$/i;

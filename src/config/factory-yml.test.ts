@@ -594,6 +594,22 @@ secrets_key: "coffre:factory#secrets_key"
   });
 });
 
+describe('the labels a repository requires to start a ticket (ORC-509)', () => {
+  const repo = (line: string) => `repos:\n  - id: app\n    github: org/app\n    linear_team: ORC\n    ${line}\n`;
+
+  it('reads them on the entry of the repository, their surrounding spaces dropped', () => {
+    expect(parseFactoryYml(repo("required_labels: [Ready, ' No design ']"), {}).repos?.[0]).toMatchObject({ requiredLabels: ['Ready', 'No design'] });
+  });
+
+  it('leaves an entry without the option as it is', () => {
+    expect(parseFactoryYml(repo('effects: none'), {}).repos?.[0]).not.toHaveProperty('requiredLabels');
+  });
+
+  it.each(['required_labels: Ready', 'required_labels: []', "required_labels: ['  ']", 'required_labels: [1]', 'required_labels:'])('refuses `%s`, naming the key', (line) => {
+    expect(() => parseFactoryYml(repo(line), {})).toThrow(/repos\[0\]\.required_labels/);
+  });
+});
+
 describe('who may sign in to the dashboard (ORC-399)', () => {
   const GH = 'github: { app_id: env:GH_APP_ID, private_key: env:GH_APP_KEY, client_id: Iv1.abc, client_secret: env:GH_APP_CLIENT_SECRET }\n';
   const env = { ...ENV, GH_APP_CLIENT_SECRET: 'client-secret-123' };
