@@ -57,12 +57,15 @@ export interface SearchHit {
 
 const EFFECT_MARKER = '<!-- factory:effect=';
 
-/** The marker a comment written for an outbox effect carries in its body (ORC-162): invisible once rendered. */
+/**
+ * The marker comments of an outbox effect carried in their body until ORC-542: Linear shows it as text. No longer written,
+ * still read on the comments published with it.
+ */
 export function effectMarker(effectId: string): string {
   return `${EFFECT_MARKER}${effectId} -->`;
 }
 
-/** A comment the factory wrote for an outbox effect: never a human's reply, whichever actor Linear names (ORC-196). */
+/** A comment with that marker is the factory's: never a human's reply, whichever actor Linear names (ORC-196). */
 export const isEffectComment = (body: string): boolean => body.includes(EFFECT_MARKER);
 
 /**
@@ -113,7 +116,7 @@ export interface Tracker {
   moveTo(identifier: string, stateName: string): Promise<void>;
   /** Final state: adds `add`, takes off `remove`; writes nothing when the ticket already reads so. */
   setLabels(identifier: string, add: string[], remove: string[]): Promise<LabelsWritten>;
-  /** With `effectId`, the comment carries `effectMarker(effectId)`, for `findComment` to find it. */
+  /** With `effectId`, the comment is written under an id derived from it, for `findComment` to find it; its body is left as given. */
   comment(identifier: string, body: string, effectId?: string): Promise<void>;
   /** The id of the ticket's comment written for `effectId`, if there is one. */
   findComment(identifier: string, effectId: string): Promise<string | undefined>;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LinearApi, type FetchLike } from './api.js';
 import { IssueNotFoundError } from '../types.js';
 import { Q } from './queries.js';
-import { effectUuid, LinearTracker } from './tracker.js';
+import { effectUuid, isFactoryCommentId, LinearTracker } from './tracker.js';
 import { FACTORY_LABELS } from '../../../core/engine.js';
 import { defaultWorkflow } from '../../../presets/workflow.js';
 
@@ -362,7 +362,7 @@ describe('LinearTracker', () => {
     expect(calls.at(-1)).toEqual({ op: 'IssueUpdate', vars: { id: 'uuid-1', input: { addedLabelIds: ['l-high'], removedLabelIds: ['l-low'] } } });
   });
 
-  it("keys an effect's comment by a client id and a marker, and finds it by either (ORC-162)", async () => {
+  it("keys an effect's comment by a client id, and finds it by that id or by the old marker (ORC-162, ORC-542)", async () => {
     const { api, calls } = fakeLinear({
       Issue: () => ({ issue: node }),
       CommentCreate: () => ({ commentCreate: { success: true } }),
@@ -372,9 +372,10 @@ describe('LinearTracker', () => {
     await t.comment('REL-1', 'Pris en charge.', 'REL-1:1:2');
     const id = effectUuid('comment', 'REL-1:1:2');
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(isFactoryCommentId(id)).toBe(true);
     expect(calls.at(-1)).toEqual({
       op: 'CommentCreate',
-      vars: { input: { issueId: 'uuid-1', id, body: 'Pris en charge.\n\n<!-- factory:effect=REL-1:1:2 -->' } },
+      vars: { input: { issueId: 'uuid-1', id, body: 'Pris en charge.' } },
     });
     expect(await t.findComment('REL-1', 'REL-1:1:2')).toBe('c-9');
     expect(calls.at(-1)).toEqual({ op: 'EffectComment', vars: { issueId: 'uuid-1', id, marker: '<!-- factory:effect=REL-1:1:2 -->' } });

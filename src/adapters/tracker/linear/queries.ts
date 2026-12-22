@@ -61,7 +61,7 @@ export const Q = {
   search: `query Search($term: String!, $teamKey: String!) { searchIssues(term: $term, first: 10, filter: { team: { key: { eq: $teamKey } } }) { nodes { identifier title url state { name } } } }`,
   issueUpdate: `mutation IssueUpdate($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success issue { updatedAt } } }`,
   commentCreate: `mutation CommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success } }`,
-  /** The ticket's comment of an effect (ORC-162): by the id it was created with, or by its marker in case the id was not kept. */
+  /** The ticket's comment of an effect (ORC-162): by the id it was created with, or by the marker of one written before ORC-542. */
   effectComment: `query EffectComment($issueId: ID!, $id: ID!, $marker: String!) {
     comments(first: 1, filter: { issue: { id: { eq: $issueId } }, or: [{ id: { eq: $id } }, { body: { contains: $marker } }] }) { nodes { id } } }`,
   /** The session's activity of an effect (ORC-162): an activity has no body filter, only its id. */
