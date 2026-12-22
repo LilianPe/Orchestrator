@@ -323,7 +323,7 @@ jobs:
 - Reading targets the **default branch** (Contents API without `ref`): the `pull_request` workflows are indeed the ones GitHub uses for a PR from a factory branch; a workflow that only exists on a pushed branch is not seen.
 - The App cannot list the repository's secrets: `doctor` detects **references** to secrets, not their existence.
 - Called reusable workflows are not downloaded: `secrets: inherit` is treated as a secret, and a reusable workflow called without `secrets:` receives no secret.
-- This check does not replace branch protection: it only guarantees that CI does not read a secret on a factory branch without approval.
+- This check does not replace branch protection: it only guarantees that CI does not read a secret on a factory branch without approval, the [excepted](#exceptions-orc-514) workflows aside.
 - Required permission: **Actions: read** (present in [`github-app-manifest.json`](github-app-manifest.json)); it is the permission GitHub associates with `GET /repos/{owner}/{repo}/environments`. An App created before ORC-135 must add it, otherwise this read returns 403 and `doctor` refuses the repository.
 
 ## CI
