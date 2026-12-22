@@ -45,6 +45,11 @@ export const Q = {
     workflowStates(first: 250, after: $after, filter: { team: { key: { eq: $teamKey } } }) { nodes { id name type position } ${PAGE} } }`,
   teamLabels: `query TeamLabels($teamKey: String!, $after: String) {
     issueLabels(first: 250, after: $after, filter: { team: { key: { eq: $teamKey } } }) { nodes { id name parent { id } } ${PAGE} } }`,
+  /** A team and the teams above it (ORC-519): Linear nests five levels of them. */
+  teamLineage: `query TeamLineage($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { key parent { key parent { key parent { key parent { key } } } } } } }`,
+  /** The labels a ticket of the team can carry (ORC-519): its own, its parent teams' and the workspace's, which belong to no team. */
+  teamLabelNames: `query TeamLabelNames($teamKeys: [String!]!, $after: String) {
+    issueLabels(first: 250, after: $after, filter: { or: [{ team: { key: { in: $teamKeys } } }, { team: { null: true } }] }) { nodes { name isGroup } ${PAGE} } }`,
   team: `query Team($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id key name } } }`,
   /** The members of a team (ORC-186), a page at a time; `active` is false for a deactivated user. */
   teamMembers: `query TeamMembers($key: String!, $after: String) { teams(filter: { key: { eq: $key } }) { nodes {

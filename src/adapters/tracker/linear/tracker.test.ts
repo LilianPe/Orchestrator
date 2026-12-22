@@ -329,6 +329,24 @@ describe('LinearTracker', () => {
     await expect(t.setLabels('REL-1', ['prio:basse', 'prio:haute'], [])).rejects.toThrow('"prio:basse" and "prio:haute"');
   });
 
+  it("lists the labels a team's ticket can carry, the parent teams' and the workspace's included, without the groups (ORC-519)", async () => {
+    const { api, calls } = fakeLinear({
+      TeamLineage: () => ({ teams: { nodes: [{ key: 'SUB', parent: { key: 'ENG', parent: { key: 'ORG', parent: null } } }] } }),
+      TeamLabelNames: (vars) => ({
+        issueLabels: vars.after === null ? { nodes: [{ name: 'Ready', isGroup: false }, { name: 'Design', isGroup: true }], pageInfo: { hasNextPage: true, endCursor: 'c1' } } : conn([{ name: 'No design', isGroup: false }]),
+      }),
+    });
+    expect(await new LinearTracker(api, 'app-1').carriableLabels('SUB')).toEqual(['Ready', 'No design']);
+    const teamKeys = ['SUB', 'ENG', 'ORG'];
+    expect(calls.map((c) => c.vars)).toEqual([{ key: 'SUB' }, { teamKeys, after: null }, { teamKeys, after: 'c1' }]);
+    expect(Q.teamLabelNames).toContain('or: [{ team: { key: { in: $teamKeys } } }, { team: { null: true } }]');
+  });
+
+  it('reads no label of a team Linear does not have, and says so (ORC-519)', async () => {
+    const { api } = fakeLinear({ TeamLineage: () => ({ teams: { nodes: [] } }) });
+    await expect(new LinearTracker(api, 'app-1').carriableLabels('APX')).rejects.toThrow('Linear team not found: APX');
+  });
+
   it('reads the team labels again before adding one, so a group made since the start counts (ORC-160)', async () => {
     let teamLabels: { id: string; name: string; parent?: { id: string } }[] = [{ id: 'l-low', name: 'prio:basse' }, { id: 'l-high', name: 'prio:haute' }];
     const { api, calls } = fakeLinear({

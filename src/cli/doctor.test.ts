@@ -1023,12 +1023,14 @@ jobs:
     });
   });
 
+  /** A home whose factory.yml holds one entry, `keys` added to it. */
+  const homeWith = (keys = '') => {
+    const home = tempHome();
+    writeFileSync(join(home, 'factory.yml'), `repos:\n  - id: app\n    github: acme/app\n    linear_team: APP\n${keys}`);
+    return home;
+  };
+
   describe("the statuses factory.yml names that the Linear team lacks (ORC-382)", () => {
-    const homeWith = (yml = '') => {
-      const home = tempHome();
-      writeFileSync(join(home, 'factory.yml'), `repos:\n  - id: app\n    github: acme/app\n    linear_team: APP\n${yml}`);
-      return home;
-    };
     const ORC_170 = ['Todo', 'In Progress', 'AI Review', 'Human Review', 'Done', 'Canceled'];
     const cli = async (home: string, team: string[] | Error = ORC_170) => {
       const lines: string[] = [];
@@ -1066,6 +1068,47 @@ jobs:
       const lines: string[] = [];
       await runDoctorCommand({ checkout: '/repo', home: homeWith(), env: {}, out: (line) => lines.push(line), exec: originOn('acme/app') });
       expect(lines).toContain('Linear statuses not checked: Linear not connected: run `factory up`, then connect Linear.');
+    });
+  });
+
+  describe('the labels factory.yml requires that Linear does not have (ORC-519)', () => {
+    const cli = async (home: string, labels: string[] | Error = []) => {
+      const lines: string[] = [];
+      const read: string[] = [];
+      const code = await runDoctorCommand({
+        checkout: '/repo', home, env: {}, out: (line) => lines.push(line), exec: originOn('acme/app'), teamStatuses: async () => [],
+        teamLabels: async (teamKey) => (read.push(teamKey), labels instanceof Error ? Promise.reject(labels) : labels),
+      });
+      return { code, read, lines: lines.filter((l) => /label/i.test(l)) };
+    };
+
+    it('criterion 1: warns of each missing label with its key and team, the verdict unchanged', async () => {
+      const home = homeWith('    required_labels: [Ready, Redy]\n    required_merge_labels: [Reviewd]\n');
+      const got = await cli(home, ['Ready']);
+      expect(got.lines).toEqual([
+        'Warning: app: the Linear team APP has no label "Redy", which `repos[].required_labels` in factory.yml names (nor does a parent team or the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
+        'Warning: app: the Linear team APP has no label "Reviewd", which `repos[].required_merge_labels` in factory.yml names (nor does a parent team or the workspace; a label group does not count): no ticket can carry it. Create it in Linear, or fix its name.',
+      ]);
+      expect(got.code).toBe((await cli(home, ['Ready', 'Redy', 'Reviewd'])).code);
+    });
+
+    it('criterion 2: says nothing of a label that exists, whatever its case', async () => {
+      expect((await cli(homeWith('    required_labels: [ready]\n    required_merge_labels: [REVIEWED]\n'), ['Ready', 'Reviewed'])).lines).toEqual([]);
+    });
+
+    it('criterion 3: says the labels are not checked when Linear cannot be read, or is not connected', async () => {
+      const home = homeWith('    required_labels: [Ready]\n');
+      expect((await cli(home, new Error('Linear answered 401'))).lines).toEqual(['Linear labels of app not checked: Linear answered 401']);
+      const lines: string[] = [];
+      await runDoctorCommand({ checkout: '/repo', home, env: {}, out: (line) => lines.push(line), exec: originOn('acme/app') });
+      expect(lines).toContain('Linear labels not checked: Linear not connected: run `factory up`, then connect Linear.');
+    });
+
+    it('criterion 4: without these keys, reads no label and says nothing', async () => {
+      expect(await cli(homeWith())).toMatchObject({ read: [], lines: [] });
+      const lines: string[] = [];
+      await runDoctorCommand({ checkout: '/repo', home: homeWith(), env: {}, out: (line) => lines.push(line), exec: originOn('acme/app') });
+      expect(lines.filter((l) => /label/i.test(l))).toEqual([]);
     });
   });
 
