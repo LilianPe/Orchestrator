@@ -309,8 +309,9 @@ describe('bootstrap', () => {
     it('says without any what to set, and where', async () => {
       const { home, warnings } = await startWarnings('', {});
       expect(warnings).toEqual([
-        `Warning: no Claude token, sandboxed runs will not be able to authenticate: set claude.accounts[].token and claude.active in ${join(home, 'factory.yml')} ` +
-          "(the token of `claude setup-token`, by reference such as env:CLAUDE_TOKEN_1), or CLAUDE_CODE_OAUTH_TOKEN in the daemon's environment.",
+        `Warning: no Claude token, sandboxed runs will not be able to authenticate: set the claude section of ${join(home, 'factory.yml')} ` +
+          "(runtime: claude-code, accounts: [{ name, token }], active, default_model), the token being the one of `claude setup-token`, by reference such as env:CLAUDE_TOKEN_1. " +
+          "Outside docker compose, CLAUDE_CODE_OAUTH_TOKEN in the daemon's environment also does.",
       ]);
     });
 
