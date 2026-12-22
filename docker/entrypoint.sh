@@ -4,23 +4,19 @@ set -e
 # Whoever holds this engine's socket holds what the engine holds: on a rootful engine, root on the host.
 if [ -n "$FACTORY_CONTAINER_CLI" ] && [ "$FACTORY_ALLOW_ROOTFUL_ENGINE" != "1" ]; then
   errors="$(mktemp)"
-  status=0
-  options="$("$FACTORY_CONTAINER_CLI" info --format '{{.SecurityOptions}}' 2>"$errors")" || status=$?
-  error="$(cat "$errors")"
-  rm -f "$errors"
-  [ -z "$error" ] || printf '%s\n' "$error" >&2
-  if [ "$status" -ne 0 ]; then
+  options="$("$FACTORY_CONTAINER_CLI" info --format '{{.SecurityOptions}}' 2>"$errors")" || {
+    cat "$errors" >&2
     # A socket it may not open, said by the CLI itself; any other failure says nothing of rights (ORC-521).
-    case "$error" in
-    *"permission denied while trying to connect"*)
+    if grep -q "permission denied while trying to connect" "$errors"; then
       echo "Permission denied on the engine socket (FACTORY_ENGINE_SOCKET on the server): factoryd reaches it through group 0, and it belongs to another group, usually the server's docker group. Set {\"group\": \"root\"} in ~/.config/docker/daemon.json of the rootless engine's user, restart the engine (systemctl --user restart docker), then run docker compose up -d. FACTORY_ENGINE_SOCKET must be the rootless socket, not /var/run/docker.sock on the server. See docs/deployment.md, \"The engine socket\"." >&2
-      ;;
-    *)
+    else
       echo "Engine unreachable through $FACTORY_CONTAINER_CLI: check that the rootless engine is running and that FACTORY_ENGINE_SOCKET is its socket." >&2
-      ;;
-    esac
+    fi
+    rm -f "$errors"
     exit 1
-  fi
+  }
+  cat "$errors" >&2
+  rm -f "$errors"
   case " $(printf '%s' "$options" | tr -d '[]') " in
     *" name=rootless "*) ;;
     *)
