@@ -2868,6 +2868,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       // No reaction follows, but the step a run published during the block asked for (ORC-416).
       if (ticket.blocked && ticket.blockKind === 'ci_bound') {
         out.events.push({ type: 'ticket.unblocked' });
+        if (ticket.toldBlock) out.events.push({ type: 'ticket.patched', patch: { toldBlock: null } });
         startHanded(out, event, ticket, workflow);
       }
       // The fix of a red CI the wait kept fixes nothing any more (ORC-464): the blockers done make the start it waited for.
