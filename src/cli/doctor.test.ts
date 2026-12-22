@@ -881,6 +881,7 @@ jobs:
       return { code: result.code, workflow: (JSON.parse(result.text) as { workflows: WorkflowReport[] }).workflows[0]! };
     };
     const AMBIGUOUS = 'ambiguous environment for the job `test`';
+    const MAKE_READABLE = 'make the installation readable (see its verdict) and run doctor again';
 
     it('is accepted when no trigger can run the workflow on a factory branch', async () => {
       for (const on of ['  push: { branches: [main] }', "  push: { tags: ['v*'] }", "  schedule: [{ cron: '0 5 * * 1' }]", '  workflow_dispatch:', '  delete:\n  issues:']) {
@@ -924,7 +925,14 @@ jobs:
 
     it('stays refused on workflow_dispatch when the installation could not be read, and says to make it readable', async () => {
       const { workflow: judged } = await report(deploy('  workflow_dispatch:'), { fake: { failInstallation: 'network' } });
-      expect(judged.reasons).toEqual([AMBIGUOUS, 'make the installation readable (see its verdict) and run doctor again']);
+      expect(judged.reasons).toEqual([AMBIGUOUS, expect.stringContaining('permissions were not read'), MAKE_READABLE]);
+    });
+
+    it('does not say to make the installation readable when that would not lift the refusal', async () => {
+      for (const on of ['  workflow_call:\n  workflow_dispatch:', '  pull_request:\n  workflow_dispatch:']) {
+        const { workflow: judged } = await report(deploy(on), { fake: { failInstallation: 'network' } });
+        expect(judged.reasons, on).not.toContain(MAKE_READABLE);
+      }
     });
 
     it('keeps the refusal of unreadable triggers and of an environment without a name', async () => {

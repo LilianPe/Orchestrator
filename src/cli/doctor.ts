@@ -721,7 +721,10 @@ function analyzeWorkflow(
       reasons.push(workflow.triggers.size === 0 ? 'no trigger says where it runs' : 'workflow_call runs where its caller does, perhaps on a factory branch');
     }
     if (exceptionReason !== undefined) reasons.push(EXCEPTION_DOES_NOT_COVER);
-    if (!permissionsRead && workflow.triggers.has('workflow_dispatch')) reasons.push(MAKE_INSTALLATION_READABLE);
+    // Said only when reading the installation would lift the refusal: the unread `workflow_dispatch` is its sole cause.
+    if (!workflow.triggers.has('workflow_call') && exposure.length === 1 && exposure[0] === UNREAD_DISPATCH_REASON) {
+      reasons.push(UNREAD_DISPATCH_REASON, MAKE_INSTALLATION_READABLE);
+    }
   } else if (!what) {
     reasons.push('no secret referenced, a read-only GITHUB_TOKEN');
   } else if (exposure.length === 0) {
