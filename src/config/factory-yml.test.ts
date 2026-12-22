@@ -640,6 +640,10 @@ describe('the workflows a repository excepts from the refusal of doctor (ORC-514
     });
   });
 
+  it('takes the extension in any case, as doctor lists the files', () => {
+    expect(parseFactoryYml(exceptions('{ workflow: .github/workflows/preview.YML, reason: Why }'), {}).repos?.[0]?.workflowExceptions).toHaveLength(1);
+  });
+
   it('leaves an entry without the option as it is', () => {
     expect(parseFactoryYml(repo('effects: none'), {}).repos?.[0]).not.toHaveProperty('workflowExceptions');
   });

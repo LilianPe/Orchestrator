@@ -353,7 +353,7 @@ const workflowException = z.strictObject({
   workflow: z
     .string()
     .trim()
-    .regex(/^\.github\/workflows\/[^/*?]+\.ya?ml$/, 'one workflow file expected, `.github/workflows/<name>.yml` or `.yaml`, without `*` nor `?`'),
+    .regex(/^\.github\/workflows\/[^/*?]+\.[yY][aA]?[mM][lL]$/, 'one workflow file expected, `.github/workflows/<name>.yml` or `.yaml`, without `*` nor `?`'),
   reason: z.string().trim().min(1),
 });
 export type WorkflowException = z.infer<typeof workflowException>;
