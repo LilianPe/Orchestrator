@@ -262,7 +262,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
     const ticketCap = ticketCapOf(yml);
     if (disabled.length) log(`Disabled in factory.yml: ${disabled.join(', ')}.`);
     if (sandboxes && !claudeTokenOf()) log(
-      `Warning: no Claude token, sandboxed runs will not be able to authenticate: set claude.accounts[].token and claude.active in ${join(o.home, 'factory.yml')} ` +
+      `Warning: no Claude token, sandboxed runs will not be able to authenticate: set claude.accounts[].token and claude.active in ${paths.factoryYml} ` +
         "(the token of `claude setup-token`, by reference such as env:CLAUDE_TOKEN_1), or CLAUDE_CODE_OAUTH_TOKEN in the daemon's environment.",
     );
     // No sandboxes only under the test harness's fake runner: `claude` runs in a sandbox or not at all (ORC-179).
