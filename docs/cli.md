@@ -125,8 +125,8 @@ default branch, a dry run of the project already under way, started by a delegat
 changed meanwhile.
 
 Run it before a project's first ticket, to see it green; and after fixing a cause outside the repository that the fingerprint does
-not see (a variable's value in `factory.yml`, a registry, a test put on the known flaky list): the delegated tickets then read the
-new result. The command waits for the answer as long as the dry run lasts, through the socket or over HTTP, up to 2 h (ORC-434):
+not see (a variable's value in `factory.yml`, a registry, a test put on the known flaky list, a raised `command_timeout_minutes`): the delegated tickets then read the
+new result. The command waits for the answer as long as the dry run lasts, through the socket or over HTTP, up to eight times `command_timeout_minutes` and never under 2 hours (ORC-434, ORC-529):
 past that, it gives up and says so, and the daemon may still record the dry run it started.
 
 **Before a merge (ORC-524).** `--sha <sha>` runs a commit the forge holds (its full id), `--branch <name>` the head of one of
