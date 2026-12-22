@@ -289,7 +289,7 @@ function clarifyTimer(out: Decision, fired: { kind: 'clarify.remind' | 'clarify.
   const open = c.questions.slice(c.answered);
   const asked = withinComment(open.map((q) => q.question));
   // The comment also carries them as its question: a long list written twice would pass its cap, and be withheld whole.
-  const reason = `${CLARIFY_EXPIRED} ${asked.length > OUTPUT_LIMITS.field ? `${open.length} still open, listed in the question.` : asked}`;
+  const reason = `${CLARIFY_EXPIRED} ${asked.length > OUTPUT_LIMITS.field ? `${open.length} still open.` : asked}`;
   return block(out, workflow, {
     kind: 'question',
     reason,
