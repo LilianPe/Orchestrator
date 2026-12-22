@@ -209,7 +209,21 @@ describe('runCleanVerify', () => {
       return { stdout: 'part', stderr: '', code: 124 };
     };
     const res = await runCleanVerify(req);
-    expect(res.failures).toEqual([{ command: 'slow', exitCode: null, output: 'part' }]);
+    expect(res.failures).toEqual([{ command: 'slow', exitCode: null, limitMin: 15, output: "part\nCut at the factory's time limit of 15 min (command_timeout_minutes)." }]);
+  });
+
+  it("runs the commands under the instance's limit, which a cut command names (ORC-529)", async () => {
+    const limit = 30 * 60_000;
+    const { sandboxes, req } = setup({ commands: ['slow', 'later'], commandTimeoutMs: limit });
+    sandboxes.answer = (command) => {
+      vi.setSystemTime(Date.now() + (command === 'slow' ? limit : VERIFY_TIMEOUT_MS));
+      return { stdout: 'part', stderr: '', code: 124 };
+    };
+    expect((await runCleanVerify(req)).failures).toEqual([
+      { command: 'slow', exitCode: null, limitMin: 30, output: "part\nCut at the factory's time limit of 30 min (command_timeout_minutes)." },
+      { command: 'later', exitCode: 124, output: 'part' },
+    ]);
+    expect(sandboxes.execs.filter((e) => e.argv.at(-1) === 'slow' || e.argv.join(' ').includes('timeout -k')).every((e) => e.argv.join(' ').includes('timeout -k 10 1800'))).toBe(true);
   });
 
   it("a command that outlived its cap's TERM, killed after it (137), fails with no exit code too (ORC-348)", async () => {
@@ -218,7 +232,7 @@ describe('runCleanVerify', () => {
       vi.setSystemTime(Date.now() + VERIFY_TIMEOUT_MS);
       return { stdout: 'part', stderr: '', code: 137 };
     };
-    expect((await runCleanVerify(req)).failures).toEqual([{ command: 'stubborn', exitCode: null, output: 'part' }]);
+    expect((await runCleanVerify(req)).failures).toEqual([{ command: 'stubborn', exitCode: null, limitMin: 15, output: "part\nCut at the factory's time limit of 15 min (command_timeout_minutes)." }]);
   });
 
   it('a command that exits 124 itself, before its cap, keeps its exit code (ORC-348)', async () => {

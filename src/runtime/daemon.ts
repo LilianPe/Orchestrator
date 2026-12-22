@@ -188,6 +188,8 @@ export interface DaemonDeps {
   perTicketTokens?: number;
   /** `max_diff: off` of factory.yml (ORC-381): `verify` bounds the diff's size only where the repository's `max_diff` does. */
   maxDiff?: 'off';
+  /** Each repository command's time limit (ORC-529): factory.yml's `command_timeout_minutes`, 15 min without it. */
+  commandTimeoutMs?: number;
   /** `budgets.on_usage_limit` of factory.yml (ORC-340): `wait`, a run stopped by the usage limit resumes at its reset. Absent: it blocks, as any failure. */
   onUsageLimit?: 'wait';
   /** `acknowledge` of factory.yml (ORC-380): `reaction` reacts on the message in place of the ack's comment. Absent: `comment`. */

@@ -221,6 +221,21 @@ describe('runDryRun (ORC-408)', () => {
     expect((await runDryRun(req)).breaks).toEqual([expect.objectContaining({ kind: 'service', step: 'setup', detail: expect.stringContaining('8000') })]);
   });
 
+  it("a command cut at the instance's limit is recorded red, the limit said (ORC-529)", async () => {
+    const { req, sandboxes } = forge({ commandTimeoutMs: 30 * 60_000, commands: ['slow'] }, { '.factory/config.yml': 'setup: npm ci\n' });
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    sandboxes.answer = (command) => {
+      if (command === 'npm ci') return { stdout: '', stderr: '', code: 0 };
+      if (!command.includes('slow')) return undefined;
+      now += 30 * 60_000;
+      return { stdout: 'part\n', stderr: '', code: 124 };
+    };
+    expect((await runDryRun(req)).breaks).toEqual([
+      expect.objectContaining({ kind: 'failure', step: 'command', command: 'slow', detail: "Cut at the factory's time limit of 30 min (command_timeout_minutes)." }),
+    ]);
+  });
+
   it('a setup over its cap on a registry that no longer answers rejects too', async () => {
     const { req, sandboxes } = forge();
     let now = Date.now();

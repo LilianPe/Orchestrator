@@ -210,7 +210,7 @@ def pytest_collection_modifyitems(items):
 export interface RerunDeps {
   write(path: string, content: string): Promise<void>;
   /** `line` run with its runner's report asked for (`REPORT_FLAGS`), and read back. */
-  run(line: string, runner: Runner, env: Record<string, string>): Promise<{ exitCode: number | null; output: string; report?: string }>;
+  run(line: string, runner: Runner, env: Record<string, string>): Promise<{ exitCode: number | null; output: string; report?: string; limitMin?: number }>;
   /** A file the run wrote, empty if none. */
   read(path: string): Promise<string>;
   /** Whether a failing test counts: a known flaky one does not (ORC-164). */
@@ -257,7 +257,7 @@ export async function rerunProperties(
       return s === undefined ? [] : [`${t.id} (${s} s)`];
     });
     timedOut.push(...late);
-    if (failed ? failed.length : r.exitCode !== 0) failures.push({ command: line, exitCode: r.exitCode, output: `${said(at)}\n${late.length ? `${timeoutNote(late)}\n` : ''}${r.output}` });
+    if (failed ? failed.length : r.exitCode !== 0) failures.push({ command: line, exitCode: r.exitCode, ...(r.limitMin ? { limitMin: r.limitMin } : {}), output: `${said(at)}\n${late.length ? `${timeoutNote(late)}\n` : ''}${r.output}` });
   };
   const unsettled: string[] = [];
   if (js.length && lines.js) {

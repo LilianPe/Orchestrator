@@ -302,6 +302,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       secrets,
       services,
       now: new Date(this.d.clock.now()),
+      ...this.commandTimeout(),
     });
     if (purged.length) this.log('warn', `setup of ${ticketId}: secret found and purged in ${purged.join(', ')}`);
   }

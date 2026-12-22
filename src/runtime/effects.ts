@@ -317,7 +317,7 @@ export abstract class DaemonEffects extends DaemonChecks {
             const red = await this.checkRed(project, run, now, c.output);
             const base = { ...TRUSTED, at: clock.now(), projectId: project.id, ticketId, id: `check:${run.id}` };
             // A check that ran no command has no exit code, and met no cap either (ORC-495).
-            const failures = [{ command: red.command || 'factory/red', exitCode: red.exitCode, output: red.detail, ...(red.command ? {} : { notRun: true as const }) }];
+            const failures = [{ command: red.command || 'factory/red', exitCode: red.exitCode, output: red.detail, ...(red.limitMin ? { limitMin: red.limitMin } : {}), ...(red.command ? {} : { notRun: true as const }) }];
             const common = { runId: run.id, job: job.name, red: red.cause, ...(red.frozen ? { frozen: red.frozen } : {}), ...(red.frozenTouched ? { frozenTouched: red.frozenTouched } : {}) };
             await this.submitResult(
               red.verified

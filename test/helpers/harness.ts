@@ -252,6 +252,7 @@ export function createHarness(
     reconcile?: (project: ProjectRuntime) => Promise<void>;
     /** Runs in `sandboxes` (ORC-204), the ticket's session dirs in a temporary dir; on the host otherwise. */
     sandboxed?: boolean;
+    commandTimeoutMs?: DaemonDeps['commandTimeoutMs'];
     fullReadPaths?: DaemonDeps['fullReadPaths'];
     /** What the runner gets of the repository (ORC-211), from the config the launch read. */
     repoVariables?: DaemonDeps['repoVariables'];
@@ -410,6 +411,7 @@ export function createHarness(
     // As the daemon records the factory's own label writes (ORC-346).
     labelsWritten: (projectId, ticketId, written) => recordWrite(store, projectId, ticketId, written),
     fullReadPaths: opts.fullReadPaths,
+    ...(opts.commandTimeoutMs ? { commandTimeoutMs: opts.commandTimeoutMs } : {}),
     repoVariables: opts.repoVariables,
     readSecrets: (refs) => secrets.read(refs),
     repoConfig: opts.repoConfig,

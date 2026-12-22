@@ -200,6 +200,21 @@ describe('runSealedSetup', () => {
     await expect(runSealedSetup(sandboxes, request(tree({})))).rejects.toThrow('npm ci (timed out after 15 min)');
   });
 
+  it("runs under the instance's limit, and names it when a command meets it (ORC-529)", async () => {
+    const sandboxes = new FakeSandboxProvider();
+    let elapsed = VERIFY_TIMEOUT_MS;
+    sandboxes.execResult = (argv) => {
+      if (argv[0] === 'timeout') vi.setSystemTime(Date.now() + elapsed);
+      return { stdout: '', stderr: '', code: argv[0] === 'timeout' ? 124 : 0 };
+    };
+    const run = () => runSealedSetup(sandboxes, request(tree({}), { commandTimeoutMs: 30 * 60_000 }));
+    // Past 15 minutes, under the limit: the command's own exit.
+    await expect(run()).rejects.toThrow(/^The worktree setup failed: npm ci$/);
+    expect(sandboxes.execs.find((e) => e.argv[0] === 'timeout')!.argv[1]).toBe('1800');
+    elapsed = 30 * 60_000;
+    await expect(run()).rejects.toThrow('npm ci (timed out after 30 min)');
+  });
+
   it('a command that exits 124 itself, before its cap, fails as itself, not as a timeout (ORC-348)', async () => {
     const sandboxes = new FakeSandboxProvider();
     sandboxes.execResult = (argv) => ({ stdout: '', stderr: '', code: argv[0] === 'timeout' ? 124 : 0 });

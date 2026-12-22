@@ -34,7 +34,7 @@ import { isUsableWebhookSecret } from '../adapters/tracker/linear/webhook.js';
 import { GitWorkspaces } from '../adapters/workspace/git-workspaces.js';
 import { RepoMirrors } from '../adapters/workspace/repo-mirrors.js';
 import { saveAgentOutput, type AgentOutput } from '../core/agent-output.js';
-import { claudeAccountReader, disabledControls, readCapsOf, specPublicationOf, stepSettings, ticketCapOf } from '../config/factory-yml.js';
+import { claudeAccountReader, commandTimeoutMsOf, disabledControls, readCapsOf, specPublicationOf, stepSettings, ticketCapOf } from '../config/factory-yml.js';
 import { loadSealedFactoryYml } from '../config/server-secrets.js';
 import { startRefusals, type StartChecks } from '../config/start-refusals.js';
 import { ignoredWorkflowWarning } from '../config/repo-config.js';
@@ -242,6 +242,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
     const egressControl = env['FACTORY_EGRESS_CONTROL'];
     // The caps of the reads that move a public counter (ORC-370), factory.yml's: handed to the proxy with each run.
     const reads = readCapsOf(yml);
+    const commandTimeoutMs = commandTimeoutMsOf(yml);
     const egress: Egress = egressControl ? new EgressClient(egressControl, { log, claudeToken: claudeTokenOf, reads }) : new EgressProxy({
       dir: paths.network,
       caDir: paths.egressCa,
@@ -253,7 +254,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
     // The visual proof's browser (ORC-404): the capture image, when this engine has it; without, a required proof is unavailable.
     const browser = o.fakeRunner ? undefined : await browserImage(env);
     const capture = browser?.image;
-    const sandboxes = o.fakeRunner ? undefined : makeSandboxes(env, instanceId(o.home), egress, capture ? { browserImage: capture } : {});
+    const sandboxes = o.fakeRunner ? undefined : makeSandboxes(env, instanceId(o.home), egress, { commandTimeoutMs, ...(capture ? { browserImage: capture } : {}) });
     if (browser && sandboxes) log(visualProofLine(browser));
     // No default cap (ORC-216): the values are to calibrate, any default would be a guess that stops work silently.
     if (yml?.budgets?.perTicketTokens === undefined) log('Warning: no ticket budget (budgets.per_ticket_tokens in factory.yml): a ticket runs whatever it spends; `factory validate` refuses until it is set.');
@@ -293,7 +294,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
     }
     const publisher = o.fakeRunner ? new FakePublisher() : sandboxes && appForge ? new GitPublisher({ sandboxes, forge: appForge, runsDir: paths.runs, log }) : undefined;
     // gitleaks on every text it publishes (ORC-214), as on the diff, in its sandboxes. The fake runner's daemon reaches no model.
-    const outputPolicy = sandboxes ? new OutputPolicy(sandboxSecretScan({ sandboxes, runsDir: paths.runs, log })) : new OutputPolicy();
+    const outputPolicy = sandboxes ? new OutputPolicy(sandboxSecretScan({ sandboxes, runsDir: paths.runs, log, commandTimeoutMs })) : new OutputPolicy();
     // A configuration under which every ticket would be blocked launches no run (ORC-350): /health says so, the log and the diagnosis why.
     const problems = configProblems({
       fakeRunner: !!o.fakeRunner,
@@ -364,6 +365,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
       ...(o.fakeRunner ? { verify: async () => PASS } : {}),
       configProblems: problems,
       ...(yml?.maxDiff ? { maxDiff: yml.maxDiff } : {}),
+      commandTimeoutMs,
       projects,
       packDir,
       // The answer agent reads the session at work there (ORC-182).
