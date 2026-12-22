@@ -104,9 +104,9 @@ const podman = (info: object = PODMAN_INFO) => checkHost({ FACTORY_CONTAINER_CLI
 /** A host as the factory needs it: its engine on cgroup v2, able to limit processes, memory and CPUs. */
 const goodHost: HostReport = await docker();
 
-/** git in a checkout whose origin is the GitHub repository `github` (ORC-480): every other command fails. */
 const MAIN = { name: 'origin/main', set: true };
 
+/** git in a checkout whose origin is the GitHub repository `github` (ORC-480): every other command fails. */
 function originOn(github: string): Exec {
   return async (cmd, args) => (cmd === 'git' && args.includes('get-url') ? { stdout: `https://github.com/${github}.git\n`, stderr: '', code: 0 } : { stdout: '', stderr: 'fatal', code: 128 });
 }
