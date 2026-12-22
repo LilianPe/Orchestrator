@@ -733,6 +733,14 @@ export abstract class DaemonLaunch extends DaemonEffects {
     const index = replayed ? replayed.knowledge !== undefined ? this.d.knowledgeIndex?.(replayed.knowledge) : undefined : this.d.knowledgeIndex?.();
     const knowledge = index?.catch((err: Error) => err);
 
+    /** Refused before any run: the ticket is blocked on this job, and told why. A failed notice must not make it a launch error, nor its retry find the ticket blocked. */
+    const refuse = async (on: TicketState, kind: BlockKind, facts: ReturnType<typeof blockFacts>, what: string): Promise<undefined> => {
+      this.d.scheduler.release(key);
+      const refused = await state(this.apply(on, blockedOn(kind, facts.reason, job.name)));
+      await this.tellBlock(project, refused, facts).catch((err: Error) => this.log('warn', `could not post ${what} ${ticketId}: ${err.message}`));
+      return undefined;
+    };
+
     // Up to the workspace: a launch that lost does nothing.
     const head = await (async () => {
       let t = await state(this.ticket(project.id, ticketId));
@@ -751,15 +759,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
         at.renew.unref();
       }
       const issue = project.replayed?.issue ?? (await tracker.getIssue(ticketId));
-      // `required_labels` (ORC-509): no agent reads a ticket that carries none of them, `intake` included, until its session
+      // `required_labels` (ORC-509): no agent works on a ticket that carries none of them, `intake` included, until its session
       // is open. A replayed ticket (ORC-376) is past that choice.
       const unlabelled = job.queue === 'dev' && !t.claudeSessionId && !project.replayed ? missingLabel(project.requiredLabels, issue.labels) : undefined;
-      if (unlabelled) {
-        this.d.scheduler.release(key);
-        const refused = await state(this.apply(t, blockedOn('pickup', unlabelled, job.name)));
-        await this.tellBlock(project, refused, blockFacts({ reason: unlabelled, step: stepOf(wf, job.name), tried: [unlabelled], question: 'Can you add one of these labels, then reply here?' })).catch((err: Error) => this.log('warn', `could not post the refused pickup of ${ticketId}: ${err.message}`));
-        return undefined;
-      }
+      if (unlabelled) return refuse(t, 'pickup', blockFacts({ reason: unlabelled, step: stepOf(wf, job.name), tried: [unlabelled], question: 'Can you add one of these labels, then reply here?' }), 'the refused pickup of');
       // The deterministic checks, before the ticket's first run: at intake, inputs of its guard, journaled with its end
       // (ORC-206); else they block a job that picks up the ticket. The « blocked by » tickets not done likewise (ORC-363),
       // except that they make the job wait instead of blocking it.
@@ -785,14 +788,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         : [];
       const failures = guarded ? pickupFailures(checks, issue, ownBranches && ownWork(issue.identifier, ownBranches, search?.prs ?? [], naming)) : [];
       const blockers = guarded ? openBlockers(issue) : [];
-      if (!intake && failures.length) {
-        this.d.scheduler.release(key);
-        const reason = failures.join(' ');
-        const refused = await state(this.apply(t, blockedOn('pickup', reason, job.name)));
-        // The ticket is blocked: a failed notice must not make the block a launch error, nor its retry find the ticket blocked.
-        await this.tellBlock(project, refused, blockFacts({ reason, step: 'intake', tried: failures, question: 'Can you fix this, then reply here?' })).catch((err: Error) => this.log('warn', `could not post the refused pickup of ${ticketId}: ${err.message}`));
-        return undefined;
-      }
+      if (!intake && failures.length) return refuse(t, 'pickup', blockFacts({ reason: failures.join(' '), step: 'intake', tried: failures, question: 'Can you fix this, then reply here?' }), 'the refused pickup of');
       if (!intake && blockers.length) {
         this.d.scheduler.release(key);
         const waiting = await state(this.apply(t, waitingOn(blockers, start)));
@@ -810,12 +806,12 @@ export abstract class DaemonLaunch extends DaemonEffects {
         // Read again: a dry run takes minutes, another launch may have taken the ticket meanwhile, or a human stopped it.
         t = await state(this.ticket(project.id, ticketId));
         if (taken(t)) return { lost: t } as const;
-        this.d.scheduler.release(key);
-        if (t.blocked) return undefined;
+        if (t.blocked) {
+          this.d.scheduler.release(key);
+          return undefined;
+        }
         const { reason, tried, question } = dryRunRefusal(red);
-        const refused = await state(this.apply(t, blockedOn('repo_config', reason, job.name)));
-        await this.tellBlock(project, refused, blockFacts({ reason, step: stepOf(wf, job.name), tried, question })).catch((err: Error) => this.log('warn', `could not post the dry run that refused ${ticketId}: ${err.message}`));
-        return undefined;
+        return refuse(t, 'repo_config', blockFacts({ reason, step: stepOf(wf, job.name), tried, question }), 'the dry run that refused');
       }
       // An AI review reads the commit the factory published, the one `verify` found green (ORC-183): never the agent's worktree.
       const reviewed = job.workspace === 'published' ? t.verifiedSha : undefined;
