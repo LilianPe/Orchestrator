@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assessment, chainHarness, delegate, drafted, result } from '../helpers/chain.js';
+import { assessment, chainHarness, delegate, drafted } from '../helpers/chain.js';
 import type { createHarness } from '../helpers/harness.js';
 
 type Harness = ReturnType<typeof createHarness>;
