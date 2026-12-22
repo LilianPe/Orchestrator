@@ -616,10 +616,22 @@ async function fetchBase(req: CleanVerifyRequest, cloneDir: string, pushed = fal
 export async function fetchFromForge(req: Pick<CleanVerifyRequest, 'originUrl' | 'exec' | 'forgeEnv'>, cloneDir: string, refspecs: readonly string[], said: string, config: readonly string[] = []): Promise<void> {
   const args = [...[...HARDENING, ...config].flatMap((c) => ['-c', c]), '-C', cloneDir, 'fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--', req.originUrl, ...refspecs];
   try {
-    await mustExec(req.exec ?? execCmd, 'git', args, { env: { GIT_TERMINAL_PROMPT: '0', ...(await req.forgeEnv?.()) } });
+    await mustExec(req.exec ?? execCmd, 'git', args, { env: { GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...(await req.forgeEnv?.()) } });
   } catch (err) {
     // eslint-disable-next-line preserve-caught-error -- its message holds the URL and its credentials: it stays out of what is journaled.
     throw new Error(`${said} not read: ${withoutCredentials((err as Error).message, req.originUrl)}`);
+  }
+}
+
+/** The branch the forge's `HEAD` points at, read with the daemon's credentials; undefined when it says none. */
+export async function forgeDefaultBranch(req: Pick<CleanVerifyRequest, 'originUrl' | 'exec' | 'forgeEnv'>, cloneDir: string): Promise<string | undefined> {
+  const args = [...HARDENING.flatMap((c) => ['-c', c]), '-C', cloneDir, 'ls-remote', '--symref', '--', req.originUrl, 'HEAD'];
+  try {
+    const out = await mustExec(req.exec ?? execCmd, 'git', args, { env: { GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...(await req.forgeEnv?.()) } });
+    return /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(out)?.[1];
+  } catch (err) {
+    // eslint-disable-next-line preserve-caught-error -- its message holds the URL and its credentials: it stays out of what is journaled.
+    throw new Error(`the forge's default branch not read: ${withoutCredentials((err as Error).message, req.originUrl)}`);
   }
 }
 

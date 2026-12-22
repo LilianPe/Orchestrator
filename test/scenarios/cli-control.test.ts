@@ -160,6 +160,72 @@ describe('factory dry-run', () => {
     ]);
   });
 
+  describe('on a commit or a branch (ORC-524)', () => {
+    const asked = (run: DryRun) => {
+      const calls: unknown[] = [];
+      const c = control(createHarness(), { dryRun: async (id, at) => (calls.push([id, at]), run) });
+      return { c, calls };
+    };
+    const NOT_GATING = 'The tickets of p are not affected: only the dry run of the default branch gates them.';
+
+    it('--sha: the commit goes to the daemon, and the output names it', async () => {
+      const { c, calls } = asked({ ...dryRun(true), target: 'commit' });
+      expect(await runDryRunCommand(c, 'p', { sha: 'c'.repeat(40) })).toBe(0);
+      expect(calls).toEqual([['p', { sha: 'c'.repeat(40) }]]);
+      expect(c.lines.slice(1)).toEqual([`Dry run of p on commit ${'c'.repeat(12)}: green (npm test).`, NOT_GATING]);
+    });
+
+    it('--branch: the output names the branch and the commit, and a red one refuses no ticket', async () => {
+      const { c, calls } = asked({ ...dryRun(false), target: 'commit', branch: 'feat/x' });
+      expect(await runDryRunCommand(c, 'p', { branch: 'feat/x' })).toBe(1);
+      expect(calls).toEqual([['p', { branch: 'feat/x' }]]);
+      expect(c.lines[1]).toBe(`Dry run of p on branch feat/x (${'c'.repeat(12)}): red (npm test).`);
+      expect(c.lines.at(-1)).toBe(NOT_GATING);
+      expect(c.lines.join('\n')).not.toContain('are refused');
+    });
+
+    it.each([
+      [{ sha: 'abc1234' }, 'a full commit sha expected'],
+      [{ sha: 'main' }, 'a full commit sha expected'],
+      [{ branch: '-x' }, 'a branch name expected'],
+      [{ branch: 'a:b' }, 'a branch name expected'],
+      [{ branch: '' }, 'a branch name expected'],
+      [{ sha: 'c'.repeat(40), branch: 'feat/x' }, 'a commit or a branch, not both'],
+    ])('the route refuses %o before any dry run: 1', async (at, why) => {
+      const { c, calls } = asked(dryRun(true));
+      expect(await runDryRunCommand(c, 'p', at)).toBe(1);
+      expect(c.lines.at(-1)).toBe(`No dry run recorded (400): ${why}.`);
+      expect(calls).toEqual([]);
+    });
+
+    it('a daemon older than the CLI, which ran the default branch instead, is said: 1', async () => {
+      const { c } = asked(dryRun(true));
+      expect(await runDryRunCommand(c, 'p', { branch: 'feat/x' })).toBe(1);
+      expect(c.lines.at(-1)).toBe('The daemon ran the dry run of the default branch instead, and recorded it (green): restart it, then run this again.');
+    });
+
+    it('no control character of what the code printed reaches the terminal', async () => {
+      const { c } = asked({ ...dryRun(false), target: 'commit', commands: ['npm test\r\u001b[2K'], breaks: [{ kind: 'failure', step: 'command', command: 'npm test', detail: 'bell\u0007', output: '\u001b]52;c;eHg=\u0007\u009b31mFAIL\ta\rDry run of p: green.' }] });
+      await runDryRunCommand(c, 'p', { sha: 'c'.repeat(40) });
+      // eslint-disable-next-line no-control-regex -- what must not reach the terminal.
+      expect(c.lines.join('\n')).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/);
+      expect(c.lines).toContain('    | ]52;c;eHg=31mFAIL\ta');
+      expect(c.lines).toContain('    | Dry run of p: green.');
+    });
+
+    it('a refusal quoting the output is printed without its control characters', async () => {
+      const c = control(createHarness(), { dryRun: async () => Promise.reject(new Error('npm ci: \u001b]52;c;eHg=\u0007 ECONNREFUSED')) });
+      expect(await runDryRunCommand(c, 'p', { branch: 'feat/x' })).toBe(1);
+      expect(c.lines.at(-1)).toBe('No dry run recorded (409): npm ci: ]52;c;eHg= ECONNREFUSED.');
+    });
+
+    it('the route refuses a query it does not know, never running the default branch in its place', async () => {
+      const { c, calls } = asked(dryRun(true));
+      expect((await c.app.request('/api/projects/p/dry-run?brnach=x', { method: 'POST' })).status).toBe(400);
+      expect(calls).toEqual([]);
+    });
+  });
+
   it('one that cannot run records nothing, and says why', async () => {
     const h = createHarness();
     const c = control(h, { dryRun: (id) => h.orch.dryRun(id) });

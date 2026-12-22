@@ -7,10 +7,11 @@ import { SHA } from '../adapters/workspace/git-workspaces.js';
 import { runAndRerun, settle, type CommandRun, type KnownFlaky, type Standing } from '../checks/flaky.js';
 import { isLockfile } from '../checks/diff-size.js';
 import { ANSI, logExcerpt } from '../checks/log-excerpt.js';
-import { parseRepoConfig, REPO_CONFIG_PATH, RepoConfigError, setupOf, setupSecretsRefusal, type RepoConfig } from '../config/repo-config.js';
+import { parseRepoConfig, REPO_CONFIG_DIR, REPO_CONFIG_PATH, RepoConfigError, setupOf, setupSecretsRefusal, type RepoConfig } from '../config/repo-config.js';
 import { IN_SANDBOX } from '../publish/extract.js';
-import { BASE, boxOpener, cloneGit, fetchFromForge, initHardenedClone, reportRun, show, testCommands, verifyCommand, withDeadline, within, zFields, type CloneGit } from './clean-verify.js';
+import { BASE, boxOpener, cloneGit, fetchFromForge, forgeDefaultBranch, initHardenedClone, reportRun, show, testCommands, verifyCommand, withDeadline, within, zFields, type CloneGit } from './clean-verify.js';
 import { MAIN_UNCHECKED } from './maturity.js';
+import { isBranchRefName } from './naming.js';
 import { utc } from './prompt.js';
 import { RELEASE_AGE_DAYS, runSealedSetup, SetupFailure } from './sealed-setup.js';
 import { VERIFY_TIMEOUT_MS } from './verify.js';
@@ -57,8 +58,13 @@ export interface DryRun {
   id: string;
   projectId: string;
   sha: string;
-  /** `main`: the forge's default branch as it stood; `commit`: a commit given (the replay of closed tickets, ORC-231). */
+  /**
+   * `main`: the forge's default branch as it stood; `commit`: a commit or a branch given (ORC-524; the replay of closed
+   * tickets, ORC-231), which neither gates the tickets nor sets the `main` maturity card.
+   */
   target: 'main' | 'commit';
+  /** The branch asked for, `sha` its head then (ORC-524). */
+  branch?: string;
   ok: boolean;
   fingerprint: DryRunFingerprint;
   breaks: DryRunBreak[];
@@ -73,7 +79,15 @@ export interface DryRun {
   endedAt: number;
 }
 
-export interface DryRunRequest {
+/** What a dry run is asked on (ORC-524): a commit or a branch's head; neither, the forge's default branch. */
+export interface DryRunAt {
+  /** A commit of the forge, its full id. */
+  sha?: string | undefined;
+  /** A branch of the forge, its head run; not with `sha`. */
+  branch?: string | undefined;
+}
+
+export interface DryRunRequest extends DryRunAt {
   sandboxes: SandboxProvider;
   /** The dry run's id: its sandboxes are `<runId>-prepare`, `<runId>-run-setup` and `<runId>-run`, so `recover()` finds them among the dead. */
   runId: string;
@@ -82,8 +96,6 @@ export interface DryRunRequest {
   originUrl: string;
   /** As `CleanVerifyRequest.forgeEnv`: the App's token for a private forge (ORC-442). */
   forgeEnv?: () => Promise<Record<string, string>>;
-  /** A commit given; absent, the forge's default branch. */
-  sha?: string;
   /** On the host, empty, and the caller's to remove: the clone the sandboxes mount is in its `clone/`, the host git's config beside it. */
   workDir: string;
   /** The workflow's (`workspace.setup`, `jobs.dev.verify`): what the commit's `.factory/config.yml` does not declare. */
@@ -126,6 +138,8 @@ export async function fingerprintFiles(lsTree: (...args: string[]) => Promise<st
 
 /** As a ticket's `verify`, unless the request says otherwise: each sandbox, and each fetch from the forge. */
 const DEADLINE_MS = VERIFY_TIMEOUT_MS + 60_000;
+/** Where the clone holds the head of a branch asked for. */
+const ASKED = 'refs/factory/asked';
 const OUTPUT_MAX = 4000;
 const DETAIL_MAX = 300;
 const DEPENDENCY = `a dependency is missing, or younger than the ${RELEASE_AGE_DAYS} days the setup allows`;
@@ -325,11 +339,24 @@ export function breaksOfRuns(runs: readonly CommandRun[], standing: Standing, va
   });
 }
 
-/** The forge's default branch into the clone, and the commit given when the fetch of it did not bring it. */
+/** The forge's default branch into the clone, then the branch's head, or the commit given when no fetch brought it yet. */
 async function fetchCommit(req: DryRunRequest, git: CloneGit, cloneDir: string): Promise<string> {
   const fetch = (refspecs: string[], said: string) =>
     within(fetchFromForge(req, cloneDir, refspecs, said), req.deadlineMs ?? DEADLINE_MS, `the forge no longer responds: ${said}`);
+  // What git says of a ref or a commit the forge does not hold, told apart from a forge that does not answer.
+  const fetchAsked = async (refspec: string, asked: string) => {
+    try {
+      await fetch([refspec], `${asked} of the forge`);
+    } catch (err) {
+      if (!/not our ref|couldn't find remote ref/i.test((err as Error).message)) throw err;
+      throw new Error(`${asked} is not on the forge`, { cause: err });
+    }
+  };
   await fetch([`+HEAD:${BASE}`], "the forge's default branch");
+  if (req.branch !== undefined) {
+    await fetchAsked(`+refs/heads/${req.branch}:${ASKED}`, `the branch ${req.branch}`);
+    return git('rev-parse', '--verify', `${ASKED}^{commit}`);
+  }
   if (!req.sha) return git('rev-parse', '--verify', `${BASE}^{commit}`);
   const sha = req.sha;
   const held = async () => {
@@ -339,14 +366,14 @@ async function fetchCommit(req: DryRunRequest, git: CloneGit, cloneDir: string):
   const said = `the commit ${sha.slice(0, 12)}`;
   const found = await held();
   if (found) return found;
-  await fetch([sha], `${said} of the forge`);
+  await fetchAsked(sha, said);
   const fetched = await held();
   if (!fetched) throw new Error(`${said} is not on the forge`);
   return fetched;
 }
 
 /**
- * The dry run (ORC-408): the commit, the forge's default branch or the one given, as `verify` would set it up for a ticket.
+ * The dry run (ORC-408): the commit, the forge's default branch, a branch's head or the one given, as `verify` would set it up for a ticket.
  *
  * 1. on the host, a clone of ours without the repository's config, the commit fetched from the forge; `.factory/config.yml`,
  *    the fingerprint's inputs and the runner of each command read there, before any of its code runs;
@@ -360,6 +387,7 @@ async function fetchCommit(req: DryRunRequest, git: CloneGit, cloneDir: string):
  */
 export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   if (req.sha !== undefined && !SHA.test(req.sha)) throw new Error(`${req.sha}: a full commit sha expected`);
+  if (req.branch !== undefined && !isBranchRefName(req.branch)) throw new Error(`${req.branch}: a branch name expected`);
   const startedAt = req.now();
   const sandboxes = withDeadline(req.sandboxes, req.deadlineMs ?? DEADLINE_MS);
   const inBox = boxOpener(sandboxes, { runId: req.runId, ticketId: req.projectId, log: req.log });
@@ -369,14 +397,26 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   const git = cloneGit(req, cloneDir);
   await initHardenedClone(git);
   const sha = await fetchCommit(req, git, cloneDir);
+  // Code nobody reviewed: what a launch would refuse of it is said now, and its setup gets no model token either.
+  const aside = req.sha !== undefined || req.branch !== undefined;
   const files = await fingerprintFiles((...args) => git.raw('ls-tree', ...args), sha);
   const dryRun = (breaks: DryRunBreak[], ranSetup: readonly string[], ran: readonly string[]): DryRun => ({
-    id: req.runId, projectId: req.projectId, sha, target: req.sha ? 'commit' : 'main', ok: !breaks.length,
+    id: req.runId, projectId: req.projectId, sha, ...(req.branch === undefined ? {} : { branch: req.branch }), target: aside ? 'commit' : 'main', ok: !breaks.length,
     fingerprint: dryRunFingerprint({ setup: ranSetup, image: req.image, ...files }), breaks, commands: [...ran], startedAt, endedAt: req.now(),
   });
   let config: RepoConfig;
   try {
-    config = parseRepoConfig(await show(git, sha, REPO_CONFIG_PATH));
+    let defaultBranch: string | undefined;
+    if (aside) {
+      // As the launch reads it on the default branch (`makeRepoConfig`), once this is merged there.
+      const entry = async (path: string) => git.raw('ls-tree', '-z', sha, '--', path);
+      const dir = await entry(REPO_CONFIG_DIR);
+      if (dir && !dir.startsWith('040000 tree ')) throw new RepoConfigError([`${REPO_CONFIG_DIR} is not a folder (symbolic link, file or submodule)`]);
+      const file = await entry(REPO_CONFIG_PATH);
+      if (file && !/^100(?:644|755) blob /.test(file)) throw new RepoConfigError([`${REPO_CONFIG_PATH} is not a file (symbolic link, folder or submodule)`]);
+      defaultBranch = await within(forgeDefaultBranch(req, cloneDir), req.deadlineMs ?? DEADLINE_MS, "the forge no longer responds: the forge's default branch");
+    }
+    config = parseRepoConfig(await show(git, sha, REPO_CONFIG_PATH), defaultBranch === undefined ? {} : { defaultBranch });
   } catch (err) {
     if (!(err instanceof RepoConfigError)) throw err;
     const broke: DryRunBreak = { kind: 'failure', step: 'config', command: REPO_CONFIG_PATH, detail: brief(err.message.replaceAll('\n', ' ')), output: err.message };
@@ -404,7 +444,7 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   const vars: DryRunVariables = { env: config.env, provided: Object.keys(env), secrets: config.setupSecrets };
   if (setup.length) {
     try {
-      await runSealedSetup(sandboxes, { runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services: config.services, now: new Date(req.now()) });
+      await runSealedSetup(sandboxes, { runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
     } catch (err) {
       if (!(err instanceof SetupFailure)) throw err;
       const broke: DryRunBreak = err.exitCode === null

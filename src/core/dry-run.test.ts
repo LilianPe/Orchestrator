@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -289,7 +289,85 @@ describe('runDryRun (ORC-408)', () => {
 
   it('a commit the forge does not hold rejects: no dry run is recorded on it', async () => {
     const { req } = forge();
-    await expect(runDryRun({ ...req, sha: 'f'.repeat(40) })).rejects.toThrow(/f{12}/);
+    await expect(runDryRun({ ...req, sha: 'f'.repeat(40) })).rejects.toThrow(`the commit ${'f'.repeat(12)} is not on the forge`);
+  });
+
+  describe('on a branch (ORC-524)', () => {
+    const side = (origin: string, files: Record<string, string>) => {
+      git(origin, 'checkout', '-q', '-b', 'feat/side');
+      const head = commit(origin, files, 'side');
+      git(origin, 'checkout', '-q', 'main');
+      return head;
+    };
+
+    it("runs the branch's head with its own .factory/config.yml, never taken for the default branch's", async () => {
+      const { req, origin } = forge();
+      const head = side(origin, { '.factory/config.yml': 'setup: npm ci\ncommands:\n  test: grep side state.txt\n', 'state.txt': 'side\n' });
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run).toMatchObject({ sha: head, branch: 'feat/side', target: 'commit', ok: true, commands: ['grep side state.txt'] });
+    });
+
+    it('a branch the forge does not hold rejects, said by its name', async () => {
+      const { req } = forge();
+      await expect(runDryRun({ ...req, branch: 'feat/nope' })).rejects.toThrow('the branch feat/nope is not on the forge');
+    });
+
+    it('a forge that fails on the branch is not said to lack it', async () => {
+      const { req } = forge();
+      const exec: Exec = (cmd, args, opts) =>
+        args.includes('+refs/heads/feat/side:refs/factory/asked') ? Promise.resolve({ stdout: '', stderr: 'fatal: unable to access', code: 128 }) : execCmd(cmd, args, opts);
+      await expect(runDryRun({ ...req, exec, branch: 'feat/side' })).rejects.toThrow(/the branch feat\/side of the forge not read: .*unable to access/s);
+    });
+
+    it('a name git does not take for a branch is refused before anything is fetched', async () => {
+      const { req, sandboxes } = forge();
+      for (const branch of ['-x', 'a:b', 'a*', 'a b', '../main', 'HEAD', '']) await expect(runDryRun({ ...req, branch })).rejects.toThrow('a branch name expected');
+      expect(sandboxes.created).toEqual([]);
+    });
+
+    it('its setup gets no secret, and one that declares setup_secrets stays refused (ORC-461)', async () => {
+      const { req, origin, sandboxes } = forge();
+      side(origin, { '.factory/config.yml': `${CONFIG}setup_secrets: [NPM_TOKEN]\n` });
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run.breaks).toEqual([expect.objectContaining({ kind: 'secret', step: 'config' })]);
+      expect(sandboxes.ran).toEqual([]);
+    });
+
+    it("its setup's model calls are not signed; the default branch's are as before", async () => {
+      const opened = async (branch?: string) => {
+        const { req, origin, sandboxes } = forge();
+        side(origin, { 'state.txt': 'green, on a side\n' });
+        const create = vi.spyOn(sandboxes, 'create');
+        await runDryRun(branch === undefined ? req : { ...req, branch });
+        return create.mock.calls.map(([r]) => r).filter((r) => r.network !== 'none').map((r) => r.unsigned ?? false);
+      };
+      expect(await opened('feat/side')).toEqual([true]);
+      expect(await opened()).toEqual([false]);
+    });
+
+    it('a branch pattern that collides with the default branch is red, as a launch would refuse it once merged', async () => {
+      const { req, origin, sandboxes } = forge();
+      side(origin, { '.factory/config.yml': `${CONFIG}branches:\n  pattern: "main/{id}"\n` });
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run.breaks).toEqual([expect.objectContaining({ kind: 'failure', step: 'config', output: expect.stringContaining('collides with the default branch main') })]);
+      expect(sandboxes.ran).toEqual([]);
+    });
+
+    it.each([
+      ['.factory', '.factory is not a folder'],
+      ['.factory/config.yml', '.factory/config.yml is not a file'],
+    ])('%s as a link is red, never read as no config', async (path, said) => {
+      const { req, origin, sandboxes } = forge();
+      git(origin, 'checkout', '-q', '-b', 'feat/side');
+      rmSync(join(origin, path), { recursive: true });
+      symlinkSync('elsewhere', join(origin, path));
+      git(origin, 'add', '-A');
+      git(origin, 'commit', '-q', '-m', 'link');
+      git(origin, 'checkout', '-q', 'main');
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run.breaks).toEqual([expect.objectContaining({ step: 'config', detail: expect.stringContaining(said) })]);
+      expect(sandboxes.ran).toEqual([]);
+    });
   });
 
   it('a service the commit declares that no sandbox provides is recorded red, before any setup', async () => {

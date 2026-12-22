@@ -51,6 +51,11 @@ describe('factory (ORC-200)', () => {
     expect(fake.out).toMatch(/Unknown option '--fake-runner'/);
   });
 
+  it('refuses `--sha` and `--branch` on another command than dry-run (ORC-524), never stopping anything for them', async () => {
+    const [stop, up] = await Promise.all([factory('stop', 'REL-1', '--branch', 'x'), factory('up', '--sha', 'x')]);
+    for (const run of [stop, up]) expect([run.code, run.out]).toEqual([1, `${USAGE}\n`]);
+  });
+
   it("takes `doctor --secrets` (ORC-456), refused by the missing factory.yml, and refuses it for another command", async () => {
     const [doctor, up] = await Promise.all([factory('doctor', '--secrets'), factory('up', '--secrets')]);
     expect(doctor.code).toBe(1);

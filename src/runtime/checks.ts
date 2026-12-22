@@ -13,7 +13,7 @@ import { goesThroughFreeze } from '../core/engine.js';
 import { isNote, noSearchReason, repoNameOf, searchAsked, type ReadNote, type SearchContext } from '../knowledge/preview-recipe.js';
 import { type QueueName, type FactoryEvent, type TicketState, type VerifyFailure, TRUSTED } from '../core/types.js';
 import { checkBranchPaths, classOfBranch, runCleanVerify, untrustedCheck, readInSandbox, writeInSandbox, type CleanVerifyRequest, type CleanVerifyResult, type UntrustedMark, type VisualRequest } from '../core/clean-verify.js';
-import { dryRunFingerprint, dryRunHolds, dryRunVerdict, mainCardValue, runDryRun, type DryRun } from '../core/dry-run.js';
+import { dryRunFingerprint, dryRunHolds, dryRunVerdict, mainCardValue, runDryRun, type DryRun, type DryRunAt } from '../core/dry-run.js';
 import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
 import { cappedCommand, cappedExit, EnvironmentFailure, type VerifyResult } from '../core/verify.js';
@@ -227,15 +227,23 @@ export abstract class DaemonChecks extends DaemonBase {
    */
   private readonly dryRuns = new Map<string, { run: Promise<DryRun>; started: boolean }>();
 
+  /** The last dry run asked of each project's commit or branch (ORC-524), settled or not: the next one starts after it. */
+  private readonly asideRuns = new Map<string, Promise<unknown>>();
+
   /**
-   * The dry run of a project (ORC-408), on the forge's default branch or on the commit `sha`: its `setup` and commands in the
+   * The dry run of a project (ORC-408), on the forge's default branch, on a `branch`'s head or on the commit `sha` (ORC-524): its `setup` and commands in the
    * sandboxes (`runDryRun`), in a place of its own under `runsDir/<id>`, then recorded, red or green. It rejects when it cannot run
    * (no sandboxes, an engine or a forge down): nothing is recorded then. On the default branch, one at a time by project: who asks
    * while one is under way gets its result (ORC-409), or with `fresh` a new one once it ended, which reads what changed meanwhile:
-   * one for all who ask before it starts.
+   * one for all who ask before it starts. On a commit or a branch, one at a time by project too, in a queue of its own, so that
+   * it never delays a launch; each request runs.
    */
-  async dryRun(projectId: string, o: { sha?: string; fresh?: boolean } = {}): Promise<DryRun> {
-    if (o.sha) return this.runDry(projectId, o.sha);
+  async dryRun(projectId: string, o: DryRunAt & { fresh?: boolean } = {}): Promise<DryRun> {
+    if (o.sha !== undefined || o.branch !== undefined) {
+      const run = (this.asideRuns.get(projectId) ?? Promise.resolve()).then(() => this.runDry(projectId, o));
+      this.asideRuns.set(projectId, run.catch(() => undefined));
+      return run;
+    }
     const last = this.dryRuns.get(projectId);
     if (last && (!o.fresh || !last.started)) return last.run;
     // After the one under way, whatever its end: never two dry runs of a project at once.
@@ -281,7 +289,7 @@ export abstract class DaemonChecks extends DaemonBase {
     return auth && !project.replayed ? { forgeEnv: () => auth(project.github) } : {};
   }
 
-  private async runDry(projectId: string, sha?: string): Promise<DryRun> {
+  private async runDry(projectId: string, at: DryRunAt = {}): Promise<DryRun> {
     const project = this.d.projects.find((p) => p.id === projectId);
     if (!project) throw new Error(`no project ${projectId}`);
     const { sandboxes, runsDir, originUrl, runnerImage } = this.d;
@@ -297,7 +305,8 @@ export abstract class DaemonChecks extends DaemonBase {
         projectId,
         originUrl: await originUrl(project),
         ...this.forgeEnvOf(project),
-        ...(sha ? { sha } : {}),
+        ...(at.sha === undefined ? {} : { sha: at.sha }),
+        ...(at.branch === undefined ? {} : { branch: at.branch }),
         workDir,
         setup: project.workflow.workspace.setup,
         // The commands `verify` runs on a ticket's code when `.factory/config.yml` declares none: the `dev` job's.
@@ -314,7 +323,7 @@ export abstract class DaemonChecks extends DaemonBase {
       if (run.target === 'main') {
         await this.d.store.setMaturityCardValue(projectId, MAIN_CARD, mainCardValue(run), this.d.clock.now()).catch((err: Error) => this.log('warn', `dry run of ${projectId}: main maturity card not set: ${err.message}`));
       }
-      this.log('info', `dry run of ${projectId} on ${run.sha.slice(0, 12)}: ${run.ok ? dryRunVerdict(run) : `red (${run.breaks.map((b) => b.kind).join(', ')})`}`);
+      this.log('info', `dry run of ${projectId} on ${run.branch === undefined ? '' : `${run.branch} `}${run.sha.slice(0, 12)}: ${run.ok ? dryRunVerdict(run) : `red (${run.breaks.map((b) => b.kind).join(', ')})`}`);
       return run;
     } finally {
       await rm(runDir, { recursive: true, force: true }).catch((err: Error) => this.log('warn', `dry run of ${projectId}: ${runDir} not removed: ${err.message}`));

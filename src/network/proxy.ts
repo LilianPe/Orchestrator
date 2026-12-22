@@ -200,10 +200,10 @@ export class EgressProxy {
   /**
    * The run's socket, listening; the same on a replay or a concurrent call. Another policy for an
    * open run is refused: the container's mount holds this socket, it cannot be swapped under it.
-   * Its model calls get the `claudeToken` option's token.
+   * Its model calls get the `claudeToken` option's token, none when `unsigned` (ORC-524).
    */
-  open(runId: string, policy: EgressPolicy): Promise<string> {
-    return this.openRun(runId, policy, this.o.claudeToken?.());
+  open(runId: string, policy: EgressPolicy, unsigned?: boolean): Promise<string> {
+    return this.openRun(runId, policy, unsigned ? undefined : this.o.claudeToken?.());
   }
 
   /**

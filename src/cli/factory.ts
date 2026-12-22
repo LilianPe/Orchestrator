@@ -37,15 +37,15 @@ async function main(): Promise<number> {
   if (process.argv[2] === 'init') return runInitCommand(process.argv.slice(3));
   // The repository's file, the budgets, max_diff and tools of factory.yml (ORC-216, ORC-381, ORC-383), its secrets left unresolved: no running instance needed.
   if (process.argv[2] === 'validate') return runValidateCommand({ checkout: process.argv[3] ?? process.cwd(), out: (l) => console.log(l), factoryYml: () => loadFactoryLimits(factoryHome()) });
-  const { positionals } = parseArgs({
+  const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { json: { type: 'boolean' } },
+    options: { json: { type: 'boolean' }, sha: { type: 'string' }, branch: { type: 'string' } },
   });
   const [cmd, arg] = positionals;
   // The help, before any configuration is read: `factory` alone, or a command it does not have (`plan`, `pause` and `resume`
   // are gone, ORC-200).
-  if (cmd === undefined || !COMMANDS.has(cmd)) {
-    if (cmd !== undefined) console.log(`Unknown command: ${cmd}`);
+  if (cmd === undefined || !COMMANDS.has(cmd) || (cmd !== 'dry-run' && (values.sha ?? values.branch) !== undefined)) {
+    if (cmd !== undefined && !COMMANDS.has(cmd)) console.log(`Unknown command: ${cmd}`);
     console.log(USAGE);
     return 1;
   }
@@ -75,7 +75,7 @@ async function main(): Promise<number> {
       return runStopCommand(control, arg);
     case 'dry-run':
       if (!arg) break;
-      return runDryRunCommand(control, arg);
+      return runDryRunCommand(control, arg, { sha: values.sha, branch: values.branch });
     case 'run':
       if (arg === 'repair') return runRepairCommand(positionals.slice(2));
       break;

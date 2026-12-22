@@ -502,7 +502,7 @@ export async function startFactory(o: BootOptions): Promise<{ url: string; stop(
       configProblems: problems,
       heldRows: (ticketId) => daemon.heldRows(ticketId),
       // `factory dry-run`: a new one, after any under way, which reads what changed meanwhile (a known flaky test, a variable).
-      dryRun: (projectId) => daemon.dryRun(projectId, { fresh: true }),
+      dryRun: (projectId, at) => daemon.dryRun(projectId, { ...at, fresh: true }),
       // Read again at each request: a project `factory init` adds while the daemon runs has its cards to approve (ORC-454).
       projects: () => currentProjectIds(o.home, projects.map((p) => p.id)),
       noEffect: (projectId) => projects.find((p) => p.id === projectId)?.effects === 'none',

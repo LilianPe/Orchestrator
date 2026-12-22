@@ -124,9 +124,9 @@ export class EgressClient implements Egress {
     return egressJournalPath(dirname(this.path), runId);
   }
 
-  async open(runId: string, policy: EgressPolicy): Promise<string> {
+  async open(runId: string, policy: EgressPolicy, unsigned?: boolean): Promise<string> {
     await this.watching();
-    const claudeToken = this.o.claudeToken?.();
+    const claudeToken = unsigned ? undefined : this.o.claudeToken?.();
     const { socket, ca, caPem } = (await this.call('/open', { runId, policy, ...(claudeToken ? { claudeToken } : {}), ...(this.o.reads ? { reads: this.o.reads } : {}) })) as { socket: string; ca: string; caPem: string };
     this.ca = { path: ca, pem: caPem };
     this.opened.add(runId);

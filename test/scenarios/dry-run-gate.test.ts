@@ -55,6 +55,43 @@ describe('the dry run gate of a delegated ticket', () => {
     expect(comment).toContain('factory dry-run p');
   });
 
+  it.each([
+    ['a green branch leaves a red default branch refusing', false, true, true],
+    ['a red branch leaves a green default branch accepting', true, false, false],
+  ])('ORC-524 criterion 4: %s', async (_, mainOk, branchOk, blocked) => {
+    const { h, main, asked, delegate } = gated({ next: () => ({ ...dryRunOf({ sha: MOVED, files: FILES }, branchOk), target: 'commit', branch: 'feat/x' }) });
+    await h.store.putDryRun(dryRunOf(main, mainOk));
+    await h.store.putMaturityCards('p', [{ key: 'main', title: 'main', value: 'as it was' }], 0);
+    await h.orch.dryRun('p', { branch: 'feat/x' });
+    expect(asked.map((r) => r.branch)).toEqual(['feat/x']);
+    expect(await h.store.maturityCards('p')).toEqual([expect.objectContaining({ value: 'as it was' })]);
+    expect(await h.store.lastDryRun('p')).toMatchObject({ id: 'dry-old', ok: mainOk });
+    await delegate();
+    expect(asked).toHaveLength(1);
+    expect((await h.ticket()).blocked).toBe(blocked);
+  });
+
+  it('ORC-524: the dry runs of commits and branches go one at a time, apart from the default branch', async () => {
+    const asked: DryRunRequest[] = [];
+    const ends: (() => void)[] = [];
+    const h = createHarness({
+      sandboxed: true,
+      dryRunner: (req) => {
+        asked.push(req);
+        return new Promise((ok) => ends.push(() => ok({ ...dryRunOf({ sha: MAIN, files: FILES }, true, req.runId), target: req.branch === undefined ? 'main' : 'commit' })));
+      },
+    });
+    const first = h.orch.dryRun('p', { branch: 'feat/x' });
+    const second = h.orch.dryRun('p', { branch: 'feat/y' });
+    const main = h.orch.dryRun('p');
+    await vi.waitFor(() => expect(asked.map((r) => r.branch)).toEqual(expect.arrayContaining(['feat/x', undefined])));
+    expect(asked).toHaveLength(2);
+    ends.forEach((end) => end());
+    await vi.waitFor(() => expect(asked.map((r) => r.branch)).toContain('feat/y'));
+    ends.at(-1)!();
+    await Promise.all([first, second, main]);
+  });
+
   it('on the chain as it ships, a red dry run refuses the ticket before its intake', async () => {
     const h = chainHarness({ sandboxed: true, dryRunFiles: async () => ({ sha: MAIN, ...FILES }), dryRunner: async () => expect.unreachable() });
     h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: DESCRIPTION });

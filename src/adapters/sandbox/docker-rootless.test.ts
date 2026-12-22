@@ -50,7 +50,7 @@ const opts = { image: 'factory-runner:1', uid: 1000, gid: 1000 };
 
 /** The proxy as the provider sees it: a socket per run, opened and closed. */
 function fakeEgress(live: string[] = []) {
-  const opened: { runId: string; policy: EgressPolicy }[] = [];
+  const opened: { runId: string; policy: EgressPolicy; unsigned?: boolean }[] = [];
   const closed: string[] = [];
   const open = new Set(live);
   return {
@@ -58,8 +58,8 @@ function fakeEgress(live: string[] = []) {
     closed,
     caCertPath: '/home/d/.factory/egress-ca/ca.crt',
     isOpen: (runId: string) => open.has(runId),
-    open: async (runId: string, policy: EgressPolicy) => {
-      opened.push({ runId, policy });
+    open: async (runId: string, policy: EgressPolicy, unsigned?: boolean) => {
+      opened.push({ runId, policy, ...(unsigned ? { unsigned } : {}) });
       open.add(runId);
       return `/home/d/.factory/network/${runId}/egress.sock`;
     },
@@ -265,6 +265,13 @@ describe('ContainerSandboxProvider.create', () => {
     } finally {
       await Promise.all([relay, own].map((s) => new Promise((ok) => s.close(ok))));
     }
+  });
+
+  it('asks the egress unsigned for a sandbox that asks it (ORC-524)', async () => {
+    const egress = fakeEgress();
+    const p = new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: empty().exec, egress });
+    await p.create(req({ network: 'limited', unsigned: true }));
+    expect(egress.opened).toEqual([{ runId: 'r1', policy: { level: 'limited', allow: [] }, unsigned: true }]);
   });
 
   it('closes the run’s egress when its container is destroyed, from the run it knows, or when it never runs', async () => {

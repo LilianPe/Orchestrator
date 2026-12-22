@@ -14,7 +14,7 @@ import { auditSheet, humanReviewed, prsOf, type ReviewDefect } from '../core/aud
 import { DEFECT_CATEGORIES, DEFECT_LEVELS } from '../core/serious-defect.js';
 import type { BusMessage, EventBus } from './live-feed.js';
 import type { Clock } from '../core/clock.js';
-import type { DryRun } from '../core/dry-run.js';
+import type { DryRun, DryRunAt } from '../core/dry-run.js';
 import { pendingLabels } from '../core/attempt-labels.js';
 import { blockPareto, causeOf, isTakenOver } from '../core/block-cause.js';
 import type { TakeOverDesk } from '../runtime/daemon.js';
@@ -25,6 +25,8 @@ import { runDetail } from '../core/run-detail.js';
 import { ticketDiagnoses, type HeldRow } from '../core/diagnosis.js';
 import { TRUSTED, type FactoryEvent, type TicketState } from '../core/types.js';
 import { cliActor, githubActor } from '../core/authz.js';
+import { isBranchRefName } from '../core/naming.js';
+import { SHA } from '../adapters/workspace/git-workspaces.js';
 import type { RunRecord, Store } from '../store/types.js';
 import { handleMcp } from '../api/mcp.js';
 import { isLoopbackHost } from '../config/instance.js';
@@ -85,8 +87,8 @@ export interface ServerDeps {
   heldRows?: (ticketId: string) => HeldRow[];
   /** The daemon's secret values (`transcriptSecrets`), masked in what the diagnosis tells with the secret shapes; read once per request. */
   secrets?: () => string[];
-  /** The dry run of a project's default branch (ORC-409), run and recorded, which `factory dry-run` asks for. Absent: none. */
-  dryRun?: (projectId: string) => Promise<DryRun>;
+  /** The dry run of a project (ORC-409), run and recorded, which `factory dry-run` asks for. Absent: none. */
+  dryRun?: (projectId: string, at?: DryRunAt) => Promise<DryRun>;
   /** The projects of the configuration as it is now (ORC-454): the maturity cards of another, removed since init, are neither listed nor approved. Absent: every project's. */
   projects?: () => readonly string[];
   /** The projects without effects (ORC-231, a replay): the journal says their effects kept, not sent (ORC-496). Absent: none. */
@@ -112,6 +114,13 @@ const AUDITED_TICKETS = 50;
 
 /** An approval of a maturity card (ORC-410): the value the person saw. */
 const approvalEntry = z.object({ value: z.string() });
+/** The query of a dry run (ORC-524), which reaches git: a full commit id or a branch name, and nothing else. */
+const dryRunAt = z
+  .strictObject({
+    sha: z.string().regex(SHA, 'a full commit sha expected').optional(),
+    branch: z.string().max(255, 'a branch name expected').refine(isBranchRefName, 'a branch name expected').optional(),
+  })
+  .refine((q) => q.sha === undefined || q.branch === undefined, 'a commit or a branch, not both');
 
 /** A defect a human enters from review (ORC-229): on a PR of the ticket, linked to an AI finding of the ticket or not. */
 const defectEntry = z
@@ -659,8 +668,10 @@ export function createApp(d: ServerDeps): Hono {
   app.post('/api/projects/:projectId/dry-run', async (c) => {
     if (!d.dryRun) return c.json({ error: 'no dry run on this instance' }, 404);
     const projectId = c.req.param('projectId');
+    const at = dryRunAt.safeParse(c.req.query());
+    if (!at.success) return c.json({ error: at.error.issues[0]!.message }, 400);
     try {
-      return c.json(await d.dryRun(projectId));
+      return c.json(await d.dryRun(projectId, at.data));
     } catch (err) {
       return c.json({ error: (err as Error).message }, 409);
     }

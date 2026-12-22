@@ -36,6 +36,8 @@ export interface SandboxRequest {
   network: NetworkLevel;
   /** The repository's own hosts (`network.allow` of a `custom` repository), at `limited`. */
   allow?: readonly string[];
+  /** Its model calls are not signed with the factory's token (ORC-524): a setup on code nobody reviewed, which calls no agent. */
+  unsigned?: boolean;
   requirements: SandboxRequirements;
   /**
    * Whose services (ORC-309) the sandbox joins when `requirements.services` names some: an attempt's `setup` and its
