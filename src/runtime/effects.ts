@@ -162,7 +162,7 @@ export abstract class DaemonEffects extends DaemonChecks {
    */
   protected async tellBlock(project: ProjectRuntime, t: TicketState, facts: BlockFacts, once?: string): Promise<void> {
     if (this.silenced(project.id, `the block notice of ${t.ticketId}`)) return;
-    // A key of its own: it carries the marker that tells a comment of the factory from a human's reply.
+    // A key of its own: the comment's id is derived from it, and tells a comment of the factory from a human's reply.
     await this.commentOnce(t.ticketId, async () => composeBlockComment(facts, await this.blockStatus(t)), { id: once ?? `block:${this.newId()}`, replay: once !== undefined });
   }
 

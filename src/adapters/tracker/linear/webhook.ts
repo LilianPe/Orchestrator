@@ -6,6 +6,7 @@ import type { MessageClassifier } from '../../runner/message-classifier.js';
 import { maskTranscriptLine } from '../../runner/transcript.js';
 import { isEffectComment, IssueNotFoundError } from '../types.js';
 import { applyWrite, labelChanges, type KnownLabels } from './labels.js';
+import { isFactoryCommentId } from './tracker.js';
 import { holds, isNoRepo, namesOtherRepo, resolveRoute, type Route } from '../../../core/routing.js';
 import { SCHEMA_VERSION, type LogicalState, type FactoryEvent, type Taint, type TicketState } from '../../../core/types.js';
 
@@ -169,6 +170,9 @@ function sessionEvents(body: any, author: string): PartialEvent[] {
   return [];
 }
 
+/** A comment the factory wrote: by its id (ORC-542), or by the marker of one written before. */
+const isFactoryComment = (id: unknown, body: string): boolean => isFactoryCommentId(id) || isEffectComment(body);
+
 /**
  * The reply to a block's comment, written on the ticket (ORC-196): a member's comment while the factory waits for one.
  * Any other comment stays between humans, and is not journaled. A comment posted once the block's comment is visible
@@ -180,7 +184,7 @@ function sessionEvents(body: any, author: string): PartialEvent[] {
  */
 async function commentEvents(body: any, identifier: string, projectId: string, actor: string | undefined, author: string, ctx: MapContext): Promise<PartialEvent[]> {
   const text: unknown = body.data?.body;
-  if (body.action !== 'create' || !actor || typeof text !== 'string' || !text.trim() || isEffectComment(text)) return [];
+  if (body.action !== 'create' || !actor || typeof text !== 'string' || !text.trim() || isFactoryComment(body.data.id, text)) return [];
   // A reply in an agent session comes as its `prompted` webhook: its comment is the same message (`deliveryKey` too).
   if (body.data.agentSessionId || body.data.agentSession) return [];
   const bare = stripMention(text);
@@ -346,7 +350,7 @@ export function mayCarryMessage(body: any): boolean {
   // What `commentEvents` drops on the body alone: the factory's own comments, a session's, one opened by a mention, an empty one.
   const text: unknown = body?.data?.body;
   return (
-    body?.type === 'Comment' && body.action === 'create' && typeof text === 'string' && !!text.trim() && !isEffectComment(text) &&
+    body?.type === 'Comment' && body.action === 'create' && typeof text === 'string' && !!text.trim() && !isFactoryComment(body.data?.id, text) &&
     !body.data.agentSessionId && !body.data.agentSession && stripMention(text) === text.trim()
   );
 }

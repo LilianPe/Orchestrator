@@ -10,9 +10,10 @@ import { FakeClock } from '../../../core/clock.js';
 import { unroutedReason } from '../../../core/routing.js';
 import { FakeTracker } from '../fake.js';
 import { effectMarker, IssueNotFoundError } from '../types.js';
+import { effectUuid } from './tracker.js';
 import { knownLabels, recordLabels, serial } from './labels.js';
 import { reconcileOnce } from './reconcile.js';
-import { deliveryKey, isFresh, isUsableWebhookSecret, mapLinearWebhook, stripMention, verifyLinearSignature, type MapContext } from './webhook.js';
+import { deliveryKey, isFresh, isUsableWebhookSecret, mapLinearWebhook, mayCarryMessage, stripMention, verifyLinearSignature, type MapContext } from './webhook.js';
 
 const fx = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', `${name}.json`), 'utf8'));
 const NAMES: Record<string, string> = { 's-hr': 'Human Review', 's-ai': 'AI Review' };
@@ -1419,6 +1420,14 @@ describe('a comment on the ticket as the reply to a block (ORC-196)', () => {
     const [e] = await mapLinearWebhook(comment({ body }), 'c1', blocked());
     expect(JSON.stringify(e)).not.toContain('ghp_0123456789');
     expect(e!.payload).toMatchObject({ masked: true });
+  });
+
+  it('a comment the factory wrote is known by its id alone, a member named as its actor and nothing kept of the write (ORC-542)', async () => {
+    const own = comment({ id: effectUuid('comment', 'block:x'), body: 'Bloqué' });
+    expect(await mapLinearWebhook(own, 'c1', blocked())).toEqual([]);
+    expect(mayCarryMessage(own)).toBe(false);
+    // Any other id, a UUID v4 as Linear draws them included, stays a human's reply.
+    expect(await mapLinearWebhook(comment({ id: '9b2f6c1e-4d3a-4f7b-8a21-0c5d9e8f7a6b' }), 'c1', blocked())).toHaveLength(1);
   });
 
   it('a thread under the block\'s comment is a reply too', async () => {
