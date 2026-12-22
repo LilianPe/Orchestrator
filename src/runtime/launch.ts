@@ -917,16 +917,19 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // Its step boundary (ORC-180): the agent that implements starts a step, it reads what came in since its last one. So does a
       // draft of the spec (ORC-516).
       const use = inboxUse(job.step);
-      const stepInbox = !from && kind !== 'feedback' && (ticketSession || use === 'hold') ? carriedAtLaunch(t.humanInbox) : [];
+      // `intake` is not given twice what it read: its skill takes one answer of `clarify` per question.
+      const pending = use === 'triage' ? t.humanInbox.filter((i) => !i.triaged) : t.humanInbox;
+      const stepInbox = !from && kind !== 'feedback' && (ticketSession || use === 'hold') ? carriedAtLaunch(pending) : [];
       // Review comments are external content: whoever can comment on the PR wrote them, and nothing
       // authenticates them as the team's (ORC-160). Untrusted, whatever the forge says. The fix of the review loop reads
       // them too, as they are, with the review's findings (ORC-184).
       const threadsOf = kind === 'feedback' || kind === 'findings' ? t.prNumber : undefined;
       // An inline comment of a review is read in its thread, unresolved still, not as the inbox kept it (ORC-190): emptied all the same.
-      // An answer to `clarify` is already among the decisions the step is given.
-      const carried = undecided(threadsOf ? stepInbox.filter((i) => !i.thread) : stepInbox, t.decisions);
+      // An answer to `clarify` is already among the decisions the step is given; `intake` is given no decisions.
+      const decided = use === 'triage' ? [] : t.decisions;
+      const carried = undecided(threadsOf ? stepInbox.filter((i) => !i.thread) : stepInbox, decided);
       const read: FeedbackItem[] = [...carried];
-      if (kind === 'feedback') read.push(...forAgent(t.humanInbox).filter((i) => !threadsOf || !i.thread));
+      if (kind === 'feedback') read.push(...undecided(forAgent(pending).filter((i) => !threadsOf || !i.thread), decided));
       const threads: FeedbackItem[] = threadsOf ? (await forge.unresolvedReviewComments(project.github, threadsOf)).map((c) => ({ ...c, taint: 'untrusted' as const })) : [];
       read.push(...threads);
       // The fix of a red CI reads its failures on the forge, its run having no token to (ORC-459). Their logs are written by the
@@ -951,7 +954,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // were handed to before is over. Their taint, the one each question came in with, is part of what the launch reads.
       const relayed = ticketSession && t.relayed?.length ? await state(this.relayedQuestions(t.relayed)) : [];
       // A launch that empties the inbox takes the taint of all it empties, what the agent is not given included (`runTaint`).
-      const consumes = use !== 'leave' && (kind === 'feedback' || stepInbox.length > 0);
+      const consumes = use !== 'triage' && (kind === 'feedback' || stepInbox.length > 0);
       const fedUntrusted = sensitivePathsAtLaunch(opts.sensitivePaths ?? from?.sensitivePaths, consumes ? [...read, ...t.humanInbox] : read) ?? (ciRead || relayed.some((q) => q.untrusted) ? SENSITIVE_PATHS : undefined);
       // What the run reads beyond its input takes the mark of who wrote it, not of who started the run (ORC-349): a resumed
       // session, what its earlier attempts read, which the branch's mark keeps (ORC-338). The mark read here serves below.
@@ -1107,9 +1110,10 @@ export abstract class DaemonLaunch extends DaemonEffects {
       await store.putRun(run);
       // Only what this launch read: a message that came in since stays for the next run (ORC-339).
       if (consumes) {
-        const taken = use === 'hold' ? ({ type: 'feedback.held', items: t.humanInbox.filter((i) => !i.drafting) } as const) : ({ type: 'feedback.consumed', items: t.humanInbox } as const);
+        const taken = use === 'hold' ? ({ type: 'feedback.held', items: t.humanInbox.filter((i) => !i.drafting), mark: 'drafting' } as const) : ({ type: 'feedback.consumed', items: t.humanInbox } as const);
         await this.apply(await this.ticket(project.id, ticketId), taken);
       }
+      if (use === 'triage' && kind === 'feedback') await this.apply(await this.ticket(project.id, ticketId), { type: 'feedback.held', items: pending, mark: 'triaged' });
       // Handed to this run: its end answers them (`decide`), a question relayed since waits for the next launch.
       if (relayed.length) await this.apply(await this.ticket(project.id, ticketId), { type: 'relay.handed', runIds: relayed.map((q) => q.id), to: runId });
       const step = planStepOfJob(job, wf);

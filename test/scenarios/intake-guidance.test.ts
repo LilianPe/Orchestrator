@@ -107,4 +107,34 @@ describe('guidance in the reply to a ticket blocked at intake (ORC-516)', () => 
     expect(spec.split(GUIDANCE)).toHaveLength(2);
     expect((await h.ticket()).humanInbox).toEqual([]);
   });
+
+  it('intake is given on each pass only what came in since its last one, one answer per question', async () => {
+    const h = chainHarness();
+    h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: DESCRIPTION });
+    const ask = (question: string) => assessment({ complete: false, missing: [question] });
+    h.runner.enqueue(ask('Which list?'), ask('Which order?'), assessment(), drafted({ ...SPEC, criteria: [] }), drafted());
+    await delegate(h);
+    await reply(h, 'The audits.', 'instruction');
+    await reply(h, 'Newest first.', 'instruction');
+
+    const second = h.runner.requests[2]!.prompt;
+    expect(second).toContain('Newest first.');
+    expect(second).not.toContain('The audits.');
+  });
+
+  it('a reply that relaunches a blocked draft does not repeat the answers to clarify', async () => {
+    const h = chainHarness();
+    h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: DESCRIPTION });
+    const question = 'Which list?';
+    const decided = drafted({ ...SPEC, decisions: [{ question, answer: GUIDANCE }] });
+    h.runner.enqueue(assessment({ complete: false, missing: [question] }));
+    await delegate(h);
+    h.runner.enqueue(assessment(), BLOCKED, decided);
+    await reply(h, GUIDANCE, 'instruction');
+    await reply(h, 'Try again.', 'instruction');
+
+    const redraft = h.runner.requests[3]!.prompt;
+    expect(redraft).toContain('Try again.');
+    expect(redraft.split(GUIDANCE)).toHaveLength(2);
+  });
 });

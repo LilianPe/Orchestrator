@@ -61,9 +61,9 @@ export function carriedAtLaunch(items: readonly FeedbackItem[]): FeedbackItem[] 
 
 /**
  * What a launch of `step` does with the messages of the inbox (ORC-516): `intake` writes nothing and leaves them to the step
- * that does; a draft of the spec may yield none, and holds them until a spec passes `spec_check`; any other consumes them.
+ * that does, marked so that its next pass is given only what came in since; a draft of the spec may yield none, and holds them until a spec passes `spec_check`; any other consumes them.
  */
-export const inboxUse = (step: string | undefined): 'leave' | 'hold' | 'consume' => (step === 'intake' ? 'leave' : step === 'spec_draft' ? 'hold' : 'consume');
+export const inboxUse = (step: string | undefined): 'triage' | 'hold' | 'consume' => (step === 'intake' ? 'triage' : step === 'spec_draft' ? 'hold' : 'consume');
 
 /** `items` without the replies that are decisions of the ticket (`clarify`, ORC-210): a run is given those as decisions. */
 export function undecided(items: readonly FeedbackItem[], decisions: readonly ClarifyAnswer[] = []): FeedbackItem[] {
