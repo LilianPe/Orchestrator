@@ -5,7 +5,7 @@ import { allowed, DEFAULT_MATRIX, refusalMessage, type AuthzAction, type AuthzMa
 import { beforeInProgress, blockingFix, delegatedJob, hasHumanRounds, hasReviewLoop, humanRoundJob, jobEntering, nextOf, publishesReview, reactionJob, specStep, statusReached, type ReactionLink } from './chain.js';
 import { deadLetterReason, deadLetterTried, heldMessage, isRefusedNotice, liftDeadLetterBlock, REPAIR_LABELS, repairedEvent } from './dead-letter.js';
 import type { AgentOutput, ConflictCase, FrozenConflict } from './agent-output.js';
-import { blockFacts } from './block-comment.js';
+import { blockFacts, stillBlockedAck } from './block-comment.js';
 import { AGENT_QUESTION, causeOf, CLARIFY_EXPIRED, isTakenOver, NO_ASSESSMENT, PAUSED, RED_NO_VERDICT, REPO_CONFIG_REFUSED, STOPPED, TAKEN_OVER, type BlockKind } from './block-cause.js';
 import { LIFT_ON_WAIT, type Decision, type Effect } from './decision.js';
 import { CLASS_PATHS, needsRefreeze, type ClassifiedDiff } from './diff-class.js';
@@ -2152,7 +2152,7 @@ export const ACK_BODY = 'Got it.';
  * run since (ORC-536) writes no comment (`silent`): its session alone is answered, with the block the ticket is still under.
  */
 function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | undefined): void {
-  const { ack, linearSessionId, kind, commentId } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string };
+  const { ack, linearSessionId, kind, commentId, waitedIn } = event.payload as { ack?: true; linearSessionId?: string; kind?: MessageKind; commentId?: string; waitedIn?: string };
   if (!ack || !linearSessionId) return;
   if (out.effects.some((e) => e.kind === 'activity' && e.linearSessionId === linearSessionId)) return;
   // A command of a reply is answered by what it does: `/stop` says so in the ticket's session, whichever one it came from.
@@ -2162,10 +2162,10 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   // A mention that asks a question keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
   let body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
   // Out of a wait held in another project: the comment was written there, on the same ticket.
-  const silent = delegation && (!!state?.acked || !!(event.payload as { waitedIn?: string }).waitedIn);
+  const silent = delegation && (!!state?.acked || !!waitedIn);
   if (silent) {
     const after = afterDecision(state, event, out);
-    if (after?.blocked) body = `${ACK_BODY} Still blocked: ${after.blockReason ?? 'no recorded reason'}`;
+    if (after?.blocked) body = `${ACK_BODY} ${stillBlockedAck(after.blockReason)}`;
   }
   if (delegation && !state?.acked) out.events.push({ type: 'ticket.patched', patch: { acked: true } });
   out.effects.unshift({

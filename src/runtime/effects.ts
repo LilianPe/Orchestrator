@@ -180,7 +180,7 @@ export abstract class DaemonEffects extends DaemonChecks {
       return this.commentOnce(t.ticketId, stillBlocked(facts), key);
     }
     const outcome = await this.commentOnce(t.ticketId, async () => composeBlockComment(facts, await this.blockStatus(t)), key);
-    if (waits !== 'never') await this.apply(await this.ticket(t.projectId, t.ticketId), { type: 'ticket.patched', patch: { toldBlock: { step, reason, question, key: key.id } } });
+    if (waits !== 'never') await this.apply(t, { type: 'ticket.patched', patch: { toldBlock: { step, reason, question, key: key.id } } });
     return outcome;
   }
 

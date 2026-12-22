@@ -311,15 +311,15 @@ export function reduce(state: TicketState | undefined, event: FactoryEvent | Int
     return created && external(created, event as FactoryEvent);
   }
   const next = isExternal(event) ? external(state, event) : internal(state, event);
-  const ended = next ? WAITS.filter(([w, ends]) => next[w] && ends(state, next, event)) : [];
+  const ended = next ? LAPSES.filter(([w, ends]) => next[w] && ends(state, next, event)) : [];
   return ended.length ? { ...next!, ...Object.fromEntries(ended.map(([w]) => [w, null])) } : next;
 }
 
 /**
- * A ticket's waits and what ends each: `clarify`'s answers (ORC-210) end when the ticket moves on, its timers then finding
- * nothing to do; the wait on blockers (ORC-363) only on what `endsWait` names.
+ * What of a ticket lapses, and on what: `clarify`'s answers (ORC-210) when the ticket moves on, its timers then finding
+ * nothing to do; the wait on blockers (ORC-363) only on what `endsWait` names; what it was last told (ORC-536) on `endsSeries`.
  */
-const WAITS: ReadonlyArray<readonly ['clarify' | 'waitingOn' | 'acked' | 'toldBlock', (state: TicketState, next: TicketState, event: FactoryEvent | InternalEvent) => boolean]> = [
+const LAPSES: ReadonlyArray<readonly ['clarify' | 'waitingOn' | 'acked' | 'toldBlock', (state: TicketState, next: TicketState, event: FactoryEvent | InternalEvent) => boolean]> = [
   ['clarify', movesOn],
   ['waitingOn', (_state, _next, event) => endsWait(event)],
   ['acked', endsSeries],
