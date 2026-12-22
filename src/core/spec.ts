@@ -91,7 +91,7 @@ export function specCheck(spec: Spec | undefined, decisions: readonly SpecDecisi
 export function formatSpec(spec: Spec): string {
   const decisions = spec.decisions ?? [];
   const full = sections(spec, decisions.map((d) => `${d.question} → ${d.answer}`));
-  if (!decisions.length || full.length <= OUTPUT_LIMITS.text - SPEC_FRAME) return full;
+  if (!decisions.length || full.length <= SPEC_ROOM) return full;
   return sections(spec, [`${decisions.length} answers to the questions about this ticket apply as given (too long to list here).`]);
 }
 
@@ -150,3 +150,5 @@ export function publishedSpec(spec: Spec, at: PublishedVersion, documentUrl?: st
 
 /** What the comment adds around the spec at its longest (ORC-382), kept out of the spec's own cap: the spec fits one comment. */
 export const SPEC_FRAME = commentHead(99_999).length + REPLY_IN_SESSION.length + 4;
+/** The room a formatted spec has in its message. */
+export const SPEC_ROOM = OUTPUT_LIMITS.text - SPEC_FRAME;

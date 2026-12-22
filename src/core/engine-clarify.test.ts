@@ -103,18 +103,21 @@ describe('clarify (ORC-210)', () => {
     expect(causeOf(t.blockKind)).toBe('question');
   });
 
-  it('a long list of open questions is written once in the blocking comment, which stays publishable (ORC-530)', () => {
-    const questions = Array.from({ length: 30 }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(6).trim()}`, options: ['A', 'B'] }));
+  /** The blocking comment of `n` long questions left unanswered for 72 h. */
+  const expired = (n: number) => {
+    const questions = Array.from({ length: n }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(6).trim()}`, options: ['A', 'B'] }));
     const [block] = decide(asking(questions), timer('clarify.expire'), workflow).effects.flatMap((x) => (x.kind === 'block_comment' ? [x.block] : []));
-    const comment = composeBlockComment(block!, {});
+    return { questions, comment: composeBlockComment(block!, {}) };
+  };
+
+  it('a long list of open questions is written once in the blocking comment, which stays publishable (ORC-530)', () => {
+    const { questions, comment } = expired(30);
     expect(comment.length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
     for (const q of questions) expect(comment.split(q.question)).toHaveLength(2);
   });
 
   it('past the room of the blocking comment, whole questions are listed and the rest counted, never a withheld comment (ORC-530)', () => {
-    const questions = Array.from({ length: 80 }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(6).trim()}`, options: ['A', 'B'] }));
-    const [block] = decide(asking(questions), timer('clarify.expire'), workflow).effects.flatMap((x) => (x.kind === 'block_comment' ? [x.block] : []));
-    const comment = composeBlockComment(block!, {});
+    const { questions, comment } = expired(80);
     expect(comment.length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
     const listed = questions.filter((q) => comment.includes(q.question)).length;
     expect(listed).toBeGreaterThan(30);
