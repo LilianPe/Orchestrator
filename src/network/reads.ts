@@ -244,7 +244,8 @@ function npmLock(text: string): CountedRead[] {
     for (const [name, d] of Object.entries(entry(deps))) {
       const dep = entry(d);
       const version = str(dep['version']);
-      if (version) out.push({ kind: 'npm', name, item: version });
+      // `bundled`, v1's `inBundle`.
+      if (version && !dep['bundled']) out.push({ kind: 'npm', name, item: version });
       v1(dep['dependencies']);
     }
   };

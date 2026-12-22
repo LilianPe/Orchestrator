@@ -108,6 +108,12 @@ describe('the reads a lockfile repeats (ORC-528)', () => {
   const lock = (...paths: [path: string, version: string][]) => JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(paths.map(([path, version]) => [path, { version }])) });
   const places = (name: string, version: string, n: number) => Array.from({ length: n }, (_, i): [string, string] => [`node_modules/p${i}/node_modules/${name}`, version]);
 
+  it('counts no bundled copy of a v1 lockfile either: it is never downloaded', async () => {
+    const ms = { version: '2.1.3' };
+    const lock = JSON.stringify({ dependencies: { ms, a: { version: '1.0.0', dependencies: { ms: { ...ms, bundled: true } } } } });
+    expect((await declaredReads(async (file) => (file === 'package-lock.json' ? lock : undefined))).repeats).toBeUndefined();
+  });
+
   it('raises a cap no further than its bound, whatever a lockfile holds: a repository cannot lift it', async () => {
     const packages = Object.fromEntries(Array.from({ length: REPEAT_PLACES_MAX + 10 }, (_, i) => [`node_modules/a${i}/node_modules/ms`, { version: '2.1.3' }]));
     const lock = JSON.stringify({ packages });
