@@ -110,6 +110,8 @@ export interface StartOpts {
   sensitivePaths?: readonly string[];
   /** The lost attempt whose step this starts again (ORC-220): what it read, its taint and its session come from its record. */
   relaunchOf?: string;
+  /** The session that asked for this start, when it does not run in it (ORC-540). */
+  askedBy?: string;
   /** A queued item's place in its queue, kept when it goes back there. */
   enqueuedAt?: number;
   /** The start mark its launch names its run in (ORC-277, `startHandled`): an outbox effect's, or its queued item's. */
@@ -513,6 +515,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
     // not launch a run on it.
     if (job.queue === 'dev' && t.blocked) {
       this.log('warn', `refused ${job.name} on ${ticketId}: the ticket is blocked (${t.blockReason ?? 'no reason'})`);
+      await this.tellAsker(project, ticketId, opts, t.blockReason ?? 'The ticket is blocked.');
       return 'done';
     }
     if (staleRelaunch(t, job, opts.input)) {
@@ -532,6 +535,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       resume: opts.resume,
       sensitivePaths: opts.sensitivePaths,
       relaunchOf: opts.relaunchOf,
+      askedBy: opts.askedBy,
       priority: t.priority,
       enqueuedAt: opts.enqueuedAt ?? this.d.clock.now(),
       // Its own mark, not the effect's: the effect's is `1` once the start is queued. A start of no effect (a pending
@@ -602,6 +606,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
     } catch (e) {
       this.log('warn', `could not post the launch error of ${ticketId}: ${(e as Error).message}`);
     }
+    await this.tellAsker(project, ticketId, opts, reason);
   }
 
   /** Whether the start a mark (`StartOpts.startMark`) names was handled (`startHandled`, ORC-277). */
@@ -765,6 +770,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       this.d.scheduler.release(key);
       const refused = await state(this.apply(on, blockedOn(kind, facts.reason, job.name)));
       await this.tellBlock(project, refused, facts).catch((err: Error) => this.log('warn', `could not post ${what} ${ticketId}: ${err.message}`));
+      await this.tellAsker(project, ticketId, opts, facts.reason);
       return undefined;
     };
 

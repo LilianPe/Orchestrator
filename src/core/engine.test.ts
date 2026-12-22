@@ -1123,7 +1123,7 @@ describe('decide — built-ins', () => {
     const out = decide(blocked, ev('session.prompted', { linearSessionId: 's1', body: 'try again', author: 'L' }), workflow);
     expect(out.events).toEqual(expect.arrayContaining([{ type: 'ticket.unblocked' }, { type: 'pending.cleared', job: pendingJob }]));
     expect(out.effects.filter((e) => e.kind === 'start_run')).toEqual([
-      { kind: 'start_run', job: 'fix-ci', input: 'ci_failures', inputText: 'lint failed', sensitivePaths: ['.github/'], relaunches: true },
+      { kind: 'start_run', job: 'fix-ci', input: 'ci_failures', inputText: 'lint failed', sensitivePaths: ['.github/'], relaunches: true, askedBy: 's1' },
     ]);
     // A debounce armed before the block lifts it by starting that very job; held messages wait for it.
     const fired = decide(blocked, ev('timer.fired', { kind: 'debounce', payload: { job: 'dev-feedback', inbox: true } }), workflow);

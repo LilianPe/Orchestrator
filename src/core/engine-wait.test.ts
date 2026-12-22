@@ -200,7 +200,7 @@ describe('the wait on a « blocked by » ticket not done (ORC-363)', () => {
       const held = after(stranded(), e);
       const out = decide(held, done, workflow);
       expect(out.events.map((x) => x.type)).toContain('ticket.unblocked');
-      expect(out.events).toContainEqual({ type: 'pending.cleared', job: pendingJob });
+      expect(out.events).toContainEqual({ type: 'pending.cleared', job: expect.objectContaining(pendingJob) });
       expect(starts(held, done)).toEqual([expect.objectContaining({ job: 'dev-feedback', input: 'feedback', sensitivePaths: ['.github/**'] })]);
       expect(after(held, done)).toMatchObject({ blocked: false, pendingJob: undefined });
     });

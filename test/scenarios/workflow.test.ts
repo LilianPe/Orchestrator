@@ -501,7 +501,8 @@ describe('standard workflow', () => {
     expect(h.runner.requests).toHaveLength(0);
     expect((await h.ticket()).blocked).toBe(true);
     expect(h.tracker.comments('REL-1').at(-1)).toContain("🔴 Blocked at step intake (attempt 1/1)");
-    expect(h.tracker.activities('ls-1')).toEqual([]);
+    // The delegation's session hears why, which ends it (ORC-540).
+    expect(h.tracker.activities('ls-1')).toEqual([{ type: 'response', body: expect.any(String) }]);
     // Blocked outside a decision, the ticket still shows the label next to its status (ORC-170).
     expect((await h.tracker.getIssue('REL-1')).labels).toContain('Bloqué');
   });

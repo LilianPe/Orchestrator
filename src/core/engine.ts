@@ -1676,13 +1676,13 @@ function strandedPending(ticket: TicketState | undefined, workflow: Workflow): P
 const repliesToBlock = (event: FactoryEvent, ticket: TicketState | undefined): boolean => !!ticket?.blocked && (REPLIES.has(event.type) || mentionAnswersBlock(event, ticket));
 
 /**
- * A mention on a blocked ticket answers the block as a reply does (ORC-415): a question asked there would otherwise lift the
- * block for its answer alone, the blocked step never resumed; an instruction resumes it as an instruction reply does (ORC-426).
- * Not on a ticket no longer delegated, which no reply resumes (its question is answered, its block kept), nor a command, which
- * relaunches nothing.
+ * A mention on a blocked ticket answers the block as a reply does (ORC-415): an instruction resumes the blocked step as an
+ * instruction reply does (ORC-426). Not a question (ORC-540): a ping asks without answering, unlike a reply in the ticket's
+ * session or on the ticket, so it is answered and the block kept. Nor on a ticket no longer delegated, which no reply resumes,
+ * nor a command, which relaunches nothing.
  */
 const mentionAnswersBlock = (event: FactoryEvent, ticket: TicketState | undefined): boolean =>
-  event.type === 'session.mentioned' && !!ticket?.blocked && ticket.delegated && event.payload.kind !== 'command';
+  event.type === 'session.mentioned' && !!ticket?.blocked && ticket.delegated && event.payload.kind !== 'command' && event.payload.kind !== 'question';
 
 /**
  * A reply to a block written on the ticket, a comment (ORC-196) or a mention (ORC-415): under the right to relaunch it, then
@@ -1722,7 +1722,8 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
  */
 function liftOnWait(out: Decision, event: FactoryEvent, ticket: TicketState, lift: PendingJob): void {
   if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket);
-  out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift } } });
+  const askedBy = askingSession(event);
+  out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift: askedBy ? { ...lift, askedBy } : lift } } });
   out.trace.push(`${LIFT_ON_WAIT}: ${lift.job}`);
 }
 
@@ -2158,7 +2159,7 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   if (event.type === 'session.prompted' && kind === 'command') return;
   const delegation = event.type === 'ticket.delegated';
   const plan = delegation && out.effects.some((e) => e.kind === 'start_run');
-  // A mention that asks a question keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
+  // A mention keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
   const body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
   out.effects.unshift({
     kind: 'ack',
@@ -2240,11 +2241,28 @@ export function decide(state: TicketState | undefined, event: FactoryEvent, work
     out.effects.push(blockedLabelChange(true, false)!);
   }
   if (event.type === 'ticket.delegated') newRun(out, state, workflow);
+  nameAsker(out, event, workflow);
   endTakeOver(out, state, event);
   acknowledge(out, event, state);
   // A comment decide did not read (no reply awaited, refused) is not the factory's to answer.
   if (event.type !== 'ticket.commented' || out.events.some((e) => e.type === 'feedback.appended')) noticeMasked(out, event);
   return out;
+}
+
+/** The session a human delegates or writes in: what they ask to start is followed there. */
+function askingSession(event: FactoryEvent): string | undefined {
+  if (event.type !== 'ticket.delegated' && event.type !== 'session.mentioned' && event.type !== 'session.prompted') return undefined;
+  return event.payload.linearSessionId;
+}
+
+/**
+ * The dev work a human asks for runs in the ticket's session: its start keeps theirs, where a refusal at launch is said
+ * (ORC-540). A start that runs in their session already names it.
+ */
+function nameAsker(out: Decision, event: FactoryEvent, workflow: Workflow): void {
+  const askedBy = askingSession(event);
+  if (!askedBy) return;
+  out.effects = out.effects.map((e) => (e.kind === 'start_run' && !e.linearSessionId && workflow.jobs[e.job]?.queue === 'dev' ? { ...e, askedBy } : e));
 }
 
 /**
@@ -2757,6 +2775,8 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       out.events.push({ type: 'ticket.blocked', reason, kind: 'infra' });
       // The error notice of a failed effect is not noticed again when it fails too: the tracker may be what fails.
       if (!eventId.startsWith('effect:')) out.effects.push({ kind: 'block_comment', block: blockFacts({ reason, step: stepOf(workflow, ticket.activeJob ?? kind), tried: [`The effect ${kind}, ${event.payload.attempts} times.`] }) });
+      // A start that died never reached its launch's own notice (ORC-540).
+      if (event.payload.askedBy) out.effects.push({ kind: 'activity', type: 'response', body: reason, linearSessionId: event.payload.askedBy });
       return out;
     }
     case 'pr.merged':

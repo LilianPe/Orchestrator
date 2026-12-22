@@ -166,6 +166,13 @@ export abstract class DaemonEffects extends DaemonChecks {
     await this.commentOnce(t.ticketId, async () => composeBlockComment(facts, await this.blockStatus(t)), { id: once ?? `block:${this.newId()}`, replay: once !== undefined });
   }
 
+  /** A start refused before any run, said in the session that asked for it, which that ends (ORC-540). */
+  protected async tellAsker(project: ProjectRuntime, ticketId: string, opts: { askedBy?: string; linearSessionId?: string }, reason: string): Promise<void> {
+    const session = opts.askedBy ?? opts.linearSessionId;
+    if (!session || this.silenced(project.id, `the refusal of ${ticketId}`)) return;
+    await this.d.tracker.activity(session, { type: 'response', body: reason }).catch((err: Error) => this.log('warn', `could not tell the session that asked of ${ticketId}'s refusal: ${err.message}`));
+  }
+
   /**
    * A ticket refused for the format of its frozen version (ORC-393), told on it (ORC-419): it is not blocked, none of its events
    * is decided, and only a new ticket goes on with the request. Once by ticket and version, whatever the daemon: a notice found is not
