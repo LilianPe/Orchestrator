@@ -716,6 +716,10 @@ function analyzeWorkflow(
   if (unreadJob !== undefined) {
     verdict = 'refused';
     reasons.push(ambiguousEnvironment(unreadJob));
+    // Without it, the report says "factory branches: not reached" beside the refusal.
+    if (exposure.length === 0) {
+      reasons.push(workflow.triggers.size === 0 ? 'no trigger says where it runs' : 'workflow_call runs where its caller does, perhaps on a factory branch');
+    }
     if (exceptionReason !== undefined) reasons.push(EXCEPTION_DOES_NOT_COVER);
     if (!permissionsRead && workflow.triggers.has('workflow_dispatch')) reasons.push(MAKE_INSTALLATION_READABLE);
   } else if (!what) {

@@ -910,10 +910,15 @@ jobs:
 
     // It runs where its caller runs, and its job reads the environment's secrets there: its triggers do not show the branches.
     it('stays refused on workflow_call, and without any trigger', async () => {
-      for (const content of [deploy('  workflow_call:'), deploy('  workflow_call:\n  workflow_dispatch:'), deploy('').replace('on:\n', 'on: {}\n')]) {
+      const called = 'workflow_call runs where its caller does, perhaps on a factory branch';
+      for (const [content, why] of [
+        [deploy('  workflow_call:'), called],
+        [deploy('  workflow_call:\n  workflow_dispatch:'), called],
+        [deploy('').replace('on:\n', 'on: {}\n'), 'no trigger says where it runs'],
+      ] as const) {
         const { code, workflow: judged } = await report(content);
         expect(code, content).toBe(1);
-        expect(judged.reasons, content).toEqual([AMBIGUOUS]);
+        expect(judged.reasons, content).toEqual([AMBIGUOUS, why]);
       }
     });
 
