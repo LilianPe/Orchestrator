@@ -1023,12 +1023,14 @@ jobs:
     });
   });
 
+  /** A home whose factory.yml holds one entry, `keys` added to it. */
+  const homeWith = (keys = '') => {
+    const home = tempHome();
+    writeFileSync(join(home, 'factory.yml'), `repos:\n  - id: app\n    github: acme/app\n    linear_team: APP\n${keys}`);
+    return home;
+  };
+
   describe("the statuses factory.yml names that the Linear team lacks (ORC-382)", () => {
-    const homeWith = (yml = '') => {
-      const home = tempHome();
-      writeFileSync(join(home, 'factory.yml'), `repos:\n  - id: app\n    github: acme/app\n    linear_team: APP\n${yml}`);
-      return home;
-    };
     const ORC_170 = ['Todo', 'In Progress', 'AI Review', 'Human Review', 'Done', 'Canceled'];
     const cli = async (home: string, team: string[] | Error = ORC_170) => {
       const lines: string[] = [];
@@ -1070,11 +1072,6 @@ jobs:
   });
 
   describe('the labels factory.yml requires that Linear does not have (ORC-519)', () => {
-    const homeWith = (keys = '') => {
-      const home = tempHome();
-      writeFileSync(join(home, 'factory.yml'), `repos:\n  - id: app\n    github: acme/app\n    linear_team: APP\n${keys}`);
-      return home;
-    };
     const cli = async (home: string, labels: string[] | Error = []) => {
       const lines: string[] = [];
       const read: string[] = [];
