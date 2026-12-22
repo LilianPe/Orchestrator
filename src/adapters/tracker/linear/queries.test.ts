@@ -19,12 +19,15 @@ function pageSize(f: FieldNode): number | undefined {
   return value?.kind === Kind.INT ? Number(value.value) : undefined;
 }
 
-/** Linear's formula: 0.1 a property, 1 an object, a list's nodes times its page, 50 when it names none; `pageInfo` counted once. */
-function cost(set: SelectionSetNode, page = 1): number {
+/**
+ * Linear's formula: 0.1 a property, 1 an object, and a list multiplies all its children by the page it asks for, 50 when
+ * it names none. `pageInfo` and `edges` are children too.
+ */
+function cost(set: SelectionSetNode): number {
   return fields(set).reduce((total, f) => {
     if (!f.selectionSet) return total + 0.1;
-    if (isList(f)) return total + cost(f.selectionSet, pageSize(f) ?? 50);
-    return total + (f.name.value === 'nodes' ? page : 1) * (1 + cost(f.selectionSet));
+    if (isList(f)) return total + (pageSize(f) ?? 50) * cost(f.selectionSet);
+    return total + 1 + cost(f.selectionSet);
   }, 0);
 }
 
@@ -41,6 +44,14 @@ function root(doc: DocumentNode): SelectionSetNode {
 const documents = Object.entries(Q).map(([name, doc]) => [name, root(parse(doc))] as const);
 
 describe('Linear documents under the cost ceiling (ORC-535)', () => {
+  it.each([
+    ['createdIssues', 66],
+    ['createdIssues(first: 10)', 14],
+  ])("counts the example of Linear's documentation, %s", (list, points) => {
+    const set = root(parse(`{ user(id: "me") { ${list} { nodes { id title createdAt } } } }`));
+    expect(Math.ceil(cost(set))).toBe(points);
+  });
+
   it.each(documents)('%s names the page of every list it reads', (_name, set) => {
     expect(lists(set).filter((f) => pageSize(f) === undefined).map((f) => f.name.value)).toEqual([]);
   });
