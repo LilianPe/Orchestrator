@@ -3,7 +3,7 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { EgressProxy } from '../../network/proxy.js';
-import { execCmd, execFailure, mustExec, type Exec, type ExecResult } from '../exec.js';
+import { DEFAULT_EXEC_TIMEOUT_MS, execCmd, execFailure, mustExec, type Exec, type ExecResult } from '../exec.js';
 import { isRecord } from '../graphql-pages.js';
 import {
   EGRESS_RELAY_PORT,
@@ -43,6 +43,8 @@ export interface ContainerSandboxOptions {
   instance?: string;
   /** Per container (ORC-218): a fork bomb or a memory hog in one attempt must not starve the others. No swap: a hog is killed, not thrashing the host. */
   limits?: SandboxLimits;
+  /** The cap of a repository's command (ORC-529): a command in a sandbox is never cut before it. */
+  commandTimeoutMs?: number;
   /** The image of an attempt's Postgres (ORC-309); `POSTGRES_IMAGE` by default. */
   postgresImage?: string;
   /** How long a new service may take to accept connections; 60 s by default. */
@@ -404,7 +406,8 @@ export class ContainerSandboxProvider implements SandboxProvider {
     const [c] = await this.inspect([id]);
     if (!c?.running) throw new Error(`container sandbox: no live container ${id}`);
     const { flags, command, carriers } = carried(argv, opts.env);
-    const r = await this.engine(['exec', '-w', opts.cwd ?? WORKSPACE_TARGET, ...flags, id, ...command], flags.length ? { env: carriers } : undefined);
+    const timeoutMs = Math.max(DEFAULT_EXEC_TIMEOUT_MS, 2 * (this.opts.commandTimeoutMs ?? 0));
+    const r = await this.engine(['exec', '-w', opts.cwd ?? WORKSPACE_TARGET, ...flags, id, ...command], { timeoutMs, ...(flags.length ? { env: carriers } : {}) });
     // 125 is the engine failing, not the command (126/127 are the command's own, kept as results).
     if (r.code === 125) throw new Error(`container sandbox: exec in ${id}: ${r.stderr.trim()}`);
     return r;
@@ -472,7 +475,7 @@ export class ContainerSandboxProvider implements SandboxProvider {
     return this.podman ? ['--log-level=error'] : [];
   }
 
-  private async engine(args: string[], opts?: { env?: Record<string, string> }): Promise<ExecResult> {
+  private async engine(args: string[], opts?: { env?: Record<string, string>; timeoutMs?: number }): Promise<ExecResult> {
     await this.kind();
     return this.run(this.opts.cli, [...this.global(), ...args], opts);
   }

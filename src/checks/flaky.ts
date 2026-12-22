@@ -61,6 +61,8 @@ export interface TestRun {
   output: string;
   report?: string;
   ms: number;
+  /** The limit, in minutes, the command was cut at (ORC-529). */
+  limitMin?: number;
 }
 
 /** Runs a shell line where the commands run; with a runner, its report is asked for and read back. */
@@ -74,6 +76,7 @@ export interface CommandRun {
   runner?: Runner;
   exitCode: number | null;
   output: string;
+  limitMin?: number;
   tests: FlakyTest[];
   /** Failing tests past `MAX_RERUNS`: not rerun, nor recorded. */
   notRerun: number;
@@ -254,7 +257,7 @@ export async function runAndRerun(command: string, runner: Runner | undefined, r
   const first = await run(line, runner);
   if (first.exitCode === 0) return undefined;
   const failed = runner && first.exitCode !== null ? (readTests(first.report)?.filter((t) => t.status === 'failed') ?? []) : [];
-  const res: CommandRun = { command, line, ...(runner ? { runner } : {}), exitCode: first.exitCode, output: first.output, tests: [], notRerun: Math.max(0, failed.length - MAX_RERUNS) };
+  const res: CommandRun = { command, line, ...(runner ? { runner } : {}), exitCode: first.exitCode, output: first.output, ...(first.limitMin ? { limitMin: first.limitMin } : {}), tests: [], notRerun: Math.max(0, failed.length - MAX_RERUNS) };
   const rerun = failed.slice(0, MAX_RERUNS);
   if (!rerun.length) return res;
   const again = attemptsIn('head', 2, await run(rerunLine(line, runner!, rerun), runner), rerun.map((t) => t.id));
@@ -332,7 +335,7 @@ export function settle(runs: readonly CommandRun[], at: Standing): { failures: V
   const failures: VerifyFailure[] = [];
   const flaky: FlakyTest[] = [];
   for (const run of runs) {
-    const failure = { command: run.command, exitCode: run.exitCode };
+    const failure = { command: run.command, exitCode: run.exitCode, ...(run.limitMin ? { limitMin: run.limitMin } : {}) };
     if (!run.tests.length) {
       failures.push({ ...failure, output: run.output });
       continue;

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import type { EgressPolicy } from '../../network/levels.js';
-import type { Exec, ExecResult } from '../exec.js';
+import { DEFAULT_EXEC_TIMEOUT_MS, type Exec, type ExecResult } from '../exec.js';
 import { ContainerSandboxProvider, defaultLimits, POSTGRES_IMAGE } from './docker-rootless.js';
 import { DEFAULT_REQUIREMENTS, type SandboxRequest } from './types.js';
 
@@ -843,5 +843,22 @@ describe('ContainerSandboxProvider services (ORC-309)', () => {
     const p = new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: e.exec });
     await expect(p.create(req({ requirements: { ...DEFAULT_REQUIREMENTS, services: ['postgres', 'redis'] } }))).rejects.toThrow('no services (redis)');
     expect(e.calls).toEqual([]);
+  });
+});
+
+describe('ContainerSandboxProvider.exec deadline (ORC-529)', () => {
+  it.each([
+    ["twice the instance's limit", 40 * 60_000, 80 * 60_000],
+    ['never under the default deadline', 60_000, DEFAULT_EXEC_TIMEOUT_MS],
+    ['the default without a limit', undefined, DEFAULT_EXEC_TIMEOUT_MS],
+  ])('a command in a sandbox gets %s', async (_, commandTimeoutMs, deadline) => {
+    const e = engine((a) => (a[0] === 'inspect' ? ok(rendered(a[2]!, { id: 'c1', running: true, labels: { 'factory.attempt': 'r1' }, mode: 'none' })) : ok()));
+    const deadlines: (number | undefined)[] = [];
+    const exec: Exec = (cmd, args, o) => {
+      if (args.includes('exec')) deadlines.push(o?.timeoutMs);
+      return e.exec(cmd, args, o);
+    };
+    await new ContainerSandboxProvider({ ...opts, cli: 'docker', exec, ...(commandTimeoutMs ? { commandTimeoutMs } : {}) }).exec('c1', ['true']);
+    expect(deadlines).toEqual([deadline]);
   });
 });

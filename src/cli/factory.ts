@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { execCmd } from '../adapters/exec.js';
 import { startFactory } from '../app/bootstrap.js';
-import { loadFactoryLimits } from '../config/factory-yml.js';
+import { commandTimeoutMsOf, loadFactoryLimits } from '../config/factory-yml.js';
 import { homePaths, loadInstance, factoryHome } from '../config/instance.js';
 import { createSmeeChannel } from '../relay/smee.js';
 import { runBaselineCommand } from './baseline.js';
@@ -75,7 +75,7 @@ async function main(): Promise<number> {
       return runStopCommand(control, arg);
     case 'dry-run':
       if (!arg) break;
-      return runDryRunCommand(control, arg, { sha: values.sha, branch: values.branch });
+      return runDryRunCommand({ ...control, commandTimeoutMs: commandTimeoutMsOf(loadFactoryLimits(home)) }, arg, { sha: values.sha, branch: values.branch });
     case 'run':
       if (arg === 'repair') return runRepairCommand(positionals.slice(2));
       break;

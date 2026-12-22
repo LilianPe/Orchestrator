@@ -7,7 +7,7 @@ import type { ActivityInput, IssueHistory, LabelsWritten, SearchHit, Tracker, Tr
 import { agentOutputSchema, type AgentOutput } from '../core/agent-output.js';
 import { boxOpener, gitleaksFindings, sandboxGitleaksArgv, withDeadline } from '../core/clean-verify.js';
 import type { PlanStep } from '../core/session-plan.js';
-import { VERIFY_TIMEOUT_MS } from '../core/verify.js';
+import { factoryCapMs } from '../core/verify.js';
 import { formatRecap, type RecapRun } from './describe.js';
 import { OUTPUT_LIMITS } from './output-limits.js';
 
@@ -284,18 +284,18 @@ async function inTextDir<T>(dir: string, s: string, run: () => Promise<T>, log?:
 }
 
 /** Past gitleaks' own cap: only an engine that no longer answers is still there. */
-const SCAN_DEADLINE_MS = VERIFY_TIMEOUT_MS + 60_000;
 
 /**
  * gitleaks on a text, in a sandbox of the runner's image without network, as the check of the diff runs it (ORC-125). The dir is
  * under `runsDir`, where the engine mounts from.
  */
-export function sandboxSecretScan(d: { sandboxes: SandboxProvider; runsDir: string; log: (message: string) => void }): SecretScan {
-  const sandboxes = withDeadline(d.sandboxes, SCAN_DEADLINE_MS);
+export function sandboxSecretScan(d: { sandboxes: SandboxProvider; runsDir: string; log: (message: string) => void; commandTimeoutMs?: number }): SecretScan {
+  const capMs = factoryCapMs(d.commandTimeoutMs);
+  const sandboxes = withDeadline(d.sandboxes, capMs + 60_000);
   return (s) => {
     const id = `output-${randomUUID()}`;
     const dir = join(d.runsDir, id);
     const inBox = boxOpener(sandboxes, { runId: id, ticketId: 'output-policy', log: d.log });
-    return inTextDir(dir, s, () => inBox('scan', dir, [], async (box) => gitleaksFindings(await sandboxes.exec(box, sandboxGitleaksArgv(['dir'], '.'))).found.map((f) => f.RuleID)), d.log);
+    return inTextDir(dir, s, () => inBox('scan', dir, [], async (box) => gitleaksFindings(await sandboxes.exec(box, sandboxGitleaksArgv(['dir'], '.', capMs))).found.map((f) => f.RuleID)), d.log);
   };
 }

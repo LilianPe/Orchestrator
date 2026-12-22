@@ -28,6 +28,9 @@ result in the store:
 5. **The commands**, in a new sandbox at network `none`, with the repository's services and its declared variables. A failing
    test that the runner's report names (vitest, jest, pytest) is run again once, as in `verify`.
 
+Each command of the setup and of the checks has 15 minutes, or `factory.yml`'s
+[`command_timeout_minutes`](configuration.md) (ORC-529). A command cut at it says so in its break.
+
 What the factory cannot tell anything about rejects, and nothing is recorded: the forge or the container engine not answering,
 a `setup` that fails or runs over its cap with a registry or the egress proxy not answering in its output (a connection refused
 or timed out, curl's and git's plain `Connection timed out` among them, a 502, 503 or 504 in any of the tools' words (`502 Bad
@@ -143,7 +146,7 @@ the config's blob.
 No gate without sandboxes, where no dry run can run (the test harness's fake runner), nor for a replayed ticket
 ([ORC-231](ghost-replay.md)). A ticket already under way is never stopped by a red dry run: the gate is at its first run only.
 
-What the fingerprint does not see (a variable's value in `factory.yml`, the sandbox's memory limit and the Node heap that
+What the fingerprint does not see (a variable's value in `factory.yml`, its `command_timeout_minutes`, the sandbox's memory limit and the Node heap that
 follows it, a registry that refused, a flaky test now on the known
 list) needs `factory dry-run <project>` once fixed; the refused tickets then start on a reply.
 

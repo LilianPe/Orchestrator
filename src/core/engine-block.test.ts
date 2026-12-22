@@ -77,6 +77,9 @@ describe('a block posts the standard comment (ORC-196)', () => {
     // A test command that met its cap is the one timeout.
     const timedOut = decide(verifying({ activeJob: 'tests' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'infra', failures: [{ command: 'npm test', exitCode: null, output: '' }] }), wf);
     expect(notice(timedOut)?.block).toMatchObject({ tried: ['`npm test` (code timeout)'] });
+    // ORC-529: the limit the command was cut at.
+    const cut = decide(verifying({ activeJob: 'tests' }), ev('verify.failed', { runId: 'r1', job: 'tests', red: 'infra', failures: [{ command: 'npm test', exitCode: null, limitMin: 30, output: '' }] }), wf);
+    expect(notice(cut)?.block).toMatchObject({ tried: ['`npm test` (code timeout after 30 min)'] });
   });
 
   it.each(['measure', 'blocking'] as const)('ORC-495 criterion 3: a red check with no `commands.test` to run is the repository config to fix, in %s mode too', (mode) => {

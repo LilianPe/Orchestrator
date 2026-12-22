@@ -29,7 +29,7 @@ import { recipeStart, type PreviewRecipe } from './agent-output.js';
 import { classifyBranch, type ClassifiedDiff } from './diff-class.js';
 import { runSealedSetup } from './sealed-setup.js';
 import type { VerifyFailure } from './types.js';
-import { cappedExit, EnvironmentFailure, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
+import { cappedExit, cutNote, EnvironmentFailure, factoryCapMs, VERIFY_TIMEOUT_MS, type VerifyResult } from './verify.js';
 
 /** Its coreutils' grace after the cap: a command that ignores the signal is killed. */
 const KILL_AFTER_S = 10;
@@ -85,6 +85,8 @@ export interface CleanVerifyRequest {
   visual?: VisualRequest;
   log: (message: string) => void;
   deadlineMs?: number;
+  /** Each command's cap (ORC-529): factory.yml's `command_timeout_minutes`, 15 min without it. */
+  commandTimeoutMs?: number;
   exec?: Exec;
 }
 
@@ -131,8 +133,8 @@ export type CleanVerifier = (req: CleanVerifyRequest) => Promise<CleanVerifyResu
  * tail alone reaching the daemon, by `bash --norc -c`: no profile (ORC-324, see `runOne`). A process it left holding
  * the pipe is the deadline's: `exec` would not return.
  */
-export function verifyCommand(command: string): string[] {
-  const script = `timeout -k ${KILL_AFTER_S} ${VERIFY_TIMEOUT_MS / 1000} bash --norc -c "$1" 2>&1 | tail -c ${OUTPUT_TAIL_BYTES}; exit "\${PIPESTATUS[0]}"`;
+export function verifyCommand(command: string, capMs = VERIFY_TIMEOUT_MS): string[] {
+  const script = `timeout -k ${KILL_AFTER_S} ${capMs / 1000} bash --norc -c "$1" 2>&1 | tail -c ${OUTPUT_TAIL_BYTES}; exit "\${PIPESTATUS[0]}"`;
   return ['bash', '--norc', '-c', script, 'verify', command];
 }
 
@@ -196,8 +198,10 @@ export const boxOpener = (sandboxes: Boxes, of: { runId: string; ticketId: strin
  * from a breakdown is never sent to the agent.
  */
 export const runCleanVerify: CleanVerifier = async (req) => {
-  const deadlineMs = req.deadlineMs ?? VERIFY_TIMEOUT_MS + DEADLINE_GRACE_MS;
+  const deadlineMs = req.deadlineMs ?? factoryCapMs(req.commandTimeoutMs) + DEADLINE_GRACE_MS;
   const sandboxes = withDeadline(req.sandboxes, deadlineMs);
+  const capMs = req.commandTimeoutMs ?? VERIFY_TIMEOUT_MS;
+  const scanCapMs = factoryCapMs(capMs);
   const inBox = boxOpener(sandboxes, req);
 
   const bundleDir = join(req.workDir, 'bundle');
@@ -262,7 +266,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       ...(proof ? { visual: { proof: files.length ? { ...proof, captures: files.map((f) => f.capture) } : proof, files } } : {}),
     });
     const setUp = async (suffix: string, workspacePath: string, services: readonly string[] = []) => {
-      if (setup.length) await runSealedSetup(sandboxes, { runId: `${req.runId}-${suffix}`, ticketId: req.ticketId, workspacePath, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services, now: new Date() });
+      if (setup.length) await runSealedSetup(sandboxes, { runId: `${req.runId}-${suffix}`, ticketId: req.ticketId, workspacePath, mounts: [], commands: setup, argv: (c) => verifyCommand(c, capMs), commandTimeoutMs: capMs, env, secrets: {}, services, now: new Date() });
     };
     // Something runs on the commit: its commands, or the application for its captures or its probe.
     const runs = commands.length > 0 || !!shooting || !!probe;
@@ -271,13 +275,13 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     if (req.gitleaks || (checkout && !failures.length)) {
       const mounts = rules.length ? [{ host: rulesDir, target: REPO_RULES_TARGET, readOnly: true }] : [];
       await inBox('prepare', cloneDir, mounts, async (id) => {
-        if (req.gitleaks) failures.push(...(await scanSecrets(sandboxes, id, from, sha)));
+        if (req.gitleaks) failures.push(...(await scanSecrets(sandboxes, id, from, sha, scanCapMs)));
         // Refused already: nothing of it is installed or run. A forbidden `.npmrc` would be read by the install it forbids, and a breakdown of that install would hide the verdict.
         if (failures.length || !checkout) return;
         // `-c`: the clone's config is ours, and from the first command on it is no longer to be trusted.
         const out = await sandboxes.exec(id, ['git', ...IN_SANDBOX, 'checkout', '--quiet', '--detach', sha]);
         if (out.code !== 0) throw new Error(`git checkout (sandbox): ${out.stderr.trim()}`);
-        if (added.size) failures.push(...(await scanCode(sandboxes, id, added, rules)));
+        if (added.size) failures.push(...(await scanCode(sandboxes, id, added, rules, scanCapMs)));
       });
     }
     // Last of the checks that need no install, before the setup installs what the branch added. Refused already: no registry is asked, as a breakdown would hide the verdict.
@@ -299,7 +303,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     await inBox('verify', cloneDir, [], async (id) => {
       for (const [i, command] of commands.entries()) {
         const { line, runner, coverage } = tests.get(command)!;
-        const run = reportRun(sandboxes, id, env);
+        const run = reportRun(sandboxes, id, env, capMs);
         const failed = await runAndRerun(command, runner, coverage ? firstWith(run, coverage.flags(`${coverageDir}/${i}`), lcovIn(sandboxes, id, `${coverageDir}/${i}`)) : run, standing, line);
         if (failed) ran.push(failed);
       }
@@ -307,12 +311,12 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       if (measured) quality = await measureQuality(sandboxes, id, measured, { coverageDir, covered });
       // Last, as the rewritten tests stay in the checkout, and only on commands that pass, their known flaky failures aside (ORC-164):
       // the properties are then all that can find a defect. The verdict on those failures needs nothing of the base.
-      if (propertySources.size && !settle(ran, standing).failures.length) properties = await rerunProperties(propertySources, linesOf(tests), sandboxRerun(sandboxes, id, env, standing));
+      if (propertySources.size && !settle(ran, standing).failures.length) properties = await rerunProperties(propertySources, linesOf(tests), sandboxRerun(sandboxes, id, env, standing, capMs));
     }, withServices);
     // The base's tests get services as the commit's do, new ones.
     if (onBase && needsBase(ran, standing)) {
       await setUp('verify-base', beforeDir, config.services);
-      await inBox('verify-base', beforeDir, [], (id) => rerunOnBase(ran, reportRun(sandboxes, id, env), standing), withServices);
+      await inBox('verify-base', beforeDir, [], (id) => rerunOnBase(ran, reportRun(sandboxes, id, env, capMs), standing), withServices);
     }
     const settled = settle(ran, standing);
     const environment = properties?.failures.length ? undefined : failingOnBase(ran, standing);
@@ -322,7 +326,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       const passed = withoutReady && (await (async () => {
         await setUp('verify-without', withoutDir, config.services);
         return inBox('verify-without', withoutDir, [], async (id) => {
-          const run = reportRun(sandboxes, id, env);
+          const run = reportRun(sandboxes, id, env, capMs);
           // Its known flaky failing tests left out too, as `settle` leaves them out of the verdict.
           for (const { run: r } of environment) if ((await exitWithout(run, r.line, r.runner!, r.tests.map(asNamed))) !== 0) return false;
           return true;
@@ -374,12 +378,15 @@ const REPORT_READ_S = 60;
  * agent's (a test that hangs), as on the host. With a runner, the line asks it for its report in a file of the sandbox, read
  * back by an exec of its own, capped: not through the command's output, whose tail alone reaches the daemon.
  */
-export function reportRun(sandboxes: Boxes, id: string, env: Record<string, string>): Run {
+export function reportRun(sandboxes: Boxes, id: string, env: Record<string, string>, capMs = VERIFY_TIMEOUT_MS): Run {
   return async (line, runner) => {
     const f = `"\${TMPDIR:-/tmp}"/factory-report-${randomUUID()}`;
     const started = Date.now();
-    const { code, stdout, stderr } = await sandboxes.exec(id, verifyCommand(runner ? `f=${f}\n${line} ${REPORT_FLAGS[runner]}` : line), { env });
-    const run = { exitCode: cappedExit(code, started), output: stdout + stderr, ms: Date.now() - started };
+    const { code, stdout, stderr } = await sandboxes.exec(id, verifyCommand(runner ? `f=${f}\n${line} ${REPORT_FLAGS[runner]}` : line, capMs), { env });
+    const exitCode = cappedExit(code, started, capMs);
+    const cut = exitCode === null ? { limitMin: capMs / 60_000 } : {};
+    const output = exitCode === null ? `${stdout + stderr}\n${cutNote(capMs)}` : stdout + stderr;
+    const run = { exitCode, output, ms: Date.now() - started, ...cut };
     if (!runner) return run;
     const report = await sandboxes.exec(id, ['bash', '--norc', '-c', `[ -f ${f} ] && timeout ${REPORT_READ_S} head -c ${MAX_REPORT_BYTES} ${f}; rm -f ${f}`], { env });
     return report.stdout ? { ...run, report: report.stdout } : run;
@@ -506,10 +513,10 @@ export async function readInSandbox(sandboxes: Pick<Boxes, 'exec'>, id: string, 
 /**
  * The rerun of the property tests in sandbox `id`, where the commands ran.
  */
-function sandboxRerun(sandboxes: Boxes, id: string, env: Record<string, string>, standing: Standing): RerunDeps {
+function sandboxRerun(sandboxes: Boxes, id: string, env: Record<string, string>, standing: Standing, capMs: number): RerunDeps {
   return {
     write: (path: string, content: string) => writeInSandbox(sandboxes, id, path, content),
-    run: (line: string, runner: Runner, extra: Record<string, string>) => reportRun(sandboxes, id, { ...env, ...extra })(line, runner),
+    run: (line: string, runner: Runner, extra: Record<string, string>) => reportRun(sandboxes, id, { ...env, ...extra }, capMs)(line, runner),
     counts: (t) => counts(t, standing),
     // A regular file only: the agent's code, still running, could have put a pipe in its place.
     read: (path: string) => readInSandbox(sandboxes, id, path, MAX_SETTLED_BYTES).catch(() => ''),
@@ -698,7 +705,7 @@ export const gitleaksArgv = (mode: readonly string[], target: string): string[] 
 ];
 
 /** The same in a sandbox, under `verify`'s cap: the image's coreutils end it. */
-export const sandboxGitleaksArgv = (mode: readonly string[], target: string): string[] => ['timeout', String(VERIFY_TIMEOUT_MS / 1000), ...gitleaksArgv(mode, target)];
+export const sandboxGitleaksArgv = (mode: readonly string[], target: string, capMs = VERIFY_TIMEOUT_MS): string[] => ['timeout', String(capMs / 1000), ...gitleaksArgv(mode, target)];
 
 /** What a gitleaks run found. Anything but a clean exit, or its leaks' code, with a readable report is a breakdown, never a green: it rejects. */
 export function gitleaksFindings({ code, stdout, stderr }: ExecResult): { leaked: boolean; found: { File: string; StartLine: number; RuleID: string }[] } {
@@ -719,11 +726,11 @@ export function gitleaksFindings({ code, stdout, stderr }: ExecResult): { leaked
  * write is ignored. The report is redacted. Measured on 8.30.1: a failing `git log` leaves an empty report, exit 0, and
  * only an error on stderr. So anything but a clean exit with a readable report is a breakdown, never a green.
  */
-export async function scanSecrets(sandboxes: Boxes, id: string, from: string, sha: string): Promise<VerifyFailure[]> {
+export async function scanSecrets(sandboxes: Boxes, id: string, from: string, sha: string, capMs?: number): Promise<VerifyFailure[]> {
   // Plain `git log -p` shows no patch for a merge, where a secret can be added: what it changed beyond the clean merge, and only that.
   const logOpts = `--diff-merges=remerge ${from === EMPTY_TREE ? sha : `${from}..${sha}`}`;
   const env = { GIT_AUTHOR_NAME: 'factory', GIT_AUTHOR_EMAIL: 'factory@localhost', GIT_COMMITTER_NAME: 'factory', GIT_COMMITTER_EMAIL: 'factory@localhost', ...IN_SANDBOX_ENV };
-  const { leaked, found } = gitleaksFindings(await sandboxes.exec(id, sandboxGitleaksArgv(['git', `--log-opts=${logOpts}`], '.'), { env }));
+  const { leaked, found } = gitleaksFindings(await sandboxes.exec(id, sandboxGitleaksArgv(['git', `--log-opts=${logOpts}`], '.', capMs), { env }));
   if (!leaked) return [];
   const lines = found.map((f) => `- ${f.File}:${f.StartLine} (${f.RuleID})`);
   return [{ command: SECRETS_CHECK, exitCode: 1, output: `Hard-coded secret in the branch's commits, publication blocked. Remove it from its history, and consider it exposed:\n${lines.join('\n')}` }];
@@ -809,11 +816,11 @@ async function scanned(git: CloneGit, from: string, sha: string, diff: readonly 
 const SCAN_BATCH = 500;
 
 /** `factory/semgrep` (ORC-333) on the checkout in sandbox `id`: the factory's rules and the repository's (`rules`), on the lines the diff adds. */
-async function scanCode(sandboxes: Boxes, id: string, added: ReadonlyMap<string, ReadonlySet<number>>, rules: readonly string[]): Promise<VerifyFailure[]> {
+async function scanCode(sandboxes: Boxes, id: string, added: ReadonlyMap<string, ReadonlySet<number>>, rules: readonly string[], capMs: number): Promise<VerifyFailure[]> {
   const targets = [...added.keys()];
   const read: SemgrepRead = { found: [], unread: [] };
   for (let i = 0; i < targets.length; i += SCAN_BATCH) {
-    const argv = semgrepArgv(rules, targets.slice(i, i + SCAN_BATCH), { maxBytes: MAX_READ_BYTES, timeoutS: VERIFY_TIMEOUT_MS / 1000 });
+    const argv = semgrepArgv(rules, targets.slice(i, i + SCAN_BATCH), { maxBytes: MAX_READ_BYTES, timeoutS: capMs / 1000 });
     const { found, unread } = semgrepFindings(await sandboxes.exec(id, argv), added);
     read.found.push(...found);
     read.unread.push(...unread);

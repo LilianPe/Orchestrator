@@ -14,7 +14,7 @@ import { MAIN_UNCHECKED } from './maturity.js';
 import { isBranchRefName } from './naming.js';
 import { utc } from './prompt.js';
 import { RELEASE_AGE_DAYS, runSealedSetup, SetupFailure } from './sealed-setup.js';
-import { VERIFY_TIMEOUT_MS } from './verify.js';
+import { cutNote, factoryCapMs, VERIFY_TIMEOUT_MS } from './verify.js';
 
 /**
  * What breaks a dry run, as its report classifies it (ORC-408). `secret`: a setup that declares `setup_secrets`, which a ticket's
@@ -110,6 +110,8 @@ export interface DryRunRequest extends DryRunAt {
   log: (message: string) => void;
   /** Each sandbox's, and each fetch from the forge's. */
   deadlineMs?: number;
+  /** Each command's cap (ORC-529): factory.yml's `command_timeout_minutes`, 15 min without it. */
+  commandTimeoutMs?: number;
   exec?: Exec;
 }
 
@@ -137,7 +139,7 @@ export async function fingerprintFiles(lsTree: (...args: string[]) => Promise<st
 }
 
 /** As a ticket's `verify`, unless the request says otherwise: each sandbox, and each fetch from the forge. */
-const DEADLINE_MS = VERIFY_TIMEOUT_MS + 60_000;
+const deadlineOf = (req: DryRunRequest) => req.deadlineMs ?? factoryCapMs(req.commandTimeoutMs) + 60_000;
 /** Where the clone holds the head of a branch asked for. */
 const ASKED = 'refs/factory/asked';
 const OUTPUT_MAX = 4000;
@@ -335,14 +337,17 @@ export function breaksOfRuns(runs: readonly CommandRun[], standing: Standing, va
     const breaks = flaky.map((t): DryRunBreak => ({ kind: 'flaky', step: 'command', command: run.command, detail: `${t.test} failed, then passed on its rerun`, output }));
     // `withoutIndicative` is set only when every failing test is a known flaky one, none of them counted.
     const onlyFlaky = flaky.length > 0 && flaky.length === counted.length && !run.notRerun && run.withoutIndicative === undefined;
-    return onlyFlaky ? breaks : [...breaks, breakOf('command', run.command, run.output, vars)];
+    const broke = breakOf('command', run.command, run.output, vars);
+    // Cut at the limit, with no cause of its own in what it printed: the limit is the cause (ORC-529).
+    const cut = run.limitMin && broke.kind === 'failure' ? { ...broke, detail: cutNote(run.limitMin * 60_000) } : broke;
+    return onlyFlaky ? breaks : [...breaks, cut];
   });
 }
 
 /** The forge's default branch into the clone, then the branch's head, or the commit given when no fetch brought it yet. */
 async function fetchCommit(req: DryRunRequest, git: CloneGit, cloneDir: string): Promise<string> {
   const fetch = (refspecs: string[], said: string) =>
-    within(fetchFromForge(req, cloneDir, refspecs, said), req.deadlineMs ?? DEADLINE_MS, `the forge no longer responds: ${said}`);
+    within(fetchFromForge(req, cloneDir, refspecs, said), deadlineOf(req), `the forge no longer responds: ${said}`);
   // What git says of a ref or a commit the forge does not hold, told apart from a forge that does not answer.
   const fetchAsked = async (refspec: string, asked: string) => {
     try {
@@ -389,7 +394,8 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   if (req.sha !== undefined && !SHA.test(req.sha)) throw new Error(`${req.sha}: a full commit sha expected`);
   if (req.branch !== undefined && !isBranchRefName(req.branch)) throw new Error(`${req.branch}: a branch name expected`);
   const startedAt = req.now();
-  const sandboxes = withDeadline(req.sandboxes, req.deadlineMs ?? DEADLINE_MS);
+  const sandboxes = withDeadline(req.sandboxes, deadlineOf(req));
+  const capMs = req.commandTimeoutMs ?? VERIFY_TIMEOUT_MS;
   const inBox = boxOpener(sandboxes, { runId: req.runId, ticketId: req.projectId, log: req.log });
   // Beside the host git's own config (`cloneGit` writes it in `workDir`), never in the tree the sandboxes mount.
   const cloneDir = join(req.workDir, 'clone');
@@ -414,7 +420,7 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
       if (dir && !dir.startsWith('040000 tree ')) throw new RepoConfigError([`${REPO_CONFIG_DIR} is not a folder (symbolic link, file or submodule)`]);
       const file = await entry(REPO_CONFIG_PATH);
       if (file && !/^100(?:644|755) blob /.test(file)) throw new RepoConfigError([`${REPO_CONFIG_PATH} is not a file (symbolic link, folder or submodule)`]);
-      defaultBranch = await within(forgeDefaultBranch(req, cloneDir), req.deadlineMs ?? DEADLINE_MS, "the forge no longer responds: the forge's default branch");
+      defaultBranch = await within(forgeDefaultBranch(req, cloneDir), deadlineOf(req), "the forge no longer responds: the forge's default branch");
     }
     config = parseRepoConfig(await show(git, sha, REPO_CONFIG_PATH), defaultBranch === undefined ? {} : { defaultBranch });
   } catch (err) {
@@ -444,7 +450,7 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   const vars: DryRunVariables = { env: config.env, provided: Object.keys(env), secrets: config.setupSecrets };
   if (setup.length) {
     try {
-      await runSealedSetup(sandboxes, { runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
+      await runSealedSetup(sandboxes, { runId: `${req.runId}-run`, ticketId: req.projectId, workspacePath: cloneDir, mounts: [], commands: setup, argv: (c) => verifyCommand(c, capMs), commandTimeoutMs: capMs, env, secrets: {}, services: config.services, ...(aside ? { unsigned: true } : {}), now: new Date(req.now()) });
     } catch (err) {
       if (!(err instanceof SetupFailure)) throw err;
       const broke: DryRunBreak = err.exitCode === null
@@ -463,7 +469,7 @@ export async function runDryRun(req: DryRunRequest): Promise<DryRun> {
   await inBox('run', cloneDir, [], async (id) => {
     for (const command of commands) {
       const { line, runner } = tests.get(command)!;
-      const run = await runAndRerun(command, runner, reportRun(sandboxes, id, env), standing, line);
+      const run = await runAndRerun(command, runner, reportRun(sandboxes, id, env, capMs), standing, line);
       if (run) failed.push(run);
     }
   }, { ...DEFAULT_REQUIREMENTS, services: config.services });
