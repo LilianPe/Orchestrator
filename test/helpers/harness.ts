@@ -240,6 +240,8 @@ export function createHarness(
     faults?: Faults;
     /** The simulated clock, for a process that must go on from a time another one reached (the chaos daemon). */
     clock?: FakeClock;
+    /** `required_labels` of the project's entry (ORC-509). */
+    requiredLabels?: string[];
     /** More projects of the same Linear team as `p` (ORC-291), like it. */
     extraProjects?: string[];
     /** More projects of the same Linear team as `p` that replay closed tickets (ORC-497): without effects, never routed by Linear. */
@@ -325,6 +327,7 @@ export function createHarness(
     id: 'p', mirror: opts.git?.mirror ?? '/repo', github: 'acme/app', teamKey: 'REL', workflow,
     ...(opts.noEffect ? { effects: 'none' as const } : {}),
     ...(opts.fantome ? { replay: true as const } : {}),
+    ...(opts.requiredLabels ? { requiredLabels: opts.requiredLabels } : {}),
   };
   const authz = opts.authz && { teamKey: 'REL', github: 'acme/app', maintainers: [], validators: [], githubLogins: {}, ...opts.authz };
   /** One life of the process: its store and its adapters, all of them silent once it is killed. */

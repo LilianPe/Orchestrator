@@ -3,7 +3,7 @@ import { FakeForge } from '../adapters/forge/fake.js';
 import { FakeTracker } from '../adapters/tracker/fake.js';
 import type { TrackerIssue } from '../adapters/tracker/types.js';
 import { ownWork } from './intake-checks.js';
-import { pickupFailures, searchDuplicates } from './pickup.js';
+import { missingLabel, pickupFailures, searchDuplicates } from './pickup.js';
 
 const issue = (description: string): TrackerIssue => ({
   identifier: 'REL-3', title: 'Export CSV', description, url: 'u', stateName: 'Todo', stateType: 'unstarted', labels: [], teamKey: 'REL', priority: 0, createdAt: 0,
@@ -53,6 +53,23 @@ describe('pickupFailures', () => {
       // A section named but empty is no criteria.
       fails('Export the list.\n\n## Definition of done\n');
     });
+  });
+});
+
+describe('the labels a repository requires to start a ticket (ORC-509)', () => {
+  it('passes without the option, whatever the ticket carries', () => {
+    expect(missingLabel(undefined, [])).toBeUndefined();
+  });
+
+  it('one of the listed labels is enough, whatever its case', () => {
+    expect(missingLabel(['Ready', 'No design'], ['bug', 'no design'])).toBeUndefined();
+    expect(missingLabel(['Ready'], ['READY '])).toBeUndefined();
+  });
+
+  it('names the expected labels when the ticket carries none', () => {
+    expect(missingLabel(['Ready', 'No design'], ['bug', 'Readyish'])).toBe(
+      'The ticket has none of the labels this repository requires to start one (`repos[].required_labels` in factory.yml): "Ready", "No design".',
+    );
   });
 });
 

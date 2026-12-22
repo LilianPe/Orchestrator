@@ -19,7 +19,7 @@ import { codeRunTokens } from '../core/measures.js';
 import { attemptLabels, packFingerprints } from '../core/attempt-labels.js';
 import { formatReuse, ownWork, ticketBranches } from '../core/intake-checks.js';
 import { branchName, namesTicket } from '../core/naming.js';
-import { openBlockers, pickupFailures, searchDuplicates } from '../core/pickup.js';
+import { missingLabel, openBlockers, pickupFailures, searchDuplicates } from '../core/pickup.js';
 import { dryRunRefusal } from '../core/dry-run.js';
 import { buildPrompt, formatFeedback, formatVerifyFailures, readConventions, withHumanInbox, type PromptInput } from '../core/prompt.js';
 import { knowledgePrompt, type KbIndex } from '../knowledge/kb.js';
@@ -751,6 +751,15 @@ export abstract class DaemonLaunch extends DaemonEffects {
         at.renew.unref();
       }
       const issue = project.replayed?.issue ?? (await tracker.getIssue(ticketId));
+      // `required_labels` (ORC-509): no agent reads a ticket that carries none of them, `intake` included, until its session
+      // is open. A replayed ticket (ORC-376) is past that choice.
+      const unlabelled = job.queue === 'dev' && !t.claudeSessionId && !project.replayed ? missingLabel(project.requiredLabels, issue.labels) : undefined;
+      if (unlabelled) {
+        this.d.scheduler.release(key);
+        const refused = await state(this.apply(t, blockedOn('pickup', unlabelled, job.name)));
+        await this.tellBlock(project, refused, blockFacts({ reason: unlabelled, step: stepOf(wf, job.name), tried: [unlabelled], question: 'Can you add one of these labels, then reply here?' })).catch((err: Error) => this.log('warn', `could not post the refused pickup of ${ticketId}: ${err.message}`));
+        return undefined;
+      }
       // The deterministic checks, before the ticket's first run: at intake, inputs of its guard, journaled with its end
       // (ORC-206); else they block a job that picks up the ticket. The « blocked by » tickets not done likewise (ORC-363),
       // except that they make the job wait instead of blocking it.
