@@ -45,6 +45,9 @@ export const Q = {
     workflowStates(first: 250, after: $after, filter: { team: { key: { eq: $teamKey } } }) { nodes { id name type position } ${PAGE} } }`,
   teamLabels: `query TeamLabels($teamKey: String!, $after: String) {
     issueLabels(first: 250, after: $after, filter: { team: { key: { eq: $teamKey } } }) { nodes { id name parent { id } } ${PAGE} } }`,
+  /** The labels a ticket of the team can carry (ORC-519): its own and the workspace's, which belong to no team. */
+  teamLabelNames: `query TeamLabelNames($teamKey: String!, $after: String) {
+    issueLabels(first: 250, after: $after, filter: { or: [{ team: { key: { eq: $teamKey } } }, { team: { null: true } }] }) { nodes { name isGroup } ${PAGE} } }`,
   team: `query Team($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id key name } } }`,
   /** The members of a team (ORC-186), a page at a time; `active` is false for a deactivated user. */
   teamMembers: `query TeamMembers($key: String!, $after: String) { teams(filter: { key: { eq: $key } }) { nodes {

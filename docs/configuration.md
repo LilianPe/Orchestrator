@@ -145,6 +145,7 @@ repos:
 A delegated ticket carrying none of them is blocked before any agent works on it, `intake` included: no workspace is prepared and no run starts. Its block comment names the expected labels. Add one, then reply on the ticket: the refused job starts again and reads the labels afresh ([resuming the blocked step](preset.md#resuming-the-blocked-step-orc-196)).
 
 - Labels are matched by their name, whatever its case; for a label of a group, the label's own name, not the group's.
+- [`factory doctor`](cli.md#factory-doctor-repo) warns of a name that neither the Linear team nor its workspace has as a label, a group not counting (ORC-519).
 - They are asked for until the ticket's agent session opens (at `tests`, or at `build` on a chain with no `tests` before it). Past that point, removing the label holds nothing back. Nor are they asked for when the factory starts a step again by itself (a spec `spec_check` sends back, a run cut and started again): the step keeps what it was given to read. A mention that asks a question is answered as usual until the ticket is blocked; on a blocked ticket it is a reply like any other, which resumes the refused job. The [replay of closed tickets](ghost-replay.md) does not ask for them.
 - Without the key, nothing changes. An empty list, an empty name or anything but a list of names stops `factory up`, naming the key.
 - It is set on the server only, never in `.factory/config.yml`: a PR of the agent's cannot loosen it.
@@ -163,7 +164,7 @@ repos:
 
 - It adds to the controls of the merge ([`linear.md`](linear.md#authorizations-who-can-do-what)) and replaces none: the actor's merge right, the reviewed commit still the head, its checks green.
 - The labels are read in Linear when the factory merges. A ticket carrying none of them goes back to *Human Review* with a comment that names them: add one, then move the ticket to *Done* again. Labels the factory cannot read merge nothing: the read is retried like any failed write, then the ticket goes back to *Human Review* with the error.
-- Labels are matched as for [`required_labels`](#required-labels-orc-509). A PR a human merges on GitHub is not concerned.
+- Labels are matched as for [`required_labels`](#required-labels-orc-509), and `factory doctor` warns of a missing one alike. A PR a human merges on GitHub is not concerned.
 - The label marks the ticket, not a commit: the factory does not take it off when it publishes new commits. After a round of changes, a *Done* merges with the label of the earlier review, unless someone took it off.
 - Without the key, nothing changes. An empty list, an empty name or anything but a list of names stops `factory up`, naming the key.
 - It is set on the server only, never in `.factory/config.yml`. Who may put the label on a ticket is Linear's matter: the factory does not check it.

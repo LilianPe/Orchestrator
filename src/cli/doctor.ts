@@ -19,6 +19,8 @@ import { defaultWorkflow, missingStatusWarning } from '../presets/workflow.js';
 import { activeClaudeAccount, claudeAccountReader, stepSettings, type FactoryYml, type WorkflowException } from '../config/factory-yml.js';
 import { startRefusals } from '../config/start-refusals.js';
 import { cliLinearTracker } from './linear.js';
+import type { LinearTracker } from '../adapters/tracker/linear/tracker.js';
+import { carriesOne, quoted } from '../core/pickup.js';
 import { originGithub, sameGithub } from '../app/project-github.js';
 import { makeRepoConfig } from '../app/repo-variables.js';
 import { browserImage, sandboxConfig, sandboxLimits, visualProofLine } from '../app/sandbox-wiring.js';
@@ -1130,24 +1132,34 @@ export interface DoctorCommandOptions {
   now?: () => number;
   /** The statuses of a Linear team (ORC-382); the daemon's Linear connection by default (`cliLinearTracker`). */
   teamStatuses?: (teamKey: string) => Promise<string[]>;
+  /** The labels a ticket of a Linear team can carry (ORC-519); the same connection by default. */
+  teamLabels?: (teamKey: string) => Promise<string[]>;
+}
+
+/** The daemon's Linear connection, opened on the first check that reads it and shared by all: a message when it cannot be. */
+function doctorLinear(home: string, env: NodeJS.ProcessEnv, sealed: FactoryYml | undefined): () => Promise<LinearTracker | string> {
+  const open = async () => {
+    try {
+      // Linear's secrets read apart from the GitHub App's: one that cannot be read leaves the other checks as they were. Already read under `--secrets`.
+      return cliLinearTracker(home, sealed ?? (await loadSealedFactoryYml(home, env, { only: LINEAR_SECRETS })).yml);
+    } catch (error) {
+      return errorMessage(error);
+    }
+  };
+  let tracker: Promise<LinearTracker | string> | undefined;
+  return () => (tracker ??= open());
 }
 
 /**
  * The statuses factory.yml names that the Linear team of each project lacks (ORC-382): a warning, never the verdict. The daemon
  * cannot refuse them at load, before it reads the team: `doctor` reads it, through the daemon's Linear connection.
  */
-async function statusWarnings(projects: readonly Pick<ProjectConfig, 'id' | 'linearTeamKey' | 'preset'>[], o: { home: string; env: NodeJS.ProcessEnv; states: Workflow['states']; read?: ((teamKey: string) => Promise<string[]>) | undefined; sealed?: FactoryYml | undefined }): Promise<string[]> {
+async function statusWarnings(projects: readonly Pick<ProjectConfig, 'id' | 'linearTeamKey' | 'preset'>[], o: { states: Workflow['states']; read?: ((teamKey: string) => Promise<string[]>) | undefined; linear: () => Promise<LinearTracker | string> }): Promise<string[]> {
   const mine = projects.filter((p) => !isFantome(p));
   if (!mine.length) return [];
   let teamStatuses = o.read;
   if (!teamStatuses) {
-    let tracker;
-    try {
-      // Linear's secrets read apart from the GitHub App's: one that cannot be read leaves the other checks as they were. Already read under `--secrets`.
-      tracker = cliLinearTracker(o.home, o.sealed ?? (await loadSealedFactoryYml(o.home, o.env, { only: LINEAR_SECRETS })).yml);
-    } catch (error) {
-      return [`Linear statuses not checked: ${errorMessage(error)}`];
-    }
+    const tracker = await o.linear();
     if (typeof tracker === 'string') return [`Linear statuses not checked: ${tracker}`];
     teamStatuses = (teamKey) => tracker.teamStatuses(teamKey);
   }
@@ -1158,6 +1170,45 @@ async function statusWarnings(projects: readonly Pick<ProjectConfig, 'id' | 'lin
       if (warning) lines.push(warning);
     } catch (error) {
       lines.push(`Linear statuses of ${p.id} not checked: ${errorMessage(error)}`);
+    }
+  }
+  return lines;
+}
+
+/** The keys of a project's entry that name Linear labels. */
+const LABEL_KEYS = [
+  ['required_labels', 'requiredLabels'],
+  ['required_merge_labels', 'requiredMergeLabels'],
+] as const;
+
+/**
+ * The labels factory.yml requires that no ticket of the project's Linear team can carry (ORC-519), matched as at run time
+ * (`carriesOne`): a warning, never the verdict. Linear is read for a project that requires labels only.
+ */
+async function labelWarnings(projects: readonly Pick<ProjectConfig, 'id' | 'linearTeamKey' | 'preset' | 'requiredLabels' | 'requiredMergeLabels'>[], o: { read?: ((teamKey: string) => Promise<string[]>) | undefined; linear: () => Promise<LinearTracker | string> }): Promise<string[]> {
+  const mine = projects.filter((p) => !isFantome(p) && LABEL_KEYS.some(([, field]) => p[field]));
+  if (!mine.length) return [];
+  let teamLabels = o.read;
+  if (!teamLabels) {
+    const tracker = await o.linear();
+    if (typeof tracker === 'string') return [`Linear labels not checked: ${tracker}`];
+    teamLabels = (teamKey) => tracker.carriableLabels(teamKey);
+  }
+  const lines: string[] = [];
+  for (const p of mine) {
+    try {
+      const existing = await teamLabels(p.linearTeamKey);
+      for (const [key, field] of LABEL_KEYS) {
+        const missing = (p[field] ?? []).filter((label) => !carriesOne([label], existing));
+        if (!missing.length) continue;
+        lines.push(
+          `Warning: ${p.id}: the Linear team ${p.linearTeamKey} has no label ${quoted(missing)}, which \`repos[].${key}\` in factory.yml names ` +
+            `(nor does the workspace; a label group does not count): no ticket can carry ${missing.length > 1 ? 'them' : 'it'}. ` +
+            `Create ${missing.length > 1 ? 'them' : 'it'} in Linear, or fix ${missing.length > 1 ? 'their names' : 'its name'}.`,
+        );
+      }
+    } catch (error) {
+      lines.push(`Linear labels of ${p.id} not checked: ${errorMessage(error)}`);
     }
   }
   return lines;
@@ -1223,8 +1274,12 @@ export async function runDoctorCommand(options: DoctorCommandOptions): Promise<n
     // Through doctorFailure (ORC-449): `--json` stays JSON.
     return doctorFailure(reportOf(), errorMessage(error));
   }
-  // Its Linear team's statuses against factory.yml's (ORC-382): a warning, never the verdict.
-  if (!options.json) for (const line of await statusWarnings(projects, { home: options.home, env, states, read: options.teamStatuses, sealed: sealedYml })) out(line);
+  // Its Linear team's statuses (ORC-382) and labels (ORC-519) against factory.yml's: warnings, never the verdict.
+  if (!options.json) {
+    const linear = doctorLinear(options.home, env, sealedYml);
+    for (const line of await statusWarnings(projects, { states, read: options.teamStatuses, linear })) out(line);
+    for (const line of await labelWarnings(projects, { read: options.teamLabels, linear })) out(line);
+  }
   const report = reportOf();
   if (!githubApp) {
     return doctorFailure(

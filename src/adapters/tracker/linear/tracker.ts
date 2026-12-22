@@ -240,6 +240,12 @@ export class LinearTracker implements Tracker, TeamDirectory {
     return (await this.teamStates(teamKey, refresh)).map((s) => s.name);
   }
 
+  /** The names of the labels a ticket of the team can carry (ORC-519), read each time: a label group is never put on a ticket. */
+  async carriableLabels(teamKey: string): Promise<string[]> {
+    const labels = await this.pages<{ name: string; isGroup: boolean }>(`the labels of Linear team ${teamKey} and its workspace`, Q.teamLabelNames, { teamKey }, 'issueLabels');
+    return labels.filter((l) => !l.isGroup).map((l) => l.name);
+  }
+
   async warm(teamKey: string): Promise<void> {
     await this.teamStates(teamKey, true);
     await this.teamLabels(teamKey, true);
