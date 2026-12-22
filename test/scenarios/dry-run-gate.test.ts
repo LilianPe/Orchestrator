@@ -71,6 +71,27 @@ describe('the dry run gate of a delegated ticket', () => {
     expect((await h.ticket()).blocked).toBe(blocked);
   });
 
+  it('ORC-524: the dry runs of commits and branches go one at a time, apart from the default branch', async () => {
+    const asked: DryRunRequest[] = [];
+    const ends: (() => void)[] = [];
+    const h = createHarness({
+      sandboxed: true,
+      dryRunner: (req) => {
+        asked.push(req);
+        return new Promise((ok) => ends.push(() => ok({ ...dryRunOf({ sha: MAIN, files: FILES }, true, req.runId), target: req.branch === undefined ? 'main' : 'commit' })));
+      },
+    });
+    const first = h.orch.dryRun('p', { branch: 'feat/x' });
+    const second = h.orch.dryRun('p', { branch: 'feat/y' });
+    const main = h.orch.dryRun('p');
+    await vi.waitFor(() => expect(asked.map((r) => r.branch)).toEqual(expect.arrayContaining(['feat/x', undefined])));
+    expect(asked).toHaveLength(2);
+    ends.forEach((end) => end());
+    await vi.waitFor(() => expect(asked.map((r) => r.branch)).toContain('feat/y'));
+    ends.at(-1)!();
+    await Promise.all([first, second, main]);
+  });
+
   it('on the chain as it ships, a red dry run refuses the ticket before its intake', async () => {
     const h = chainHarness({ sandboxed: true, dryRunFiles: async () => ({ sha: MAIN, ...FILES }), dryRunner: async () => expect.unreachable() });
     h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: DESCRIPTION });

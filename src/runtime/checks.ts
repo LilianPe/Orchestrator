@@ -227,15 +227,23 @@ export abstract class DaemonChecks extends DaemonBase {
    */
   private readonly dryRuns = new Map<string, { run: Promise<DryRun>; started: boolean }>();
 
+  /** The last dry run asked of each project's commit or branch (ORC-524), settled or not: the next one starts after it. */
+  private readonly asideRuns = new Map<string, Promise<unknown>>();
+
   /**
    * The dry run of a project (ORC-408), on the forge's default branch, on a `branch`'s head or on the commit `sha` (ORC-524): its `setup` and commands in the
    * sandboxes (`runDryRun`), in a place of its own under `runsDir/<id>`, then recorded, red or green. It rejects when it cannot run
    * (no sandboxes, an engine or a forge down): nothing is recorded then. On the default branch, one at a time by project: who asks
    * while one is under way gets its result (ORC-409), or with `fresh` a new one once it ended, which reads what changed meanwhile:
-   * one for all who ask before it starts.
+   * one for all who ask before it starts. On a commit or a branch, one at a time by project too, in a queue of its own, so that
+   * it never delays a launch; each request runs.
    */
   async dryRun(projectId: string, o: DryRunAt & { fresh?: boolean } = {}): Promise<DryRun> {
-    if (o.sha !== undefined || o.branch !== undefined) return this.runDry(projectId, o);
+    if (o.sha !== undefined || o.branch !== undefined) {
+      const run = (this.asideRuns.get(projectId) ?? Promise.resolve()).then(() => this.runDry(projectId, o));
+      this.asideRuns.set(projectId, run.catch(() => undefined));
+      return run;
+    }
     const last = this.dryRuns.get(projectId);
     if (last && (!o.fresh || !last.started)) return last.run;
     // After the one under way, whatever its end: never two dry runs of a project at once.
