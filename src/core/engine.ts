@@ -6,6 +6,7 @@ import { beforeInProgress, blockingFix, delegatedJob, hasHumanRounds, hasReviewL
 import { deadLetterReason, deadLetterTried, heldMessage, isRefusedNotice, liftDeadLetterBlock, REPAIR_LABELS, repairedEvent } from './dead-letter.js';
 import type { AgentOutput, ConflictCase, FrozenConflict } from './agent-output.js';
 import { blockFacts } from './block-comment.js';
+import { OUTPUT_LIMITS } from '../publish/output-limits.js';
 import { AGENT_QUESTION, causeOf, CLARIFY_EXPIRED, isTakenOver, NO_ASSESSMENT, PAUSED, RED_NO_VERDICT, REPO_CONFIG_REFUSED, STOPPED, TAKEN_OVER, type BlockKind } from './block-cause.js';
 import { LIFT_ON_WAIT, type Decision, type Effect } from './decision.js';
 import { CLASS_PATHS, needsRefreeze, type ClassifiedDiff } from './diff-class.js';
@@ -189,15 +190,13 @@ function intakeEnd(out: Decision, at: { event: FactoryEvent; ticket: TicketState
     return waitFor(out, p.blockedBy, pendingOf({ job: next.name, input: next.input }));
   }
   // Incomplete: the questions come first, blocked by a ticket or not; intake runs again after the last answer and comes back here.
-  // A failed check is a fact, not a question: the ticket's to complete, answered freely, within the 3 questions.
+  // A failed check is a fact, not a question: the ticket's to complete, answered freely.
   const completeIt: ClarifyQuestion[] = checks.length ? [{ question: `${checks.join(' ')} Can you complete the ticket, then reply here?`, options: [] }] : [];
   // Intake's findings (ORC-207), one question: a human confirms or lifts them, and intake reads the ticket again with the answer.
   const confirm: ClarifyQuestion[] = findings.length ? [{ question: `${findings.join(' ')} Is this right? Answer here, or change the ticket and reply.`, options: [] }] : [];
-  return clarify(out, at.event, job, [...completeIt, ...confirm, ...asked].slice(0, CLARIFY_MAX));
+  return clarify(out, at.event, job, [...completeIt, ...confirm, ...asked]);
 }
 
-/** At most this many questions at once (MVP doc; 5 is EVP 1's). */
-const CLARIFY_MAX = 3;
 /** The reminder of the questions still open, then the block (ORC-210), on the decision's clock. */
 export const CLARIFY_REMIND_MS = 24 * 3_600_000;
 export const CLARIFY_EXPIRE_MS = 72 * 3_600_000;
@@ -281,7 +280,8 @@ function clarifyTimer(out: Decision, fired: { kind: 'clarify.remind' | 'clarify.
   }
   const open = c.questions.slice(c.answered);
   const asked = open.map((q) => q.question).join(' ');
-  const reason = `${CLARIFY_EXPIRED} ${asked}`;
+  // The comment also carries them as its question: a long list written twice would pass its cap, and be withheld whole.
+  const reason = `${CLARIFY_EXPIRED} ${asked.length > OUTPUT_LIMITS.field ? `${open.length} still open, listed in the question.` : asked}`;
   return block(out, workflow, {
     kind: 'question',
     reason,

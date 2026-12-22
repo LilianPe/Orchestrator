@@ -22,8 +22,8 @@ export const specSchema = z
     risks: list.optional(),
     /** « Assumed without verification »: libraries, external services, behaviors taken as correct. Present even empty. */
     assumed: list.optional(),
-    /** The `clarify` answers the spec applies (ORC-210), each question as it was asked. */
-    decisions: z.array(z.object({ question: item, answer: item }).strict()).max(OUTPUT_LIMITS.items).optional(),
+    /** The `clarify` answers the spec applies (ORC-210), each question as it was asked. No count cap: `spec_check` wants them all, the message's size bounds them. */
+    decisions: z.array(z.object({ question: item, answer: item }).strict()).optional(),
   })
   .strict();
 
