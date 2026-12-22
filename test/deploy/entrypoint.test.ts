@@ -43,7 +43,7 @@ describe.skipIf(process.platform === 'win32')('docker/entrypoint.sh (ORC-203)', 
     it('refuses an engine that is not rootless: its socket is root on the host', () => {
       const r = run(cli, '[name=seccomp,profile=builtin name=cgroupns]');
       expect(r.status).toBe(1);
-      expect(r.stderr).toContain('rootless');
+      expect(r.stderr).toContain('Engine not rootless');
     });
 
     it('reads the option, not any text that holds the word', () => {
@@ -113,6 +113,11 @@ describe.skipIf(process.platform === 'win32')('docker/entrypoint.sh (ORC-203)', 
       expect(existsSync(join(install(), 'abc123.tmp'))).toBe(false);
       expect(existsSync(join(install(), 'older'))).toBe(true);
     });
+  });
+
+  // Every container of the image runs this script, the proxy's too: factoryd checks its own authentication (ORC-531).
+  it('says nothing of a Claude authentication', () => {
+    expect(run({}).stderr).toBe('');
   });
 
   it('runs the command it is given', () => {

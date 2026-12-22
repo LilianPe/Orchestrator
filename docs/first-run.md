@@ -277,7 +277,7 @@ The GitHub webhooks line is expected locally: a merge or a CI verdict then reach
 | `FACTORY_DATABASE_URL is not set: the factory keeps its state in Postgres only. Set it to the Postgres URL.` and exit `1` | item 10: export it in the daemon's shell, with the database `init` used (step 2) |
 | `FACTORY_CONTAINER_CLI is not set: the agents run only in a rootless container, there is no run on this machine. …` and exit `1` | items 8 and 9: install rootless Podman, build the runner image, and export `FACTORY_CONTAINER_CLI=podman` and `FACTORY_RUNNER_IMAGE`; there is no way to run on the host |
 | `Warning: no GitHub App (github.app_id and github.private_key in factory.yml, or GH_APP_ID and GH_APP_KEY): the factory reads no PR, publishes nothing and merges nothing.` | item 4: the App is not read, no PR will open |
-| `Warning: no Claude token (claude.active in factory.yml, or CLAUDE_CODE_OAUTH_TOKEN): sandboxed runs will not be able to authenticate.` | item 7 not in the daemon's environment |
+| `Warning: no Claude token, sandboxed runs will not be able to authenticate: …` | item 7 missing: no account named by `claude.active` in `factory.yml`, and no `CLAUDE_CODE_OAUTH_TOKEN` in the daemon's environment |
 | `Warning: <project>: no spec validator …` | item 11 |
 | `error: sandboxes not listed, … spawn podman ENOENT` | Podman is not on the daemon's `PATH` |
 | `Permission denied on the engine socket (FACTORY_ENGINE_SOCKET on the server): …` and exit `1` | under `docker compose` only: a `docker` group on the server owns the rootless socket, or `FACTORY_ENGINE_SOCKET` is the server's `/var/run/docker.sock` ([`deployment.md`](deployment.md#the-engine-socket)) |
