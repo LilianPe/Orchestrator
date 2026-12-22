@@ -289,7 +289,42 @@ describe('runDryRun (ORC-408)', () => {
 
   it('a commit the forge does not hold rejects: no dry run is recorded on it', async () => {
     const { req } = forge();
-    await expect(runDryRun({ ...req, sha: 'f'.repeat(40) })).rejects.toThrow(/f{12}/);
+    await expect(runDryRun({ ...req, sha: 'f'.repeat(40) })).rejects.toThrow(`the commit ${'f'.repeat(12)} is not on the forge`);
+  });
+
+  describe('on a branch (ORC-524)', () => {
+    const side = (origin: string, files: Record<string, string>) => {
+      git(origin, 'checkout', '-q', '-b', 'feat/side');
+      const head = commit(origin, files, 'side');
+      git(origin, 'checkout', '-q', 'main');
+      return head;
+    };
+
+    it("runs the branch's head with its own .factory/config.yml, never taken for the default branch's", async () => {
+      const { req, origin } = forge();
+      const head = side(origin, { '.factory/config.yml': 'setup: npm ci\ncommands:\n  test: grep side state.txt\n', 'state.txt': 'side\n' });
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run).toMatchObject({ sha: head, branch: 'feat/side', target: 'commit', ok: true, commands: ['grep side state.txt'] });
+    });
+
+    it('a branch the forge does not hold rejects, said by its name', async () => {
+      const { req } = forge();
+      await expect(runDryRun({ ...req, branch: 'feat/nope' })).rejects.toThrow('the branch feat/nope is not on the forge');
+    });
+
+    it('a name git does not take for a branch is refused before anything is fetched', async () => {
+      const { req, sandboxes } = forge();
+      for (const branch of ['-x', 'a:b', 'a*', 'a b', '../main', 'HEAD', '']) await expect(runDryRun({ ...req, branch })).rejects.toThrow('a branch name expected');
+      expect(sandboxes.created).toEqual([]);
+    });
+
+    it('its setup gets no secret, and one that declares setup_secrets stays refused (ORC-461)', async () => {
+      const { req, origin, sandboxes } = forge();
+      side(origin, { '.factory/config.yml': `${CONFIG}setup_secrets: [NPM_TOKEN]\n` });
+      const run = await runDryRun({ ...req, branch: 'feat/side' });
+      expect(run.breaks).toEqual([expect.objectContaining({ kind: 'secret', step: 'config' })]);
+      expect(sandboxes.ran).toEqual([]);
+    });
   });
 
   it('a service the commit declares that no sandbox provides is recorded red, before any setup', async () => {

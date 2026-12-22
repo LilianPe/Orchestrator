@@ -55,6 +55,22 @@ describe('the dry run gate of a delegated ticket', () => {
     expect(comment).toContain('factory dry-run p');
   });
 
+  it.each([
+    ['a green branch leaves a red default branch refusing', false, true, true],
+    ['a red branch leaves a green default branch accepting', true, false, false],
+  ])('ORC-524 criterion 4: %s', async (_, mainOk, branchOk, blocked) => {
+    const { h, main, asked, delegate } = gated({ next: () => ({ ...dryRunOf({ sha: MOVED, files: FILES }, branchOk), target: 'commit', branch: 'feat/x' }) });
+    await h.store.putDryRun(dryRunOf(main, mainOk));
+    await h.store.putMaturityCards('p', [{ key: 'main', title: 'main', value: 'as it was' }], 0);
+    await h.orch.dryRun('p', { branch: 'feat/x' });
+    expect(asked.map((r) => r.branch)).toEqual(['feat/x']);
+    expect(await h.store.maturityCards('p')).toEqual([expect.objectContaining({ value: 'as it was' })]);
+    expect(await h.store.lastDryRun('p')).toMatchObject({ id: 'dry-old', ok: mainOk });
+    await delegate();
+    expect(asked).toHaveLength(1);
+    expect((await h.ticket()).blocked).toBe(blocked);
+  });
+
   it('on the chain as it ships, a red dry run refuses the ticket before its intake', async () => {
     const h = chainHarness({ sandboxed: true, dryRunFiles: async () => ({ sha: MAIN, ...FILES }), dryRunner: async () => expect.unreachable() });
     h.tracker.addIssue({ identifier: 'REL-1', title: 'Export CSV', description: DESCRIPTION });

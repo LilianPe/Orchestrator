@@ -14,7 +14,7 @@ All `factory` commands read `FACTORY_HOME` (default `~/.factory`) and the instan
 | `factory up` | Start the daemon. | — |
 | `factory status` | State of the running instance: tickets, blocks, runs. | yes |
 | `factory stop <ID>` | Stop a ticket's run. | yes |
-| `factory dry-run <project>` | Run the dry run of a project's default branch (setup, build, tests in the sandbox) and print what breaks. | yes (with sandboxes) |
+| `factory dry-run <project> [--sha <sha> \| --branch <name>]` | Run the dry run of a project's default branch, or of a commit or a branch before its merge (setup, build, tests in the sandbox), and print what breaks. | yes (with sandboxes) |
 | `factory replay <journal>...` | Replay exported journals (bit-for-bit regression, `--what-if <preset>`, `--export <ID>`). | no (no instance needed, except `--export`) |
 | `factory run repair <ID> [replay\|skip\|force] [<event>]` | List or repair a ticket's set-aside (dead-letter) events. | no (reads and writes the database) |
 | `factory flaky <project> [add <test> --reason <why> [--frozen] \| remove <test>]` | The known flaky tests, which `verify` marks indicative. | no (the database) |
@@ -128,6 +128,20 @@ Run it before a project's first ticket, to see it green; and after fixing a caus
 not see (a variable's value in `factory.yml`, a registry, a test put on the known flaky list): the delegated tickets then read the
 new result. The command waits for the answer as long as the dry run lasts, through the socket or over HTTP, up to 2 h (ORC-434):
 past that, it gives up and says so, and the daemon may still record the dry run it started.
+
+**Before a merge (ORC-524).** `--sha <sha>` runs a commit the forge holds (its full id), `--branch <name>` the head of one of
+its branches, each with the `.factory/config.yml` it has there; not both. A wrong configuration is then seen before it reaches
+the default branch:
+
+```
+Dry run of app on branch feat/pnpm (9c4e7a12f0b3): green (pnpm run build · pnpm test).
+The tickets of app are not affected: only the dry run of the default branch gates them.
+```
+
+With `--sha`, the first line says `on commit 9c4e7a12f0b3`. Such a dry run, green or red, changes neither the project's state nor
+the acceptance of its tickets, and gets no secret. A commit or a branch the forge does not hold is said
+(`No dry run recorded (409): the branch feat/nope is not on the forge.`), and the command exits 1; so is a short sha or a name git
+does not take for a branch (400).
 
 ### `factory replay <journal.json | directory>...` (ORC-174)
 

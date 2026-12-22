@@ -8,7 +8,7 @@ export const USAGE = `Usage: factory <command>
   up                 start ${PRODUCT_NAME} (interface on http://localhost:4100)
   status             state of the running instance
   stop <ID>          stop a ticket's run
-  dry-run <project>  run the dry run of a project's default branch (setup, build, tests in the sandbox) and print what breaks
+  dry-run <project> [--sha <sha> | --branch <name>]  run the dry run of the default branch, a commit or a branch (setup, build, tests in the sandbox) and print what breaks
   replay <journal>... replay exported journals (bit-for-bit regression, --what-if <preset>, --export <ID>)
   run repair <ID> [replay|skip|force] [<event>]  repair an event set aside (dead letter)
   flaky <project> [add <test> --reason <why> [--frozen] | remove <test>]  the known flaky tests verify marks indicative

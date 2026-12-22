@@ -5,18 +5,20 @@ its build and test commands, on its default branch, in the sandbox, as `verify` 
 It records what breaks, classified, and a fingerprint of what it ran with.
 
 A delegated ticket waits for it: while the repository's last dry run is red, its tickets are refused, and the dry run runs again
-when what it ran with changes (ORC-409, [below](#the-gate-of-a-delegated-ticket)). `factory dry-run <project>` runs it by hand
+when what it ran with changes (ORC-409, [below](#the-gate-of-a-delegated-ticket)). `factory dry-run <project>` runs it by hand,
+on the default branch or, before a merge, on a commit (`--sha`) or a branch (`--branch`)
 ([CLI](cli.md#factory-dry-run-project-orc-409)).
 
 ## What runs
 
-`Daemon.dryRun(projectId, { sha? })` (in `src/runtime/checks.ts`) runs `runDryRun` (`src/core/dry-run.ts`) and records the
+`Daemon.dryRun(projectId, { sha?, branch? })` (in `src/runtime/checks.ts`) runs `runDryRun` (`src/core/dry-run.ts`) and records the
 result in the store:
 
-1. **The commit.** The forge's default branch, or the commit `sha` when one is given (for the replay of closed tickets, on
-   each ticket's start commit: `factory ghost start` does not call it yet, [ORC-231](ghost-replay.md)). It is fetched from the
-   forge with the daemon's credentials into a clone of the factory's, with no config of the repository's. A commit the forge does
-   not hold rejects: nothing is recorded.
+1. **The commit.** The forge's default branch, or what is given (ORC-524): the commit `sha`, or the head of `branch`, as
+   `factory dry-run` asks for them (a commit is also what the replay of closed tickets would run on each ticket's start commit:
+   `factory ghost start` does not call it yet, [ORC-231](ghost-replay.md)). It is fetched from the forge with the daemon's
+   credentials into a clone of the factory's, with no config of the repository's. A commit or a branch the forge does not hold
+   rejects: nothing is recorded.
 2. **What it runs.** `.factory/config.yml` read at that commit: its `setup` and `commands`, or the workflow's
    (`workspace.setup`, the `dev` job's `verify`) when it declares none; its `services` and its `env`.
 3. **The checkout**, in a sandbox at network `none`.
@@ -41,7 +43,15 @@ or timed out on another port of the loopback, by any client: Node's `connect ECO
 past an installer's retry warning. A connection refused by a host off the loopback is no service: a breakdown in the setup when Node's `ECONNREFUSED`
 or pip's `Failed to establish a new connection` says it, a `failure` otherwise. A setup over its cap is a `failure`: a breakdown in its output rejects it, unless a service refusing is there too.
 Reading the repository's variables failing (its entry in `factory.yml` not looked up) rejects too, and so does a factory without
-sandboxes (`FACTORY_CONTAINER_CLI` and `FACTORY_RUNNER_IMAGE` are required). `sha`, when given, must be a full commit id: a branch name or a short sha is refused.
+sandboxes (`FACTORY_CONTAINER_CLI` and `FACTORY_RUNNER_IMAGE` are required). `sha`, when given, must be a full commit id (a short
+sha or a branch name is refused), and `branch` a name git takes for a branch; the daemon's route refuses anything else before git
+reads it.
+
+**A commit or a branch nobody merged** (ORC-524) is code nobody reviewed. It runs as the default branch does, with no secret: a
+`setup` that declares `setup_secrets` stays refused (ORC-461). Its variables are those its own `.factory/config.yml` declares
+under `env`, with the values of `factory.yml`'s `repos[].env`, which holds no secret; `repos[].secrets` are never read. It is
+recorded apart: it does not replace the default branch's last dry run, does not set the `main` maturity card, and neither refuses
+nor accepts a ticket.
 
 ## What breaks
 
@@ -138,4 +148,4 @@ list) needs `factory dry-run <project>` once fixed; the refused tickets then sta
 
 The `dry_runs` table (Postgres, from migration `0016_dry_runs`), one row per dry run, the record whole in `data`.
 `Store.lastDryRun(projectId)` reads the last one on the default branch; `Store.lastDryRun(projectId, sha)` reads the last one on
-that commit. A dry run on a given commit is never taken for the default branch's.
+that commit. A dry run on a given commit or branch (its `branch` in the record) is never taken for the default branch's.

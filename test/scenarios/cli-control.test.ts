@@ -160,6 +160,51 @@ describe('factory dry-run', () => {
     ]);
   });
 
+  describe('on a commit or a branch (ORC-524)', () => {
+    const asked = (run: DryRun) => {
+      const calls: unknown[] = [];
+      const c = control(createHarness(), { dryRun: async (id, at) => (calls.push([id, at]), run) });
+      return { c, calls };
+    };
+    const NOT_GATING = 'The tickets of p are not affected: only the dry run of the default branch gates them.';
+
+    it('--sha: the commit goes to the daemon, and the output names it', async () => {
+      const { c, calls } = asked({ ...dryRun(true), target: 'commit' });
+      expect(await runDryRunCommand(c, 'p', { sha: 'c'.repeat(40) })).toBe(0);
+      expect(calls).toEqual([['p', { sha: 'c'.repeat(40) }]]);
+      expect(c.lines.slice(1)).toEqual([`Dry run of p on commit ${'c'.repeat(12)}: green (npm test).`, NOT_GATING]);
+    });
+
+    it('--branch: the output names the branch and the commit, and a red one refuses no ticket', async () => {
+      const { c, calls } = asked({ ...dryRun(false), target: 'commit', branch: 'feat/x' });
+      expect(await runDryRunCommand(c, 'p', { branch: 'feat/x' })).toBe(1);
+      expect(calls).toEqual([['p', { branch: 'feat/x' }]]);
+      expect(c.lines[1]).toBe(`Dry run of p on branch feat/x (${'c'.repeat(12)}): red (npm test).`);
+      expect(c.lines.at(-1)).toBe(NOT_GATING);
+      expect(c.lines.join('\n')).not.toContain('are refused');
+    });
+
+    it.each([
+      [{ sha: 'abc1234' }, 'a full commit sha expected'],
+      [{ sha: 'main' }, 'a full commit sha expected'],
+      [{ branch: '-x' }, 'a branch name expected'],
+      [{ branch: 'a:b' }, 'a branch name expected'],
+      [{ branch: '' }, 'a branch name expected'],
+      [{ sha: 'c'.repeat(40), branch: 'feat/x' }, 'a commit or a branch, not both'],
+    ])('the route refuses %o before any dry run: 1', async (at, why) => {
+      const { c, calls } = asked(dryRun(true));
+      expect(await runDryRunCommand(c, 'p', at)).toBe(1);
+      expect(c.lines.at(-1)).toBe(`No dry run recorded (400): ${why}.`);
+      expect(calls).toEqual([]);
+    });
+
+    it('the route refuses a query it does not know, never running the default branch in its place', async () => {
+      const { c, calls } = asked(dryRun(true));
+      expect((await c.app.request('/api/projects/p/dry-run?brnach=x', { method: 'POST' })).status).toBe(400);
+      expect(calls).toEqual([]);
+    });
+  });
+
   it('one that cannot run records nothing, and says why', async () => {
     const h = createHarness();
     const c = control(h, { dryRun: (id) => h.orch.dryRun(id) });
