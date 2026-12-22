@@ -10,7 +10,7 @@ const MAX_HUMAN_PUSHES = 50;
 const MAX_LEFT_HEADS = 20;
 
 /**
- * Only an implementer's run empties the human inbox, and a ticket may never see one. What already had its answer (a
+ * Only a run that writes, or the spec it drafted, empties the human inbox, and a ticket may never see one. What already had its answer (a
  * question of a thread, a command) stays within a bound, its oldest dropped: it is in the journal, and was answered. What waits for the agent is never dropped (I6).
  */
 function withinBound(inbox: FeedbackItem[]): FeedbackItem[] {
@@ -211,6 +211,10 @@ function internal(t: TicketState, e: InternalEvent): TicketState {
       if (!e.items) return { ...t, humanInbox: [] };
       const read = new Set(e.items.map(itemKey));
       return { ...t, humanInbox: t.humanInbox.filter((i) => !read.has(itemKey(i))) };
+    }
+    case 'feedback.held': {
+      const held = new Set(e.items.map(itemKey));
+      return { ...t, humanInbox: t.humanInbox.map((i) => (held.has(itemKey(i)) ? { ...i, [e.mark]: true } : i)) };
     }
     case 'relay.handed':
       return { ...t, relayed: (t.relayed ?? []).map((r) => (e.runIds.includes(r.runId) ? { ...r, handedTo: e.to } : r)) };

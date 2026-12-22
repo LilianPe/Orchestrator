@@ -120,6 +120,10 @@ export interface FeedbackItem {
    * resolved meanwhile is not fixed. Kept in the inbox all the same, as what started the round.
    */
   thread?: true;
+  /** Read by a draft of the spec (ORC-516): it stays until a spec passes `spec_check`, so that the next draft reads it again. */
+  drafting?: true;
+  /** Read by `intake` (ORC-516): it stays for the step that writes, and a later pass of `intake` is not given it again. */
+  triaged?: true;
   /**
    * Taint of the event that brought the item; a run that consumes the pending feedback is as untrusted
    * as its least trusted item (I12). Absent on items written before ORC-269, when no source marked an
@@ -483,6 +487,13 @@ export type DecidedEvent =
       patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
     }
   | { type: 'feedback.appended'; item: FeedbackItem }
+  /**
+   * The pending feedback was given to a run, recorded once that run is written (ORC-220): a launch cut
+   * before it keeps the replies for the start taken up again. `items`: those the launch read, a message that came
+   * in since stays for the next run (ORC-339); absent, the whole inbox. Decided too, when a spec passes
+   * `spec_check`: what its drafts read leaves then (ORC-516).
+   */
+  | { type: 'feedback.consumed'; items?: readonly FeedbackItem[] }
   /** A question the answer agent relays to the agent that implements, into the run inbox (ORC-182). */
   | { type: 'relay.added'; question: RelayedQuestion }
   /** The end of the run the relayed questions were handed to (ORC-182): they leave the run inbox, answered or not. */
@@ -542,12 +553,8 @@ export type ShellEvent =
       /** What the run starts, in the shape of a pending job: the run that starts the ticket's pending job takes it off (ORC-339). */
       starts?: PendingJob;
     }
-  /**
-   * The pending feedback was given to a run, recorded once that run is written (ORC-220): a launch cut
-   * before it keeps the replies for the start taken up again. `items`: those the launch read, a message that came
-   * in since stays for the next run (ORC-339); absent, the whole inbox.
-   */
-  | { type: 'feedback.consumed'; items?: readonly FeedbackItem[] }
+  /** Read and kept (ORC-516): by `intake` (`triaged`), or by a draft of the spec (`drafting`), consumed once a spec passes `spec_check`. */
+  | { type: 'feedback.held'; items: readonly FeedbackItem[]; mark: 'triaged' | 'drafting' }
   /** The active run is gone without a `run.finished` (launch failure, or a launch cut before its run was written). */
   | { type: 'run.cleared' }
   /** The relayed questions given to a launch of the ticket session (ORC-182), by the answer agent's runs: its end answers them. */
@@ -715,8 +722,8 @@ export interface TicketState {
    */
   initiatorId?: string;
   /**
-   * Every human message the factory kept, whatever its class (ORC-180, I6). It leaves only when a run that reads it is
-   * written (`feedback.consumed`), or by a cancellation (ORC-170).
+   * Every human message the factory kept, whatever its class (ORC-180, I6). It leaves when a run that reads it is
+   * written (`feedback.consumed`; `intake` and the spec's drafts keep it, `feedback.held`, ORC-516), or by a cancellation (ORC-170).
    */
   humanInbox: FeedbackItem[];
   /**

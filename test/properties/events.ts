@@ -282,6 +282,7 @@ const shell: fc.Arbitrary<InternalEvent> = fc.oneof(
   }).map((e): InternalEvent => ({ ...e, queue: e.job === 'ask' ? 'questions' : 'dev', claudeSessionId: 'claude-1' })),
   fc.constant<InternalEvent>({ type: 'run.cleared' }),
   fc.constant<InternalEvent>({ type: 'feedback.consumed' }),
+  fc.constant<InternalEvent>({ type: 'feedback.held', items: [], mark: 'drafting' }),
   logical.map((to): InternalEvent => ({ type: 'status.recorded', to })),
   fc.constantFrom(...DEV_JOBS).map((j): InternalEvent => ({ type: 'pending.set', job: { job: j } })),
   fc.constant<InternalEvent>({ type: 'pending.cleared' }),
