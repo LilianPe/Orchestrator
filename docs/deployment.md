@@ -110,11 +110,14 @@ In a `.env` file next to `compose.yaml` (not versioned). `docker compose` refuse
 |---|---|---|
 | `CLAUDE_TOKEN_1`, `CLAUDE_TOKEN_2` | one at least (or the transition below) | Tokens for the Claude Code accounts, read by `factory.yml` (`token: env:CLAUDE_TOKEN_1`); the `claude.active` account is the runs' only credential. |
 | `GH_APP_CLIENT_ID`, `GH_APP_CLIENT_SECRET` | yes, unless `factory.yml` gives `github.client_id` | The GitHub App's OAuth client, for the dashboard's GitHub sign-in (ORC-399): the container listens beyond loopback, and `factoryd` refuses to start without it. |
+| `GH_APP_ID`, `GH_APP_KEY` | to publish, unless `factory.yml` gives them another way | The factory's GitHub App ([`configuration.md`](configuration.md#github-app)), read by `factory.yml` (`app_id: env:GH_APP_ID`, `private_key: env:GH_APP_KEY`) or as its fallback; one without the other prevents startup. `GH_APP_KEY` is the PEM, or the path of the `.pem` file [in the container](#the-apps-private-key). |
+| `GH_WEBHOOK_SECRET` | no | Secret of the GitHub webhooks, when `factory.yml` gives no `github.webhook_secret` or names this variable ([`github.md`](github.md#github-webhooks)). Without either, every GitHub webhook is refused. |
 | `FACTORY_MESSAGE_API_KEY` | no | The Messages API key of the small model of messages, read by `factory.yml` (`message_model: { api_key: env:FACTORY_MESSAGE_API_KEY }`, ORC-445). Without it, the fallback rule classifies human messages ([operations](operations.md#the-small-model-of-messages)). |
 | `FACTORY_DIR` | yes | Absolute path on the server (see above). |
 | `FACTORY_ENGINE_SOCKET` | yes | Rootless engine socket, for example `/run/user/1000/docker.sock`. |
 | `FACTORY_RUNNER_IMAGE` | yes | The runner image, built separately. |
 | `FACTORY_BROWSER_IMAGE` | no | The capture image of the visual proof (`docker/browser.Dockerfile`), built on the runner image. Unset, or absent from the engine, the visual proof is unavailable. |
+| `FACTORY_SANDBOX_MEMORY`, `FACTORY_SANDBOX_CPUS`, `FACTORY_SANDBOX_PIDS` | no | Limits of each run's container; absent from `.env`, the factory's defaults apply ([values and defaults](configuration.md#environment-variables)). |
 | `FACTORY_LOOPBACK_PORT` | no | Port of `factoryd` on the host's loopback, for its reverse proxy (4100 by default). |
 | `FACTORY_PUBLIC_HOST` | with the `tls` profile | Domain of `public_url`, for `caddy`'s certificate. |
 | `POSTGRES_PASSWORD` | yes | Database password, reused in a URL: letters and digits only. |
@@ -125,7 +128,9 @@ In a `.env` file next to `compose.yaml` (not versioned). `docker compose` refuse
 
 > **Transition note**: compose still passes `ANTHROPIC_API_KEY` through, only as the key of the small model of messages when `factory.yml` sets no `message_model.api_key` (ORC-445): it never logs `claude` in, which runs in the sandboxes alone (ORC-179). Compose does not require it, nor the tokens above: without a Claude token, runs fail at authentication.
 
-GitHub webhooks read `github.webhook_secret` in `factory.yml` ([`github.md`](github.md#github-webhooks)): `compose.yaml` does not pass `GH_WEBHOOK_SECRET` through.
+### The App's private key
+
+`GH_APP_KEY` (or `github.private_key`) takes the PEM itself, or the path of the `.pem` file as `factoryd` sees it: a path of the host that compose does not mount does not exist in the container. Put the file under `$FACTORY_DIR/data`, mounted at the same path on both sides (`GH_APP_KEY=/srv/factory/data/github-app.pem` with `FACTORY_DIR=/srv/factory`), before the `chown` of the [first start](#first-start), then `chmod 600` it as `secrets.json`.
 
 ## First start
 
