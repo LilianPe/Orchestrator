@@ -113,13 +113,11 @@ describe('intake: duplicates, existing code and scope (ORC-207)', () => {
     expect(firstQuestion(t)).toContain('Port tickets');
   });
 
-  it("the failed checks, the findings and intake's questions are asked in that order, at most 3", () => {
-    const e = finished(assessed({ complete: false, missing: ['CSV or XLSX?', 'Which page?'], duplicates: [{ url: pr, why: 'Same export.' }] }), { pickup: ['The description has no acceptance criteria.'] });
+  it("the failed checks, the findings and intake's questions are asked in that order, none taking another's place (ORC-530)", () => {
+    const missing = ['CSV or XLSX?', 'Which page?', 'Which role?', 'Which columns?'];
+    const e = finished(assessed({ complete: false, missing, duplicates: [{ url: pr, why: 'Same export.' }] }), { pickup: ['The description has no acceptance criteria.'] });
     const questions = after(ticket(), e).clarify?.questions.map((q) => q.question) ?? [];
-    expect(questions).toHaveLength(3);
-    expect(questions[0]).toContain('acceptance criteria');
-    expect(questions[1]).toContain(pr);
-    expect(questions[2]).toBe('CSV or XLSX?');
+    expect(questions).toEqual([expect.stringContaining('acceptance criteria'), expect.stringContaining(pr), ...missing]);
   });
 
   it('records the existing code to reuse for build, replaced by the next assessment', () => {

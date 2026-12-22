@@ -23,7 +23,7 @@ export const intakeAssessmentSchema = z
     size: z.enum(TICKET_SIZES),
     risk: z.enum(RISKS),
     complete: z.boolean(),
-    missing: z.array(z.union([z.string().min(1), clarifyQuestionSchema])).max(3),
+    missing: z.array(z.union([z.string().min(1), clarifyQuestionSchema])),
     screen: z.boolean(),
     duplicates: z.array(z.object({ url: finding, why: finding }).strict()).max(3).optional(),
     reuse: z.array(z.object({ path: finding, symbol: finding.optional(), why: finding }).strict()).max(10).optional(),

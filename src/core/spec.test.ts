@@ -27,6 +27,12 @@ describe('spec_check (ORC-212)', () => {
     ]);
   });
 
+  it('takes more decisions than its other lists hold: a ticket may answer many questions (ORC-530)', () => {
+    const decisions = Array.from({ length: 25 }, (_, i) => ({ question: `Point ${i + 1}?`, answer: 'Yes' }));
+    expect(parseSubmittedResult(result({ ...SPEC, decisions })).ok).toBe(true);
+    expect(specCheck({ ...SPEC, decisions }, decisions)).toEqual([]);
+  });
+
   it('requires each decision of the ticket in the spec, with the answer the human gave', () => {
     const decisions = [{ question: 'CSV or XLSX?', answer: 'CSV' }];
     expect(specCheck(SPEC, decisions)).toEqual(['The decision « CSV or XLSX? » is not in `decisions`.']);
