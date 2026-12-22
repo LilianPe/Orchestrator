@@ -20,6 +20,7 @@ describe('the labels a repository requires to start a ticket (ORC-509)', () => {
     expect(h.workspaces.prepared).toEqual([]);
     expect(await h.ticket()).toMatchObject({ blocked: true, blockKind: 'pickup', blockedJob: 'intake' });
     expect(h.tracker.comments('REL-1').at(-1)).toContain('"Ready", "No design"');
+    expect(h.tracker.comments('REL-1').at(-1)).toContain('Read the labels of the ticket: none.');
 
     // Replied to without the label: blocked again, still nothing run.
     await reply(h);

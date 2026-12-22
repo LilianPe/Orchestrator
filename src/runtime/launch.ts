@@ -764,7 +764,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // refused spec or a cut run: the label let that step start, and a reply would not give it back what it reads.
       const again = !!opts.relaunchOf || opts.input === 'spec_check';
       const unlabelled = job.queue === 'dev' && !t.claudeSessionId && !project.replayed && !again ? missingLabel(project.requiredLabels, issue.labels) : undefined;
-      if (unlabelled) return refuse(t, 'pickup', blockFacts({ reason: unlabelled, step: stepOf(wf, job.name), tried: [unlabelled], question: 'Can you add one of these labels, then reply here?' }), 'the refused pickup of');
+      if (unlabelled) return refuse(t, 'pickup', blockFacts({ reason: unlabelled, step: stepOf(wf, job.name), tried: [`Read the labels of the ticket: ${issue.labels.map((l) => `"${l}"`).join(', ') || 'none'}.`], question: 'Can you add one of these labels, then reply here?' }), 'the refused pickup of');
       // The deterministic checks, before the ticket's first run: at intake, inputs of its guard, journaled with its end
       // (ORC-206); else they block a job that picks up the ticket. The « blocked by » tickets not done likewise (ORC-363),
       // except that they make the job wait instead of blocking it.
