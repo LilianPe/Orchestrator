@@ -834,7 +834,7 @@ export abstract class DaemonEffects extends DaemonChecks {
     if (saved) return this.refuseMerge(project, t, key, upcastMergeRefusal(saved));
     const writer = this.d.forgeWriter;
     const pr = t.branch ? await this.d.forge.findPr(project.github, t.branch) : undefined;
-    let reason: string | undefined;
+    let reason: string;
     // Said by the forge (`head_moved`) or seen here, never read back from the sentence (ORC-345).
     let headMoved = false;
     if (pr?.number === t.prNumber && pr.state === 'MERGED') {
@@ -856,18 +856,22 @@ export abstract class DaemonEffects extends DaemonChecks {
       const unknown = pr.unknownChecks?.length ? `; in a state the forge does not know: ${pr.unknownChecks.join(', ')}` : '';
       reason = `the checks of the reviewed commit are not green (${pr.failedChecks.join(', ') || pr.checks}${unknown})`;
     }
-    else if (!(reason = await this.mergeLabelRefusal(project, t.ticketId))) {
-      // No check at all: the forge merges only in a repository with no CI (`mergePr`, `unchecked`).
-      // GitHub merges no draft: a Done is a merge decision, whatever became of the move's best effort (`prReady`).
-      await writer.markPrReady(project.github, t.prNumber);
-      const res: MergeResult = await writer.mergePr(project.github, t.prNumber, sha, pr.checks === 'none' ? { unchecked: true } : undefined);
-      if (res.merged) return res.deduplicated ? { deduplicated: true } : undefined;
-      headMoved = res.reason === 'head_moved';
-      reason = res.reason === 'head_moved'
-        ? MERGE_PUSHED
-        : res.reason === 'checks_missing'
-          ? 'no check ran on the reviewed commit, while the repository has a CI or the factory cannot check that it has none (CI not started yet, checks just appearing, or a GitHub App without the Actions read permission)'
-          : `GitHub refuses the merge (${res.message})`;
+    else {
+      const unlabelled = await this.mergeLabelRefusal(project, t.ticketId);
+      if (unlabelled) reason = unlabelled;
+      else {
+        // No check at all: the forge merges only in a repository with no CI (`mergePr`, `unchecked`).
+        // GitHub merges no draft: a Done is a merge decision, whatever became of the move's best effort (`prReady`).
+        await writer.markPrReady(project.github, t.prNumber);
+        const res: MergeResult = await writer.mergePr(project.github, t.prNumber, sha, pr.checks === 'none' ? { unchecked: true } : undefined);
+        if (res.merged) return res.deduplicated ? { deduplicated: true } : undefined;
+        headMoved = res.reason === 'head_moved';
+        reason = res.reason === 'head_moved'
+          ? MERGE_PUSHED
+          : res.reason === 'checks_missing'
+            ? 'no check ran on the reviewed commit, while the repository has a CI or the factory cannot check that it has none (CI not started yet, checks just appearing, or a GitHub App without the Actions read permission)'
+            : `GitHub refuses the merge (${res.message})`;
+      }
     }
     const refusal: MergeRefusal = { reason, headMoved };
     await this.d.store.setMeta(mark, JSON.stringify(refusal));

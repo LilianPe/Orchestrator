@@ -344,6 +344,8 @@ const SECTIONS: Record<string, string[]> = {
 };
 /** The instance keys (ORC-199): what `loadInstance` reads and `saveInstance` writes, without the rest of the file. */
 const INSTANCE_KEYS = ['port', 'host', 'public_url', 'dev', 'relay', 'repos', 'knowledge'];
+const labelList = z.array(z.string().trim().min(1)).min(1).optional();
+
 const repoSchema = z.strictObject({
   id: z.string().min(1),
   github: z.string(),
@@ -355,8 +357,8 @@ const repoSchema = z.strictObject({
       github_logins: z.record(z.string().min(1), z.string().min(1)).default({}),
     })
     .optional(),
-  required_labels: z.array(z.string().trim().min(1)).min(1).optional(),
-  required_merge_labels: z.array(z.string().trim().min(1)).min(1).optional(),
+  required_labels: labelList,
+  required_merge_labels: labelList,
   effects: z.literal('none').optional(),
   preset: z.literal(FANTOME).optional(),
   env: z.record(z.string(), z.unknown()).optional(),
