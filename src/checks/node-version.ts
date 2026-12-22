@@ -8,7 +8,7 @@ const SOURCES: { path: string; label: string; read: (content: string) => string 
 ];
 
 /** nvm's names of the LTS lines; `lts/*`, `node` and the like name no version to compare. */
-const LTS: Record<string, string> = { 'lts/hydrogen': '18', 'lts/iron': '20', 'lts/jod': '22', 'lts/krypton': '24' };
+const LTS: Record<string, string> = { 'lts/fermium': '14', 'lts/gallium': '16', 'lts/hydrogen': '18', 'lts/iron': '20', 'lts/jod': '22', 'lts/krypton': '24' };
 
 export interface NodeDeclaration {
   label: string;

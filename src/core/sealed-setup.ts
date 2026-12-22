@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs';
-import { open, readdir, unlink } from 'node:fs/promises';
+import { open, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_REQUIREMENTS, type SandboxMount, type SandboxProvider } from '../adapters/sandbox/types.js';
 import { cappedCommand, cappedExit, VERIFY_TIMEOUT_MS } from './verify.js';
@@ -14,27 +13,26 @@ const RELEASE_AGE_MINUTES = RELEASE_AGE_DAYS * 24 * 60;
 
 const SETUP_HOME = '/tmp/setup-home';
 
-/** What pnpm takes its release age from over the repository's `.npmrc`, by the environment: the files it reads it in. */
-const PNPM_FILES = ['pnpm-lock.yaml', 'pnpm-workspace.yaml'];
-
 /**
  * What every `setup` runs under, by the environment since `setup` is the repository's own command line:
  * no install script (npm, pnpm, Yarn), wheels only (pip, uv, which still builds the project itself),
  * nothing younger than `RELEASE_AGE_DAYS`. Measured on npm 11.19, pnpm 10.20, Yarn 1.22 and 4.5, uv 0.13:
- * pnpm reads `npm_config_*` and not `pnpm_config_*`, and npm warns of the ones it does not know: its release age is set
- * for a pnpm repository alone (ORC-532), every other having it in `SETUP_RC`; `npm ci` keeps its lockfile whatever `before` says;
+ * pnpm reads `npm_config_*` and not `pnpm_config_*`, and npm warns of the ones it does not know: pnpm's release age is in
+ * `SETUP_RC`, and here only over a `.npmrc` that sets it (`overridden`, ORC-532); `npm ci` keeps its lockfile whatever `before` says;
  * `YARN_IGNORE_SCRIPTS`, which Yarn 1 would read, makes Yarn 4 refuse to run (see `YARN1_NO_SCRIPTS`).
  * `HOME` under `/tmp`: writable on any image, and gone with the container.
  */
-export function setupEnv(now: Date, o: { pnpm?: boolean } = {}): Record<string, string> {
+export function setupEnv(now: Date, o: { overridden?: boolean } = {}): Record<string, string> {
   const cutoff = new Date(now.getTime() - RELEASE_AGE_DAYS * 86_400_000).toISOString();
   return {
     HOME: SETUP_HOME,
+    // Where pnpm reads its global config (`SETUP_RC`): a repository may declare the variable.
+    XDG_CONFIG_HOME: `${SETUP_HOME}/.config`,
     npm_config_ignore_scripts: 'true',
     YARN_ENABLE_SCRIPTS: 'false',
     PIP_ONLY_BINARY: ':all:',
     UV_NO_BUILD: '1',
-    ...(o.pnpm ? { npm_config_minimum_release_age: String(RELEASE_AGE_MINUTES) } : {}),
+    ...(o.overridden ? { npm_config_minimum_release_age: String(RELEASE_AGE_MINUTES) } : {}),
     npm_config_before: cutoff,
     UV_EXCLUDE_NEWER: cutoff,
     // A fresh repository of the agent's has none (ORC-317): defence in depth, no hook runs with the secrets.
@@ -138,6 +136,23 @@ export async function sealSecrets(roots: readonly string[], secrets: readonly st
   return purged;
 }
 
+/**
+ * Whether a `.npmrc` of the worktree sets pnpm's release age, which it takes over `SETUP_RC`: only the environment wins over
+ * it. One that cannot be read, or is a link, counts: it is not followed. The installed packages' are not the repository's.
+ */
+async function npmrcSetsReleaseAge(root: string): Promise<boolean> {
+  const pending = [root];
+  for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
+    for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== '.git') pending.push(path);
+      if (entry.name !== '.npmrc' || entry.isDirectory()) continue;
+      if (!entry.isFile() || /minimum-?release-?age/i.test(await readFile(path, 'utf8').catch(() => 'minimum-release-age'))) return true;
+    }
+  }
+  return false;
+}
+
 /** A setup command that failed: its message the one every caller shows; its output kept for the dry run, which classifies it (ORC-408). */
 export class SetupFailure extends Error {
   constructor(readonly command: string, readonly exitCode: number | null, readonly output: string, said = command) {
@@ -215,8 +230,8 @@ async function checkDatabase(sandboxes: Pick<SandboxProvider, 'exec'>, services:
 }
 
 async function setUpIn(sandboxes: Pick<SandboxProvider, 'exec' | 'destroy'>, id: string, req: SealedSetupRequest): Promise<string[]> {
-  const pnpm = PNPM_FILES.some((file) => existsSync(join(req.workspacePath, file)));
-  const env = { ...req.env, ...req.secrets, ...setupEnv(req.now, { pnpm }) };
+  const overridden = await npmrcSetsReleaseAge(req.workspacePath);
+  const env = { ...req.env, ...req.secrets, ...setupEnv(req.now, { overridden }) };
   let purged: string[];
   try {
     const rc = await sandboxes.exec(id, SETUP_RC, { env: { HOME: SETUP_HOME } });

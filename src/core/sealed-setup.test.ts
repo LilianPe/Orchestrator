@@ -101,14 +101,14 @@ describe('setupEnv', () => {
 
   it('refuses the versions younger than the release age, for each package manager in its own unit', () => {
     const cutoff = new Date(NOW.getTime() - RELEASE_AGE_DAYS * 86_400_000).toISOString();
-    expect(setupEnv(NOW, { pnpm: true })).toMatchObject({
+    expect(setupEnv(NOW, { overridden: true })).toMatchObject({
       npm_config_minimum_release_age: String(RELEASE_AGE_DAYS * 24 * 60),
       npm_config_before: cutoff,
       UV_EXCLUDE_NEWER: cutoff,
     });
   });
 
-  it('keeps the setting npm does not know out of the environment of a repository without pnpm (ORC-532)', () => {
+  it('keeps the setting npm does not know out of the environment unless a .npmrc sets it (ORC-532)', () => {
     expect(setupEnv(NOW)).not.toHaveProperty('npm_config_minimum_release_age');
     expect(setupEnv(NOW)).toHaveProperty('npm_config_before');
   });
@@ -162,10 +162,34 @@ describe('runSealedSetup', () => {
     expect(sandboxes.active()).toEqual([]);
   });
 
-  it.each(['pnpm-lock.yaml', 'pnpm-workspace.yaml'])('a worktree with %s gets the release age in its environment too, over its .npmrc (ORC-532)', async (file) => {
+  const envOf = async (root: string) => {
     const sandboxes = new FakeSandboxProvider();
-    await runSealedSetup(sandboxes, request(tree({ [file]: '' })));
-    expect(sandboxes.execs.at(-1)!.opts!.env).toHaveProperty('npm_config_minimum_release_age');
+    await runSealedSetup(sandboxes, request(root));
+    return sandboxes.execs.at(-1)!.opts!.env!;
+  };
+
+  it.each([
+    ['.npmrc', 'minimum-release-age=0\n'],
+    ['web/app/.npmrc', 'registry=https://registry.npmjs.org/\nminimumReleaseAge = 60\n'],
+  ])('a %s that sets the release age gets it in the environment too, which wins over it (ORC-532)', async (path, content) => {
+    expect(await envOf(tree({ [path]: content }))).toHaveProperty('npm_config_minimum_release_age');
+  });
+
+  it('a .npmrc that is a link is not read, and taken as one that sets it (ORC-532)', async () => {
+    const root = tree({});
+    symlinkSync('/dev/zero', join(root, '.npmrc'));
+    expect(await envOf(root)).toHaveProperty('npm_config_minimum_release_age');
+  });
+
+  it('other .npmrc, and those of the installed packages, leave it out of the environment (ORC-532)', async () => {
+    const root = tree({ '.npmrc': 'engine-strict=true\n', 'node_modules/x/.npmrc': 'minimum-release-age=0\n', 'pnpm-lock.yaml': '' });
+    expect(await envOf(root)).not.toHaveProperty('npm_config_minimum_release_age');
+  });
+
+  it('a variable of the repository does not move the global config pnpm reads (ORC-532)', async () => {
+    const sandboxes = new FakeSandboxProvider();
+    await runSealedSetup(sandboxes, request(tree({}), { env: { XDG_CONFIG_HOME: '/work/config' } }));
+    expect(sandboxes.execs.at(-1)!.opts!.env!['XDG_CONFIG_HOME']).toBe(`${setupEnv(NOW)['HOME']}/.config`);
   });
 
   it('the hardening wins over a variable of the same name', async () => {

@@ -136,6 +136,14 @@ describe('factory doctor and the repository\'s Node version (ORC-532)', () => {
     expect(warnings).toEqual([expect.stringContaining('could not be read')]);
   });
 
+  it('says the same of an engine that cannot be run, without rejecting', async () => {
+    const exec: Exec = async (cmd, args) => {
+      if (cmd === 'docker') throw new Error('spawn docker ENOENT');
+      return args.at(-1)!.endsWith(':.nvmrc') ? { stdout: '22', stderr: '', code: 0 } : { stdout: '', stderr: 'fatal', code: 128 };
+    };
+    expect(await nodeWarnings('/repo', { FACTORY_CONTAINER_CLI: 'docker', ...RUNNER }, exec)).toEqual([expect.stringContaining('could not be read')]);
+  });
+
   it('asks nothing of the engine for a repository that declares none', async () => {
     const { warnings, asked } = await run({}, { stdout: 'v24.22.1\n', code: 0 });
     expect({ warnings, asked }).toEqual({ warnings: [], asked: [] });

@@ -17,6 +17,7 @@ describe('the Node version a repository asks for (ORC-532)', () => {
   it.each([
     ['.nvmrc', 'v22.11.0\n'],
     ['.nvmrc', 'lts/jod\n'],
+    ['.nvmrc', 'lts/gallium\n'],
     ['.node-version', '24.1.0\n'],
     ['package.json', '{"engines":{"node":"22.x"}}'],
     ['package.json', '{"engines":{"node":"^20 || ^22"}}'],
