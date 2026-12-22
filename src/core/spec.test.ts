@@ -62,8 +62,8 @@ describe('a result written in another language (ORC-512)', () => {
   });
 
   it('is accepted by submit_result, its accented prose no blob to the output policy', () => {
-    const result = { status: 'done', summary: 'Spécification prête : vérifiez particulièrement l’en-tête. Überprüfungsergebnisse zusammengefasst.', why: 'Demandé par l’équipe.', tests_added: [], assumptions: [], risks: french.risks, untested: [], review_hints: [], spec: french };
-    expect(parseSubmittedResult(result)).toMatchObject({ ok: true });
+    const submitted = { ...result(french), summary: 'Spécification prête : vérifiez particulièrement l’en-tête. Überprüfungsergebnisse zusammengefasst.', why: 'Demandé par l’équipe.', risks: french.risks };
+    expect(parseSubmittedResult(submitted)).toMatchObject({ ok: true });
   });
 });
 

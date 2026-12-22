@@ -227,7 +227,7 @@ describe('standard pack', () => {
   });
 
   describe("the language of the texts meant for Linear (ORC-512)", () => {
-    const rules = (language?: string) => hook({ FACTORY_TICKET: 'REL-1', ...(language ? { FACTORY_AGENT_LANGUAGE: language } : { FACTORY_AGENT_LANGUAGE: '' }) }).additionalContext;
+    const rules = (language?: string) => hook({ FACTORY_TICKET: 'REL-1', FACTORY_AGENT_LANGUAGE: language ?? '' }).additionalContext;
 
     it('is English when the run names none', () => {
       expect(rules()).toContain('- All text meant for Linear (your `submit_result`, your questions) is in English, clear and short.\n- Never merge a PR.');
