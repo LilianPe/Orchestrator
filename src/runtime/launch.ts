@@ -504,10 +504,12 @@ export abstract class DaemonLaunch extends DaemonEffects {
     const refused = refusesDevWork(t, job);
     if (refused === 'undelegated') {
       this.log('warn', `refused ${job.name} on ${ticketId}: the ticket is not delegated to ${PRODUCT_NAME}`);
+      await this.tellAsker(project, ticketId, opts, `Not started: this ticket is no longer delegated to ${PRODUCT_NAME}.`);
       return 'done';
     }
     if (refused === 'merged') {
       this.log('info', `refused ${job.name} on ${ticketId}: its PR is merged`);
+      await this.tellAsker(project, ticketId, opts, 'Not started: the PR of this ticket is merged.');
       return 'done';
     }
     // A decision that starts a dev job unblocks the ticket first: blocked now, it was blocked since
@@ -520,6 +522,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
     }
     if (staleRelaunch(t, job, opts.input)) {
       this.log('info', `refused ${job.name} on ${ticketId}: a check passed since the failures it was to fix`);
+      await this.tellAsker(project, ticketId, opts, 'Not started: a check passed since the failures it was to fix.');
       return 'done';
     }
     // Handed out of the queue: back in line through its claim (`releaseQueued`), not as a new request.
@@ -864,6 +867,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         if (taken(t)) return { lost: t } as const;
         if (t.blocked) {
           this.d.scheduler.release(key);
+          await this.tellAsker(project, ticketId, opts, t.blockReason ?? 'The ticket is blocked.');
           return undefined;
         }
         const { reason, tried, question } = dryRunRefusal(red);

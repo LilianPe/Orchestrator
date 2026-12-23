@@ -161,6 +161,14 @@ describe('the wait on a « blocked by » ticket not done (ORC-363)', () => {
       expect(out.effects).toContainEqual({ kind: 'activity', type: 'thought', body: expect.stringContaining('stays blocked') });
     });
 
+    it.each([
+      ['a relaunch held on a blocked ticket', () => blocked({ waitingOn: { blockers: ['REL-2'], start: { job: 'dev' }, lift: { job: 'dev', askedBy: 's-ping' } } })],
+      ['a start', () => waiting({ waitingOn: { blockers: ['REL-2'], start: { job: 'dev', askedBy: 's-ping' } } })],
+    ])('%s asked from another thread, dropped at the blockers done, ends that session (ORC-540)', (_what, held) => {
+      const out = decide({ ...held(), logical: 'human_review' }, done, workflow);
+      expect(out.effects).toEqual([{ kind: 'activity', type: 'response', linearSessionId: 's-ping', body: expect.stringContaining('moved on meanwhile') }]);
+    });
+
     it('with no reply, the blockers done leave the block and start nothing', () => {
       expect(starts(blocked(), done)).toEqual([]);
     });
