@@ -69,7 +69,8 @@ const PR_TAG = 'linked-pr';
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 const bytes = (text: string) => Buffer.byteLength(text);
 const cutTo = (text: string, max: number) => (bytes(text) > max ? `${decodeCut(Buffer.from(text).subarray(0, max))} ${truncatedNote(bytes(text) - max)}` : text);
-const fenced = (tag: string, text: string) => `<${tag}>\n${unfenced(tag, text)}\n</${tag}>`;
+/** Neither tag of the fence survives inside it: an opening one would pass what follows for a block of its own, header included. */
+const fenced = (tag: string, text: string) => `<${tag}>\n${unfenced(tag, text).replace(new RegExp(`<\\s*${tag}`, 'gi'), '<…')}\n</${tag}>`;
 
 /** What the tracker says of the ticket now: it holds whoever did the work, the factory or a person. */
 export function formatTicketState(issue: Pick<TrackerIssue, 'stateName' | 'stateType' | 'assignee' | 'labels'>): string {
