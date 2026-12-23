@@ -170,6 +170,12 @@ function sessionEvents(body: any, author: string): PartialEvent[] {
   return [];
 }
 
+/** A change the factory's app made: its own move, label write or comment, known by the webhook's actor whatever its type (ORC-346). */
+const byFactory = (body: any, ctx: MapContext): boolean => {
+  const app = ctx.factoryActor?.();
+  return app !== undefined && idOf(body.actor?.id) === app;
+};
+
 /** A comment the factory wrote: by its id (ORC-542), or by the marker of one written before. */
 const isFactoryComment = (id: unknown, body: string): boolean => isFactoryCommentId(id) || isEffectComment(body);
 
@@ -184,7 +190,7 @@ const isFactoryComment = (id: unknown, body: string): boolean => isFactoryCommen
  */
 async function commentEvents(body: any, identifier: string, projectId: string, actor: string | undefined, author: string, ctx: MapContext): Promise<PartialEvent[]> {
   const text: unknown = body.data?.body;
-  if (body.action !== 'create' || !actor || typeof text !== 'string' || !text.trim() || isFactoryComment(body.data.id, text)) return [];
+  if (body.action !== 'create' || !actor || typeof text !== 'string' || !text.trim() || byFactory(body, ctx) || isFactoryComment(body.data.id, text)) return [];
   // A reply in an agent session comes as its `prompted` webhook: its comment is the same message (`deliveryKey` too).
   if (body.data.agentSessionId || body.data.agentSession) return [];
   const bare = stripMention(text);
@@ -194,12 +200,6 @@ async function commentEvents(body: any, identifier: string, projectId: string, a
   const said = message(text);
   return [{ type: 'ticket.commented', payload: { ...said, author, kind: classifyMessage(classifiedText('ticket.commented', said.body)) } }];
 }
-
-/** A change the factory's app made: its own move or label write, known by the webhook's actor whatever its type (ORC-346). */
-const byFactory = (body: any, ctx: MapContext): boolean => {
-  const app = ctx.factoryActor?.();
-  return app !== undefined && idOf(body.actor?.id) === app;
-};
 
 async function issueEvents(body: any, identifier: string, teamKey: string, projectId: string, ctx: MapContext): Promise<PartialEvent[]> {
   if (body.action !== 'update' || byFactory(body, ctx)) return [];

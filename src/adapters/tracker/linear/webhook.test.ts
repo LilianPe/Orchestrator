@@ -1430,6 +1430,10 @@ describe('a comment on the ticket as the reply to a block (ORC-196)', () => {
     expect(await mapLinearWebhook(comment({ id: '9b2f6c1e-4d3a-4f7b-8a21-0c5d9e8f7a6b' }), 'c1', blocked())).toHaveLength(1);
   });
 
+  it('a comment of the factory\'s app is no reply, even named as a user\'s and under another id (ORC-542)', async () => {
+    expect(await mapLinearWebhook(comment({}, { actor: { id: 'app', type: 'user', name: 'Factory' } }), 'c1', blocked())).toEqual([]);
+  });
+
   it('a thread under the block\'s comment is a reply too', async () => {
     expect(await mapLinearWebhook(comment({ parentId: 'c0' }), 'c1', blocked())).toHaveLength(1);
   });
