@@ -170,7 +170,10 @@ export abstract class DaemonEffects extends DaemonChecks {
   protected async tellAsker(project: ProjectRuntime, ticketId: string, opts: { askedBy?: string; linearSessionId?: string }, reason: string): Promise<void> {
     const session = opts.askedBy ?? opts.linearSessionId;
     if (!session || this.silenced(project.id, `the refusal of ${ticketId}`)) return;
-    await this.d.tracker.activity(session, { type: 'response', body: reason }).catch((err: Error) => this.log('warn', `could not tell the session that asked of ${ticketId}'s refusal: ${err.message}`));
+    // « reply here » means the ticket or its session: a reply in another thread resumes nothing.
+    const main = (await this.d.store.getTicket(project.id, ticketId).catch(() => undefined))?.linearSessionId;
+    const body = session === main ? reason : reason.replace(/\b([Rr])eply here\b/g, '$1eply on the ticket');
+    await this.d.tracker.activity(session, { type: 'response', body }).catch((err: Error) => this.log('warn', `could not tell the session that asked of ${ticketId}'s refusal: ${err.message}`));
   }
 
   /**
