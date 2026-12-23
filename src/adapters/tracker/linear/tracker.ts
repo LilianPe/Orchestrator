@@ -78,15 +78,27 @@ const version = (updatedAt: string | undefined): number => (updatedAt && Number.
  * The id a comment or an activity of an outbox effect is created with (ORC-162): Linear takes a
  * client id in UUID v4 format on `commentCreate` and `agentActivityCreate`, so a replay finds the
  * object by it. A sha256 of the effect id with the version and variant bits of a v4: the same effect
- * always gets the same id.
+ * always gets the same id. A comment's ends with a tag of its first ten bytes (ORC-542).
  */
-
 export function effectUuid(kind: 'comment' | 'activity' | 'reaction' | 'document', effectId: string): string {
-  const h = createHash('sha256').update(`factory:${kind}:${effectId}`).digest();
+  const h = createHash('sha256').update(`factory:${kind}:${effectId}`).digest().subarray(0, 16);
   h[6] = (h[6]! & 0x0f) | 0x40;
   h[8] = (h[8]! & 0x3f) | 0x80;
-  const x = h.subarray(0, 16).toString('hex');
+  if (kind === 'comment') commentTag(h).copy(h, 10);
+  const x = h.toString('hex');
   return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+
+const commentTag = (id: Buffer): Buffer => createHash('sha256').update('factory:comment-tag:').update(id.subarray(0, 10)).digest().subarray(0, 6);
+
+/**
+ * A comment id the factory drew (`effectUuid`), read from the id alone: nothing to store, and it holds as soon as the comment
+ * exists, whatever the daemon or the installation that wrote it. No secret in it: like a marker, it can be written on purpose.
+ */
+export function isFactoryCommentId(id: unknown): boolean {
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return false;
+  const bytes = Buffer.from(id.replaceAll('-', ''), 'hex');
+  return commentTag(bytes).equals(bytes.subarray(10));
 }
 
 function toIssue(n: IssueNode): TrackerIssue {
@@ -393,7 +405,6 @@ export class LinearTracker implements Tracker, TeamDirectory {
     const input: Record<string, unknown> = { issueId: await this.issueId(identifier), body };
     if (effectId !== undefined) {
       input['id'] = effectUuid('comment', effectId);
-      input['body'] = `${body}\n\n${effectMarker(effectId)}`;
     }
     await this.api.gql(Q.commentCreate, { input });
   }

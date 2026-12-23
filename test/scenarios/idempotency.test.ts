@@ -75,7 +75,7 @@ function replaying(kind: string, opts: { workflow?: WorkflowOverrides; acknowled
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 describe('idempotency table (ORC-162, docs/idempotency.md)', () => {
-  it('Commentaire: a replayed comment finds its marker and writes no second comment', async () => {
+  it('Commentaire: a replayed comment is found by its effect key and writes no second comment', async () => {
     const { h, settled, result } = replaying('comment', { workflow: CRASH_WORKFLOW });
     await h.send('ticket.delegated', { linearSessionId: 'ls-1' });
     await settled();
