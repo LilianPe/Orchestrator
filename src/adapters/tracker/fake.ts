@@ -59,7 +59,7 @@ export class FakeTracker implements Tracker, TeamDirectory {
   async thread(identifier: string): Promise<TrackerComment[]> {
     this.must(identifier);
     if (this.unreadable) throw new Error('Linear unreadable');
-    return (this.threads.get(identifier) ?? []).map((c) => ({ author: c.author ?? 'Someone', body: c.body, createdAt: c.createdAt }));
+    return [...(this.threads.get(identifier) ?? [])].sort((a, b) => a.createdAt - b.createdAt).map((c) => ({ author: c.author ?? 'Someone', body: c.body, createdAt: c.createdAt }));
   }
 
   async links(identifier: string): Promise<string[]> {
