@@ -258,8 +258,9 @@ const isAuthoredPull = (p: unknown): p is PullRequestDto =>
 const prState = (pr: PullRequestDto): PrInfo['state'] => (pr.state === 'open' ? 'OPEN' : pr.merged_at ? 'MERGED' : 'CLOSED');
 
 /** A PR as `linkedPr` reads it: with how many files it changes. */
-const isSizedPull = (p: unknown): p is PullRequestDto & { title: string; changed_files: number } =>
-  isPull(p) && isRecord(p) && typeof p.title === 'string' && typeof p.changed_files === 'number';
+const isSizedPull = (p: unknown): p is PullRequestDto & { title: string; changed_files: number; base: { ref: string; repo: { default_branch: string } } } =>
+  isPull(p) && isRecord(p) && typeof p.title === 'string' && typeof p.changed_files === 'number'
+  && isRecord(p.base) && typeof p.base.ref === 'string' && isRecord(p.base.repo) && typeof p.base.repo.default_branch === 'string';
 
 const isPullFiles = (v: unknown): v is { filename: string }[] => Array.isArray(v) && v.every((f) => isRecord(f) && typeof f.filename === 'string');
 
@@ -623,6 +624,7 @@ export class GitHubAppForge extends GitHubAppAuth implements Forge, ForgeWriter,
       title: pr.title,
       state,
       ...(state === 'MERGED' ? { mergedAt: Date.parse(pr.merged_at!) } : {}),
+      ...(state === 'MERGED' && pr.base.ref !== pr.base.repo.default_branch ? { sideBranch: pr.base.ref } : {}),
       files: files.map((f) => f.filename),
       filesTotal: pr.changed_files,
     };

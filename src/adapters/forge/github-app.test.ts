@@ -1409,9 +1409,12 @@ describe('GitHubAppForge.linkedPr, for the answer agent (ORC-541)', () => {
     url.pathname === '/repos/acme/app/pulls/12/files' && url.searchParams.get('per_page') === '100' ? { body: [{ filename: 'a.ts' }] } : undefined;
 
   it('reads its title, state, merge date and first files, with how many it changes', async () => {
-    const merged = openPr({ number: 12, title: 'Restyle', state: 'closed', merged_at: '2026-10-01T10:00:00Z', changed_files: 240 });
+    const into = (ref: string) => ({ ref, sha: 'def456', repo: { default_branch: 'main' } });
+    const merged = openPr({ number: 12, title: 'Restyle', state: 'closed', merged_at: '2026-10-01T10:00:00Z', changed_files: 240, base: into('main') });
     const { forge } = makeForge([installationRoute(42), tokenRoute(42), pull(merged), files]);
     expect(await forge.linkedPr('acme/app', 12)).toEqual({ title: 'Restyle', state: 'MERGED', mergedAt: Date.parse('2026-10-01T10:00:00Z'), files: ['a.ts'], filesTotal: 240 });
+    const side = makeForge([installationRoute(42), tokenRoute(42), pull({ ...merged, base: into('feature/x') }), files]);
+    expect(await side.forge.linkedPr('acme/app', 12)).toMatchObject({ sideBranch: 'feature/x' });
   });
 });
 

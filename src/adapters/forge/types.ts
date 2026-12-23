@@ -66,6 +66,8 @@ export interface LinkedPr {
   title: string;
   state: 'OPEN' | 'CLOSED' | 'MERGED';
   mergedAt?: number;
+  /** The branch it was merged into, when that is not the repository's default one: its changes are not on the trunk. */
+  sideBranch?: string;
   files: string[];
   filesTotal: number;
 }

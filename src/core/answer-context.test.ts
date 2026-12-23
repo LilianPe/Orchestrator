@@ -73,6 +73,13 @@ describe('what the answer agent reads of the ticket (ORC-541)', () => {
     expect(out).toContain('Approved.');
   });
 
+  it('a PR merged into another branch than the default one says so', () => {
+    const pr = { title: 't', state: 'MERGED' as const, mergedAt: 0, files: [], filesTotal: 0 };
+    const at = (patch: object) => formatLinkedPrs([{ url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, pr: { ...pr, ...patch } }]);
+    expect(at({ sideBranch: 'feature/x' })).toContain('into feature/x, not the default branch');
+    expect(at({})).not.toContain('into');
+  });
+
   it('only GitHub PR links, each once', () => {
     const url = 'https://github.com/o/r/pull/3';
     expect(prLinks([url, `${url}/files`, 'https://github.com/o/r/issues/4', 'https://evil.test/https://github.com/o/r/pull/9'])).toEqual([{ url, repo: 'o/r', number: 3 }]);

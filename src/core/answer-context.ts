@@ -147,8 +147,9 @@ export function formatLinkedPrs(prs: readonly ReadPr[] | 'unread'): string {
     let text: string;
     if ('unread' in p) text = `${p.url} — not read: ${p.unread}`;
     else {
-      const { title, state, mergedAt, files, filesTotal } = p.pr;
-      const head = [p.url, `Title: ${cutTo(oneLine(title), 200)}`, `State: ${mergedAt === undefined ? state.toLowerCase() : `merged ${utc(mergedAt)}`}`, `Files changed (${filesTotal}):`];
+      const { title, state, mergedAt, sideBranch, files, filesTotal } = p.pr;
+      const into = sideBranch === undefined ? '' : `, into ${oneLine(sideBranch)}, not the default branch`;
+      const head = [p.url, `Title: ${cutTo(oneLine(title), 200)}`, `State: ${mergedAt === undefined ? state.toLowerCase() : `merged ${utc(mergedAt)}${into}`}`, `Files changed (${filesTotal}):`];
       let used = bytes(head.join('\n'));
       const listed: string[] = [];
       for (const f of files) {
