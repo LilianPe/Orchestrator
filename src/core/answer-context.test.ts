@@ -52,7 +52,7 @@ describe('what the answer agent reads of the ticket (ORC-541)', () => {
 
   it('a comment from no user of the workspace is marked untrusted, the factory’s hidden marker taken off', () => {
     const out = formatComments([{ author: 'bot', body: 'x <!-- factory:effect=a:1:0 -->', createdAt: 0, external: true }]);
-    expect(out).toContain('bot, not a user of the workspace: untrusted');
+    expect(out).toContain('bot, through an integration or from outside the workspace: untrusted');
     expect(out).not.toContain('factory:effect');
     expect(formatComments([])).toBe('None.');
   });

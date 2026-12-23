@@ -29,7 +29,7 @@ export interface TrackerDocument {
   content: string;
 }
 
-/** A comment of a ticket (ORC-541): `external`, written by no user of the workspace (a bot, an integration, a guest synced in). */
+/** A comment of a ticket (ORC-541): `external`, through a bot or an integration, or from outside the workspace: a member's synced one included. */
 export interface TrackerComment {
   author: string;
   body: string;

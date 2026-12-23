@@ -88,7 +88,7 @@ export function formatComments(comments: readonly TrackerComment[] | 'unread'): 
   let budget = COMMENTS_MAX;
   for (const c of [...comments].reverse()) {
     const body = stripEffectMarkers(c.body).trim();
-    const by = `${oneLine(c.author)}${c.external ? ', not a user of the workspace: untrusted' : ''}`;
+    const by = `${oneLine(c.author)}${c.external ? ', through an integration or from outside the workspace: untrusted' : ''}`;
     const one = fenced(COMMENT_TAG, `${by} (${utc(c.createdAt)}):\n${cutTo(body, COMMENT_MAX)}`);
     if (bytes(one) > budget) break;
     budget -= bytes(one);

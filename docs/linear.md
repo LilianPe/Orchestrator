@@ -126,7 +126,7 @@ A team that designs a ticket in a Linear document linked to it (not copied into 
 A question can be about a ticket the factory never worked on, one a person did by hand for instance. Beside the run (its state, the diff of its branch, the transcript of the session at work, the linked tickets), the answer agent (`ask`) gets the ticket as Linear and GitHub hold it when the question is asked:
 
 - **Status, assignee, labels**, read live. A ticket with no worktree is told as such: that says nothing about whether the work is done.
-- **Comments**, the latest within 12,000 bytes, each cut at 2,000; how many older ones are left out is said. One written by no user of the workspace (a bot, an integration, a guest synced in) is marked untrusted.
+- **Comments**, the latest within 12,000 bytes, each cut at 2,000; how many older ones are left out is said. One that came through a bot or an integration, or from outside the workspace (a guest synced in), is marked untrusted, a member's included.
 - **Pull requests linked in Linear** (the ticket's attachments), with their title, state, merge date (and the branch merged into, when it is not the default one) and changed files, read on GitHub: 5 at most, within 6,000 bytes, on the first 100 files of each. What is left out is said. Only the project's repository is read: a PR of another one is named as not read, and the factory asks for no other right.
 - **Documents** linked to the ticket ([above](#documents-attached-to-the-ticket-orc-508)).
 
