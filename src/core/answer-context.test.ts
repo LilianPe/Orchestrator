@@ -80,6 +80,15 @@ describe('what the answer agent reads of the ticket (ORC-541)', () => {
     expect(at({})).not.toContain('into');
   });
 
+  it('a PR that is only named takes its line from the cap, not a share of it', () => {
+    const at = (n: number) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n });
+    const files = Array.from({ length: 100 }, (_, i) => `packages/shared/src/component-${i}.ts`);
+    const prs = [{ ...at(1), pr: { title: 't', state: 'OPEN' as const, files, filesTotal: 100 } }, ...Array.from({ length: 9 }, (_, i) => ({ ...at(i + 2), unread: 'in another repository' }))];
+    const out = formatLinkedPrs(prs);
+    expect(out).toContain('component-99.ts');
+    expect(Buffer.byteLength(out)).toBeLessThan(PRS_MAX + 500);
+  });
+
   it('only GitHub PR links, each once', () => {
     const url = 'https://github.com/o/r/pull/3';
     expect(prLinks([url, `${url}/files`, 'https://github.com/o/r/issues/4', 'https://evil.test/https://github.com/o/r/pull/9'])).toEqual([{ url, repo: 'o/r', number: 3 }]);

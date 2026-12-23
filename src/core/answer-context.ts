@@ -138,15 +138,18 @@ export type ReadPr = PrLink & ({ pr: LinkedPr } | { unread: string });
 export function formatLinkedPrs(prs: readonly ReadPr[] | 'unread'): string {
   if (prs === 'unread') return 'Not read: the factory could not read the links of the ticket. Do not assume there is none.';
   if (!prs.length) return 'None linked in Linear.';
-  let budget = PRS_MAX;
+  const named = (p: ReadPr & { unread: string }) => `${p.url} — not read: ${p.unread}`;
   const blocks: string[] = [];
   // The ones read first: a ticket linked to many others still shows what was read.
   const shown = [...prs].sort((a, b) => Number('unread' in a) - Number('unread' in b)).slice(0, LINKED_PRS_LISTED_MAX);
+  const read = shown.filter((p) => 'pr' in p).length;
+  // A PR only named takes its line; the ones read share the rest.
+  let budget = PRS_MAX - shown.reduce((sum, p) => sum + ('unread' in p ? bytes(named(p)) : 0), 0);
   for (const [i, p] of shown.entries()) {
-    const room = Math.floor(budget / (shown.length - i));
     let text: string;
-    if ('unread' in p) text = `${p.url} — not read: ${p.unread}`;
+    if ('unread' in p) text = named(p);
     else {
+      const room = Math.floor(budget / (read - i));
       const { title, state, mergedAt, sideBranch, files, filesTotal } = p.pr;
       const into = sideBranch === undefined ? '' : `, into ${oneLine(sideBranch)}, not the default branch`;
       const head = [p.url, `Title: ${cutTo(oneLine(title), 200)}`, `State: ${mergedAt === undefined ? state.toLowerCase() : `merged ${utc(mergedAt)}${into}`}`, `Files changed (${filesTotal}):`];
@@ -159,8 +162,8 @@ export function formatLinkedPrs(prs: readonly ReadPr[] | 'unread'): string {
       }
       if (filesTotal > listed.length) listed.push(`[… ${filesTotal - listed.length} more files left out]`);
       text = [...head, ...listed].join('\n');
+      budget = Math.max(0, budget - bytes(text));
     }
-    budget = Math.max(0, budget - bytes(text));
     blocks.push(fenced(PR_TAG, text));
   }
   if (prs.length > shown.length) blocks.push(`[… ${prs.length - shown.length} more linked pull requests left out]`);
