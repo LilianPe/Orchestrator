@@ -4,7 +4,7 @@ import type { Workflow } from './workflow.js';
 import { causeOf, REPO_CONFIG_REFUSED, type BlockKind } from './block-cause.js';
 import { DEFAULT_MATRIX, type Role } from './authz.js';
 import type { Decision } from './decision.js';
-import { BLOCKED_LABEL, decide, mayCheck, SENSITIVE_PATHS } from './engine.js';
+import { ACK_BODY, BLOCKED_LABEL, decide, mayCheck, SENSITIVE_PATHS } from './engine.js';
 import { reduce } from './reduce.js';
 import { newTicketState, SCHEMA_VERSION, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type MessageKind, type TicketState } from './types.js';
 
@@ -182,7 +182,8 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
   ])('a member\'s reply %s starts the job that blocked, with the reply to read, and lifts the label', (_where, event) => {
     const out = decide(blockedOn('dev'), event, workflow);
     // The start says it relaunches the ticket's work: the rework measure reads it (ORC-440).
-    expect(starts(out)).toEqual([{ kind: 'start_run', job: 'dev', input: 'feedback', relaunches: true }]);
+    const askedBy = event.type === 'session.prompted' ? { askedBy: 's-dev' } : {};
+    expect(starts(out)).toEqual([{ kind: 'start_run', job: 'dev', input: 'feedback', relaunches: true, ...askedBy }]);
     expect(out.events.map((e) => e.type)).toEqual(expect.arrayContaining(['feedback.appended', 'ticket.unblocked']));
     expect(out.effects).toContainEqual({ kind: 'labels', add: [], remove: [BLOCKED_LABEL] });
   });
@@ -303,35 +304,42 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
       ev('session.mentioned', { linearSessionId: 's-m', body: 'Pourquoi le tri ?', author: 'Lilian', ack: true, ...(kind ? { kind } : {}) }, extra);
 
     it.each([
-      ['a question', mention('question')],
       ['a row with no class', mention()],
       ['an instruction (ORC-426)', mention('instruction')],
     ])('%s starts the job that blocked, the mention kept for its agent, in its session, and says it resumes', (_what, event) => {
       const out = decide(blockedOn('dev'), event, workflow);
-      expect(starts(out)).toEqual([{ kind: 'start_run', job: 'dev', input: 'feedback', relaunches: true }]);
+      expect(starts(out)).toEqual([{ kind: 'start_run', job: 'dev', input: 'feedback', relaunches: true, askedBy: 's-m' }]);
       expect(out.events.map((e) => e.type)).toContain('ticket.unblocked');
       expect(appended(out)).toEqual([expect.objectContaining({ body: 'Pourquoi le tri ?', source: 'session' })]);
       expect(out.effects).toContainEqual({ kind: 'labels', add: [], remove: [BLOCKED_LABEL] });
       expect(out.effects[0]).toEqual({ kind: 'ack', body: 'Noted, resuming.', linearSessionId: 's-m' });
     });
 
+    it('a question is answered in the ping\'s session: nothing is lifted, nothing resumes (ORC-540)', () => {
+      const out = decide(blockedOn('dev'), mention('question'), workflow);
+      expect(starts(out)).toEqual([expect.objectContaining({ job: 'ask', input: 'thread', linearSessionId: 's-m' })]);
+      expect(starts(out)[0]).not.toHaveProperty('askedBy');
+      expect(out.events.map((e) => e.type)).not.toContain('ticket.unblocked');
+      expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-m' });
+    });
+
     it('gives the bounds back, and resumes a stranded pending job, as a reply does', () => {
-      const bounds = decide(blockedOn('dev', { leaseRelaunches: 1, ciFixAttempts: 2 }), mention('question'), workflow);
+      const bounds = decide(blockedOn('dev', { leaseRelaunches: 1, ciFixAttempts: 2 }), mention('instruction'), workflow);
       expect(bounds.events).toEqual(expect.arrayContaining([{ type: 'ticket.patched', patch: { leaseRelaunches: 0 } }, { type: 'ticket.patched', patch: { ciFixAttempts: 0 } }]));
       const pending = { job: 'review', input: 'diff' as const };
-      const stranded = decide(blockedOn('review', { blockKind: 'stuck', pendingJob: pending }), mention('question'), workflow);
+      const stranded = decide(blockedOn('review', { blockKind: 'stuck', pendingJob: pending }), mention('instruction'), workflow);
       expect(stranded.events).toContainEqual({ type: 'pending.cleared', job: pending });
       expect(starts(stranded)).toEqual([expect.objectContaining({ job: 'review' })]);
     });
 
     it('a block with no step it resumes relaunches the reply\'s job, in the ticket\'s session, the mention read from the inbox', () => {
       for (const state of [blockedOn('dev', { blockedJob: undefined }), blockedOn('fix-ci')]) {
-        expect(starts(decide(state, mention('question'), workflow))).toEqual([{ kind: 'start_run', job: 'dev-feedback', input: 'feedback', relaunches: true }]);
+        expect(starts(decide(state, mention('instruction'), workflow))).toEqual([{ kind: 'start_run', job: 'dev-feedback', input: 'feedback', relaunches: true, askedBy: 's-m' }]);
       }
     });
 
     it.each([
-      ['a question', 'question'],
+      ['a row with no class', undefined],
       ['an instruction, as an instruction reply does (ORC-426)', 'instruction'],
     ] as const)('%s needs the right to relaunch a block: refused, the ticket keeps its block and nothing starts', (_what, kind) => {
       const matrix = { ...DEFAULT_MATRIX, relaunch_blocked: { ...DEFAULT_MATRIX.relaunch_blocked, anyOf: [['maintainer' as const]] } };
@@ -347,6 +355,45 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
       expect(out.events.map((e) => e.type)).not.toContain('ticket.unblocked');
     });
 
+  });
+
+  describe('the session that asks for dev work follows its start (ORC-540)', () => {
+    it('a reply in a session is named on the start, a comment names none', () => {
+      expect(starts(decide(blockedOn('dev'), reply(), workflow))).toEqual([expect.objectContaining({ askedBy: 's-dev' })]);
+      expect(starts(decide(blockedOn('dev'), comment(), workflow))[0]).not.toHaveProperty('askedBy');
+    });
+
+    it('a relaunch held by a wait on blockers keeps it for the start their end makes', () => {
+      const waiting = blockedOn('dev', { waitingOn: { blockers: ['REL-2'], start: { job: 'dev' } } });
+      const out = decide(waiting, reply(), workflow);
+      expect(out.events).toContainEqual({ type: 'ticket.patched', patch: { waitingOn: expect.objectContaining({ lift: { job: 'dev', input: 'feedback', askedBy: 's-dev' } }) } });
+    });
+
+    it('a comment that resumes a pending job tells no earlier asker, a reply in a session does', () => {
+      const pendingJob = { job: 'dev-feedback', askedBy: 's-old' };
+      const state = blockedOn('dev-feedback', { blockKind: 'stuck', pendingJob });
+      expect(starts(decide(state, comment(), workflow))[0]).not.toHaveProperty('askedBy');
+      expect(starts(decide(state, reply(), workflow))[0]).toMatchObject({ askedBy: 's-dev' });
+    });
+
+    it('a pending job no settle could start is told to who asked for it', () => {
+      const dead = ev('effect.failed', { effectId: 'REL-1:1:0', kind: 'settle', eventId: 'e1', attempts: 3, error: 'database down' });
+      const out = decide(ticket({ activeRunId: undefined, activeJob: undefined, pendingJob: { job: 'dev-feedback', askedBy: 's-m' } }), dead, workflow);
+      expect(out.effects).toContainEqual({ kind: 'activity', type: 'response', linearSessionId: 's-m', body: expect.stringContaining('database down') });
+    });
+
+    it('a start that died is told in it, with the reason of the block', () => {
+      const dead = ev('effect.failed', { effectId: 'REL-1:1:0', kind: 'start_run', eventId: 'e1', attempts: 3, error: 'database down', askedBy: 's-m' });
+      const out = decide(ticket({ activeRunId: undefined, activeJob: undefined }), dead, workflow);
+      expect(out.effects).toContainEqual({ kind: 'activity', type: 'response', body: 'Error: database down', linearSessionId: 's-m' });
+    });
+  });
+
+  it('a start that died on a ticket blocked already keeps that block and tells who asked (ORC-540)', () => {
+    const dead = ev('effect.failed', { effectId: 'REL-1:1:0', kind: 'start_run', eventId: 'e1', attempts: 3, error: 'database down', askedBy: 's-m' });
+    const out = decide(blockedOn('dev'), dead, workflow);
+    expect(out.events).toEqual([]);
+    expect(out.effects).toEqual([{ kind: 'activity', type: 'response', body: 'Error: database down', linearSessionId: 's-m' }]);
   });
 
   it('unblocked, the ticket forgets the step', () => {

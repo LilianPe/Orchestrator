@@ -15,7 +15,7 @@ import { attemptsFor, backoff, isTransient, TRANSIENT_WINDOW_MS, type RetryPolic
 import { LEASE_MS, PAUSE_ACCEPTED, queueHolds, RUN_LEASE_MS, startHandled, type QueueItem, type RunRecord, type SessionRole } from '../store/types.js';
 import { attemptOutcome, type AgentOutput } from '../core/agent-output.js';
 import { blockFacts } from '../core/block-comment.js';
-import { isAnswerer, refusesDevWork, SENSITIVE_PATHS, sensitivePathsAtLaunch, staleRelaunch, stepOf, waitingBody, waitingOn } from '../core/engine.js';
+import { isAnswerer, refusesDevWork, SENSITIVE_PATHS, sensitivePathsAtLaunch, staleRelaunch, stepOf, strandedPending, waitingBody, waitingOn } from '../core/engine.js';
 import { codeRunTokens } from '../core/measures.js';
 import { attemptLabels, packFingerprints } from '../core/attempt-labels.js';
 import { formatReuse, ownWork, ticketBranches } from '../core/intake-checks.js';
@@ -110,6 +110,8 @@ export interface StartOpts {
   sensitivePaths?: readonly string[];
   /** The lost attempt whose step this starts again (ORC-220): what it read, its taint and its session come from its record. */
   relaunchOf?: string;
+  /** The session that asked for this start, when it does not run in it (ORC-540). */
+  askedBy?: string;
   /** A queued item's place in its queue, kept when it goes back there. */
   enqueuedAt?: number;
   /** The start mark its launch names its run in (ORC-277, `startHandled`): an outbox effect's, or its queued item's. */
@@ -366,7 +368,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
   protected async settle(project: ProjectRuntime, ticketId: string): Promise<void> {
     const t = await this.ticket(project.id, ticketId);
     const pending = t.pendingJob;
-    if (!t.activeRunId && !t.verifyingRunId && pending) {
+    // A job no settle could start waits for a reply to its block: the end of a question asked meanwhile leaves it (ORC-540).
+    if (!t.activeRunId && !t.verifyingRunId && pending && !strandedPending(t, project.workflow)) {
       // The job stays on the ticket until a run starts it (ORC-339): its `run.started` takes it off in the same
       // write (`reduce`), whoever launches it. A crash or a throw before leaves it to the retry of this effect.
       // Queued by a settle cut before the clear below: the queue holds that very start, a launch here would run it twice.
@@ -502,10 +505,12 @@ export abstract class DaemonLaunch extends DaemonEffects {
     const refused = refusesDevWork(t, job);
     if (refused === 'undelegated') {
       this.log('warn', `refused ${job.name} on ${ticketId}: the ticket is not delegated to ${PRODUCT_NAME}`);
+      await this.tellAsker(project, ticketId, opts, `Not started: this ticket is no longer delegated to ${PRODUCT_NAME}.`);
       return 'done';
     }
     if (refused === 'merged') {
       this.log('info', `refused ${job.name} on ${ticketId}: its PR is merged`);
+      await this.tellAsker(project, ticketId, opts, 'Not started: the PR of this ticket is merged.');
       return 'done';
     }
     // A decision that starts a dev job unblocks the ticket first: blocked now, it was blocked since
@@ -513,10 +518,12 @@ export abstract class DaemonLaunch extends DaemonEffects {
     // not launch a run on it.
     if (job.queue === 'dev' && t.blocked) {
       this.log('warn', `refused ${job.name} on ${ticketId}: the ticket is blocked (${t.blockReason ?? 'no reason'})`);
+      await this.tellAsker(project, ticketId, opts, t.blockReason ?? 'The ticket is blocked.');
       return 'done';
     }
     if (staleRelaunch(t, job, opts.input)) {
       this.log('info', `refused ${job.name} on ${ticketId}: a check passed since the failures it was to fix`);
+      await this.tellAsker(project, ticketId, opts, 'Not started: a check passed since the failures it was to fix.');
       return 'done';
     }
     // Handed out of the queue: back in line through its claim (`releaseQueued`), not as a new request.
@@ -532,6 +539,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       resume: opts.resume,
       sensitivePaths: opts.sensitivePaths,
       relaunchOf: opts.relaunchOf,
+      askedBy: opts.askedBy,
       priority: t.priority,
       enqueuedAt: opts.enqueuedAt ?? this.d.clock.now(),
       // Its own mark, not the effect's: the effect's is `1` once the start is queued. A start of no effect (a pending
@@ -595,6 +603,14 @@ export abstract class DaemonLaunch extends DaemonEffects {
       isRepoConfigFault(err) ? ['repo_config', `${REPO_CONFIG_REFUSED}${err.message}`] : err instanceof TicketBudgetError ? ['budget', err.message] : ['infra', `Launch error: ${launchErrorTold(err)}`];
     // The whole of it in the daemon's log, what each error wraps included: the ticket may have been told less.
     if (kind === 'infra') this.log('error', `launch of ${job.name} on ${ticketId}: ${causeChain(err)}`);
+    // A question that fails says nothing of the step a blocked ticket waits on: its block stays as it is, only its asker is told
+    // (ORC-540). A question asked again after a lost run has no session of its own: that run's.
+    if (job.queue === 'questions' && fresh.blocked) {
+      if (events.length) await this.apply(fresh, ...events);
+      const linearSessionId = opts.linearSessionId ?? (opts.relaunchOf ? (await this.d.store.getRun(opts.relaunchOf))?.linearSessionId : undefined);
+      await this.tellAsker(project, ticketId, { linearSessionId }, reason);
+      return;
+    }
     fresh = await this.apply(fresh, ...events, blockedOn(kind, reason, job.name));
     // The ticket is blocked: a failed notice must not fail the effect, whose retry would start again.
     try {
@@ -602,6 +618,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
     } catch (e) {
       this.log('warn', `could not post the launch error of ${ticketId}: ${(e as Error).message}`);
     }
+    await this.tellAsker(project, ticketId, opts, reason);
   }
 
   /** Whether the start a mark (`StartOpts.startMark`) names was handled (`startHandled`, ORC-277). */
@@ -765,6 +782,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       this.d.scheduler.release(key);
       const refused = await state(this.apply(on, blockedOn(kind, facts.reason, job.name)));
       await this.tellBlock(project, refused, facts).catch((err: Error) => this.log('warn', `could not post ${what} ${ticketId}: ${err.message}`));
+      await this.tellAsker(project, ticketId, opts, facts.reason);
       return undefined;
     };
 
@@ -850,6 +868,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         if (taken(t)) return { lost: t } as const;
         if (t.blocked) {
           this.d.scheduler.release(key);
+          await this.tellAsker(project, ticketId, opts, t.blockReason ?? 'The ticket is blocked.');
           return undefined;
         }
         const { reason, tried, question } = dryRunRefusal(red);
