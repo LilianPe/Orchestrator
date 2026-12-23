@@ -599,6 +599,14 @@ export abstract class DaemonLaunch extends DaemonEffects {
       isRepoConfigFault(err) ? ['repo_config', `${REPO_CONFIG_REFUSED}${err.message}`] : err instanceof TicketBudgetError ? ['budget', err.message] : ['infra', `Launch error: ${launchErrorTold(err)}`];
     // The whole of it in the daemon's log, what each error wraps included: the ticket may have been told less.
     if (kind === 'infra') this.log('error', `launch of ${job.name} on ${ticketId}: ${causeChain(err)}`);
+    // A question that fails says nothing of the step a blocked ticket waits on: its block stays as it is, only its asker is told
+    // (ORC-540). A question asked again after a lost run has no session of its own: that run's.
+    if (job.queue === 'questions' && fresh.blocked) {
+      if (events.length) await this.apply(fresh, ...events);
+      const linearSessionId = opts.linearSessionId ?? (opts.relaunchOf ? (await this.d.store.getRun(opts.relaunchOf))?.linearSessionId : undefined);
+      await this.tellAsker(project, ticketId, { linearSessionId }, reason);
+      return;
+    }
     fresh = await this.apply(fresh, ...events, blockedOn(kind, reason, job.name));
     // The ticket is blocked: a failed notice must not fail the effect, whose retry would start again.
     try {

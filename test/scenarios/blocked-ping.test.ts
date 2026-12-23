@@ -95,11 +95,38 @@ describe('a ping on a delegated, blocked ticket (ORC-540)', () => {
     expect(answers(h, 'ls-ping')).toEqual(['Launch error: disk full']);
   });
 
-  it('a question whose answer fails to launch says why in the ping\'s session', async () => {
+  it('a question whose answer fails to launch says why in the ping\'s session, and leaves the block as it was', async () => {
     const h = await blocked();
+    const before = await h.ticket();
+    const comments = h.tracker.comments('REL-1').length;
     h.workspaces.prepare = () => Promise.reject(new Error('disk full'));
     await ping(h, 'question');
 
     expect(answers(h, 'ls-ping')).toEqual(['Launch error: disk full']);
+    expect(await h.ticket()).toMatchObject({ blocked: true, blockedJob: 'intake', blockKind: before.blockKind, blockReason: before.blockReason });
+    expect(h.tracker.comments('REL-1')).toHaveLength(comments);
+  });
+
+  it('a refusal said outside the ticket\'s session asks for a reply on the ticket', async () => {
+    const h = await blocked();
+    h.tracker.issues.get('REL-1')!.labels = ['Ready'];
+    h.workspaces.prepare = () => Promise.reject(new Error('fix the setup, then reply here.'));
+    await ping(h, 'instruction');
+
+    expect(answers(h, 'ls-ping')).toEqual(['Launch error: fix the setup, then reply on the ticket.']);
+  });
+
+  it('a queued relaunch refused because the ticket is no longer delegated tells who asked', async () => {
+    const h = await blocked({ concurrency: 1 });
+    h.tracker.addIssue({ ...issue, identifier: 'REL-2', labels: ['Ready'] });
+    h.runner.enqueue({ ...assessment(), hold: true }, drafted());
+    await h.send('ticket.delegated', { linearSessionId: 'ls-2' }, 'REL-2', { actor: 'user-lilian' });
+    await ping(h, 'instruction');
+    // Undelegated behind the engine's back: only the launch sees it.
+    await h.store.putTicket({ ...(await h.ticket()), delegated: false });
+
+    h.runner.release(h.runner.requests[0]!.runId);
+    await h.orch.drained();
+    expect(answers(h, 'ls-ping')).toEqual([expect.stringContaining('no longer delegated')]);
   });
 });

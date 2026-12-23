@@ -389,6 +389,13 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
     });
   });
 
+  it('a start that died on a ticket blocked already keeps that block and tells who asked (ORC-540)', () => {
+    const dead = ev('effect.failed', { effectId: 'REL-1:1:0', kind: 'start_run', eventId: 'e1', attempts: 3, error: 'database down', askedBy: 's-m' });
+    const out = decide(blockedOn('dev'), dead, workflow);
+    expect(out.events).toEqual([]);
+    expect(out.effects).toEqual([{ kind: 'activity', type: 'response', body: 'Error: database down', linearSessionId: 's-m' }]);
+  });
+
   it('unblocked, the ticket forgets the step', () => {
     const t = reduce(ticket(), { type: 'ticket.blocked', reason: 'r', kind: 'infra', job: 'dev' });
     expect(t?.blockedJob).toBe('dev');

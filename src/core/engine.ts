@@ -2771,6 +2771,11 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
         return out;
       }
       const reason = `Error: ${error}`;
+      // A start that died on a ticket blocked already (a question, or blocked since) leaves that block (ORC-540).
+      if (event.payload.askedBy && ticket.blocked) {
+        out.effects.push({ kind: 'activity', type: 'response', body: reason, linearSessionId: event.payload.askedBy });
+        return out;
+      }
       out.events.push({ type: 'ticket.blocked', reason, kind: 'infra' });
       // The error notice of a failed effect is not noticed again when it fails too: the tracker may be what fails.
       if (!eventId.startsWith('effect:')) out.effects.push({ kind: 'block_comment', block: blockFacts({ reason, step: stepOf(workflow, ticket.activeJob ?? kind), tried: [`The effect ${kind}, ${event.payload.attempts} times.`] }) });
