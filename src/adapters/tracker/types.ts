@@ -117,7 +117,7 @@ export interface Tracker {
   attachedDocuments(identifier: string): Promise<TrackerDocument[]>;
   /** Every comment of the ticket (ORC-541), oldest first. Rejects when they cannot all be read, never answers part of them. */
   thread(identifier: string): Promise<TrackerComment[]>;
-  /** The URLs linked to the ticket (ORC-541), the latest linked first: pull requests among them. Rejects as `comments` does. */
+  /** The URLs linked to the ticket (ORC-541), the latest linked first: pull requests among them. Rejects as `thread` does. */
   links(identifier: string): Promise<string[]>;
   /**
    * The ticket with its comments, and the tickets related to it with theirs (ORC-376), each dated: the replay of a closed ticket
