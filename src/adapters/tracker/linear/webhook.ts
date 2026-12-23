@@ -74,7 +74,7 @@ export interface SignedActor {
 const idOf = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
 
 /** Came through a bot or from outside the workspace: Slack, email, customer requests. */
-const isExternal = (o: any): boolean => !!(o?.botActor || o?.externalUser || o?.externalUserId);
+export const isExternal = (o: any): boolean => !!(o?.botActor || o?.externalUser || o?.externalUserId);
 
 /** Who wrote what a session webhook carries: the reply, the comment that opened the session, or its creator. */
 function sessionAuthor(body: any): { id?: string; name?: string; external: boolean } {

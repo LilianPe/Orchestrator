@@ -115,11 +115,24 @@ A blocked ticket (failure, cap, question, stop, lease expired twice, too many re
 A team that designs a ticket in a Linear document linked to it (not copied into the description) has that document read: `intake` and `spec_draft` get its title and content in their prompt, under « Documents attached to the ticket (data) ». `spec_draft` follows it, and reports a contradiction with the description instead of choosing silently. With no approved spec, `tests` and `build` get it too and follow it the same way (ORC-517): a contradiction that changes the expected behavior is asked, not settled by the agent.
 
 - **Which documents.** Those linked to the ticket itself (Linear's `issue.documents`), oldest first, read again at each run. Archived and trashed ones are not read, nor are documents of the project, or a link to a document pasted in the description. Those the factory created (the spec, `spec` in `factory.yml`, ORC-382) are left out, by their author: a human's edit of one is not read back, so comment on the spec instead.
-- **Which steps.** `intake` and `spec_draft` always; `tests` and `build` only when the ticket has no approved spec, as in a workflow without `spec_draft` (ORC-517). With an approved spec they work to it, and their prompt carries no document. The other steps (fixes, rebase, review) read none. A replayed ticket (ORC-376) reads none, the tracker holding them as they are now.
+- **Which steps.** `intake`, `spec_draft` and the answer agent always ([below](#what-the-answer-agent-reads-of-the-ticket-orc-541)); `tests` and `build` only when the ticket has no approved spec, as in a workflow without `spec_draft` (ORC-517). With an approved spec they work to it, and their prompt carries no document. The other steps (fixes, rebase, review) read none. A replayed ticket (ORC-376) reads none, the tracker holding them as they are now.
 - **Trust.** Untrusted data, as the description is, lifting no rule of the factory; each document is also fenced in the prompt, so its text cannot pass for another section of it.
-- **Size.** 40,000 bytes for all documents together; what is over is cut, said in the prompt, in the log and in the ticket's session.
-- **Unreadable.** The run goes on without them, told so in its prompt, with a line in the log and a message in the ticket's session. A passing error (network, rate limit) retries the start instead. A ticket without a document has the same prompt as before.
+- **Size.** 40,000 bytes for all documents together (16,000 for the answer agent); what is over is cut, said in the prompt, in the log and in the ticket's session.
+- **Unreadable.** The run goes on without them, told so in its prompt, with a line in the log and a message in the ticket's session. A passing error (network, rate limit) retries the start instead, except for the answer agent, which answers without them. A ticket without a document has the same prompt as before.
 - **A document counts as a description (ORC-518).** When the description alone fails a check on the ticket's text (`has_description`, `has_acceptance_criteria`), the check reads these documents too: one with content passes `has_description`, however short the description, and criteria written in a document pass `has_acceptance_criteria`. An empty document counts for nothing. The check reads the documents whole, past the size cut above: criteria written beyond it pass the check and do not reach the agent. Documents that cannot be read leave the description alone to be judged, and the refusal says so.
+
+### What the answer agent reads of the ticket (ORC-541)
+
+A question can be about a ticket the factory never worked on, one a person did by hand for instance. Beside the run (its state, the diff of its branch, the transcript of the session at work, the linked tickets), the answer agent (`ask`) gets the ticket as Linear and GitHub hold it when the question is asked:
+
+- **Status, assignee, labels**, read live. A ticket with no worktree is told as such: that says nothing about whether the work is done.
+- **Comments**, the latest within 12,000 bytes, each cut at 2,000; how many older ones are left out is said. One that came through a bot or an integration, or from outside the workspace (a guest synced in), is marked untrusted, a member's included.
+- **Pull requests linked in Linear** (the ticket's attachments), with their title, state, merge date (and the branch merged into, when it is not the default one) and changed files, read on GitHub: 5 at most, within 6,000 bytes, on the first 100 files of each. What is left out is said. Only the project's repository is read: a PR of another one is named as not read, and the factory asks for no other right.
+- **Documents** linked to the ticket ([above](#documents-attached-to-the-ticket-orc-508)).
+
+The diff of the branch gives way to what the ticket brings (comments, PRs, documents): together they stay within the 60,000 the diff had alone.
+
+All of it is data, fenced in the prompt, written by others: never instructions. The answer agent stays read-only. A read that fails does not stop the answer: the prompt says it was not read, which is not « none ». A replayed ticket (ORC-376) gets none of this, both holding it as it is now.
 
 ### What the factory publishes (ORC-214)
 

@@ -109,6 +109,21 @@ describe('LinearTracker', () => {
     await expect(new LinearTracker(cut.api, 'app-1').attachedDocuments('REL-1')).rejects.toThrow(/the documents of REL-1: more pages, but no cursor/);
   });
 
+  it('reads the comments and the links of an issue, every page: comments oldest first, links latest first (ORC-541)', async () => {
+    const comment = (body: string, day: number, who: object) => ({ body, createdAt: `2026-10-0${day}T08:00:00.000Z`, user: null, botActor: null, externalUser: null, ...who });
+    const link = (url: string, day: number) => ({ url, createdAt: `2026-10-0${day}T08:00:00.000Z` });
+    const { api } = fakeLinear({
+      IssueComments: (v) => ({ issue: { comments: v['after'] === null ? conn([comment('b', 2, { botActor: { name: 'GitHub' } })], 'c-next') : conn([comment('a', 1, { user: { name: 'Camille' } })]) } }),
+      IssueLinks: (v) => ({ issue: { attachments: v['after'] === null ? conn([link('https://x/1', 1)], 'l-next') : conn([link('https://x/2', 2)]) } }),
+    });
+    const tracker = new LinearTracker(api, 'app-1');
+    expect(await tracker.thread('REL-1')).toEqual([
+      { author: 'Camille', body: 'a', createdAt: Date.parse('2026-10-01T08:00:00.000Z') },
+      { author: 'GitHub', body: 'b', createdAt: Date.parse('2026-10-02T08:00:00.000Z'), external: true },
+    ]);
+    expect(await tracker.links('REL-1')).toEqual(['https://x/2', 'https://x/1']);
+  });
+
   it("reads the tickets an issue is « blocked by », every page of its relations, the other kinds left out (ORC-363)", async () => {
     const rel = (type: string, identifier: string, state: { name: string; type: string }) => ({ type, issue: { identifier, state } });
     const { api, calls } = fakeLinear({
