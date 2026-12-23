@@ -98,12 +98,22 @@ export function formatComments(comments: readonly TrackerComment[] | 'unread'): 
   return kept.join('\n') || 'None.';
 }
 
+/** Bytes of the list naming the files a cut diff lost. */
+const CUT_FILES_MAX = 2_000;
+
 /**
- * The diff within what `added`, the other blocks the ticket brings, leaves of the cap of a diff: with them the prompt stays
- * within the one argument it is, however long each one.
+ * The diff within what `added`, the other blocks the ticket brings, leaves of the cap of a diff, so these blocks do not push the
+ * prompt, one command-line argument, past the worst case of the diff alone. A file the cut takes is named: absent from the
+ * diff, it would read as unchanged.
  */
 export function fitDiff(diff: string, added: readonly (string | undefined)[]): string {
-  return cutTo(diff, DIFF_MAX - added.reduce((sum, block) => sum + bytes(block ?? ''), 0));
+  const max = DIFF_MAX - added.reduce((sum, block) => sum + bytes(block ?? ''), 0);
+  if (bytes(diff) <= max) return diff;
+  const starts = [...diff.matchAll(/^diff --git "?a\/.* "?b\/(.*?)"?$/gm)];
+  const names = (from: number) => starts.filter((_, i) => bytes(diff.slice(0, starts[i + 1]?.index)) > from).map((m) => m[1]!);
+  const note = (files: string[]) => (files.length ? `\n${cutTo(`Cut from the diff above, in part or whole: ${files.join(', ')}`, CUT_FILES_MAX)}` : '');
+  const room = max - bytes(note(names(0)));
+  return `${cutTo(diff, room)}${note(names(room))}`;
 }
 
 /** A GitHub PR among the URLs linked to a ticket. */

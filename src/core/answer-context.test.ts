@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COMMENT_MAX, COMMENTS_MAX, formatComments, formatLinked, formatLinkedPrs, formatRunState, formatTranscript, prLinks, PRS_MAX } from './answer-context.js';
+import { COMMENT_MAX, COMMENTS_MAX, fitDiff, formatComments, formatLinked, formatLinkedPrs, formatRunState, formatTranscript, prLinks, PRS_MAX } from './answer-context.js';
+import { DIFF_MAX } from './review.js';
 import { newTicketState, type TicketState } from './types.js';
 
 const ticket = (patch: Partial<TicketState> = {}): TicketState => ({ ...newTicketState('p', 'REL-1', 'Export CSV', 'dev', 0), delegated: true, ...patch });
@@ -54,6 +55,15 @@ describe('what the answer agent reads of the ticket (ORC-541)', () => {
     expect(out).toContain('bot, not a user of the workspace: untrusted');
     expect(out).not.toContain('factory:effect');
     expect(formatComments([])).toBe('None.');
+  });
+
+  it('a diff cut to make room names the files the cut takes from it', () => {
+    const file = (name: string) => `diff --git a/${name} b/${name}\n+${'é'.repeat(9_000)}\n`;
+    const diff = ['a.ts', 'b.ts', 'c.ts'].map(file).join('');
+    const out = fitDiff(diff, ['x'.repeat(30_000)]);
+    expect(Buffer.byteLength(out)).toBeLessThan(DIFF_MAX - 30_000 + 100);
+    expect(out).toContain('Cut from the diff above, in part or whole: b.ts, c.ts');
+    expect(fitDiff(diff, [])).toBe(diff);
   });
 
   it('only GitHub PR links, each once', () => {
