@@ -257,10 +257,11 @@ const isAuthoredPull = (p: unknown): p is PullRequestDto =>
 
 const prState = (pr: PullRequestDto): PrInfo['state'] => (pr.state === 'open' ? 'OPEN' : pr.merged_at ? 'MERGED' : 'CLOSED');
 
-/** A PR as `linkedPr` reads it: with how many files it changes. */
-const isSizedPull = (p: unknown): p is PullRequestDto & { title: string; changed_files: number; base: { ref: string; repo: { default_branch: string } } } =>
-  isPull(p) && isRecord(p) && typeof p.title === 'string' && typeof p.changed_files === 'number'
-  && isRecord(p.base) && typeof p.base.ref === 'string' && isRecord(p.base.repo) && typeof p.base.repo.default_branch === 'string';
+const hasDefaultBranch = (base: unknown) => isRecord(base) && isRecord(base.repo) && typeof base.repo.default_branch === 'string';
+
+/** A PR as `linkedPr` reads it: with how many files it changes, and its repository's default branch. */
+const isSizedPull = (p: unknown): p is PullRequestDto & { title: string; changed_files: number; base: { ref: string; sha: string; repo: { default_branch: string } } } =>
+  isPull(p) && isRecord(p) && typeof p.title === 'string' && typeof p.changed_files === 'number' && hasDefaultBranch(p.base);
 
 const isPullFiles = (v: unknown): v is { filename: string }[] => Array.isArray(v) && v.every((f) => isRecord(f) && typeof f.filename === 'string');
 
