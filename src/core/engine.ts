@@ -1679,7 +1679,7 @@ function resumedJob(reply: boolean, ticket: TicketState | undefined, workflow: W
  * not start it, `stuckPending`). Only a reply lifts that block, by starting the job at once, or a debounce armed before it.
  * Read by its kind: another block on that job (the red-CI bound on a `fix-ci` kept pending) is not lifted (ORC-360).
  */
-function strandedPending(ticket: TicketState | undefined, workflow: Workflow): PendingJob | undefined {
+export function strandedPending(ticket: TicketState | undefined, workflow: Workflow): PendingJob | undefined {
   const pending = ticket?.pendingJob;
   if (!pending || !ticket.blocked || ticket.blockedJob !== pending.job || ticket.blockKind !== 'stuck' || ticket.activeRunId || ticket.verifyingRunId) return undefined;
   return workflow.jobs[pending.job] ? pending : undefined;

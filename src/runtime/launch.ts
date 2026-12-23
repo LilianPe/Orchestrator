@@ -15,7 +15,7 @@ import { attemptsFor, backoff, isTransient, TRANSIENT_WINDOW_MS, type RetryPolic
 import { LEASE_MS, PAUSE_ACCEPTED, queueHolds, RUN_LEASE_MS, startHandled, type QueueItem, type RunRecord, type SessionRole } from '../store/types.js';
 import { attemptOutcome, type AgentOutput } from '../core/agent-output.js';
 import { blockFacts } from '../core/block-comment.js';
-import { isAnswerer, refusesDevWork, SENSITIVE_PATHS, sensitivePathsAtLaunch, staleRelaunch, stepOf, waitingBody, waitingOn } from '../core/engine.js';
+import { isAnswerer, refusesDevWork, SENSITIVE_PATHS, sensitivePathsAtLaunch, staleRelaunch, stepOf, strandedPending, waitingBody, waitingOn } from '../core/engine.js';
 import { codeRunTokens } from '../core/measures.js';
 import { attemptLabels, packFingerprints } from '../core/attempt-labels.js';
 import { formatReuse, ownWork, ticketBranches } from '../core/intake-checks.js';
@@ -368,7 +368,8 @@ export abstract class DaemonLaunch extends DaemonEffects {
   protected async settle(project: ProjectRuntime, ticketId: string): Promise<void> {
     const t = await this.ticket(project.id, ticketId);
     const pending = t.pendingJob;
-    if (!t.activeRunId && !t.verifyingRunId && pending) {
+    // A job no settle could start waits for a reply to its block: the end of a question asked meanwhile leaves it (ORC-540).
+    if (!t.activeRunId && !t.verifyingRunId && pending && !strandedPending(t, project.workflow)) {
       // The job stays on the ticket until a run starts it (ORC-339): its `run.started` takes it off in the same
       // write (`reduce`), whoever launches it. A crash or a throw before leaves it to the retry of this effect.
       // Queued by a settle cut before the clear below: the queue holds that very start, a launch here would run it twice.

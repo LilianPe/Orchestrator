@@ -926,6 +926,13 @@ describe('a pending job: queue, death of its settle, messages and races', () => 
     expect(blocked).toMatchObject({ blocked: true, blockReason: 'Error: the pending fix-ci could not be started: connection reset at queuedItems', pendingJob });
     expect(prompts(h)).toEqual(['/factory:build']);
     outage = false;
+    // A question asked in a ping is answered beside the block: the settle at its end leaves the pending job (ORC-540).
+    await h.send('session.mentioned', { linearSessionId: 'ls-ping', body: 'why?', author: 'L', ack: true, kind: 'question' }, 'REL-1', { taint: 'trusted' });
+    // The answer takes the script enqueued above, and ends.
+    h.runner.release(h.runner.requests[1]!.runId);
+    await h.orch.drained();
+    expect(await h.ticket()).toMatchObject({ blocked: true, pendingJob });
+    h.runner.requests.splice(1);
     // A trusted reply: the restriction the run gets is the pending job's own.
     await h.send('session.prompted', { linearSessionId: 'ls-1', body: 'try again', author: 'L', kind: 'instruction' }, 'REL-1', { taint: 'trusted' });
     const t = await h.ticket();
