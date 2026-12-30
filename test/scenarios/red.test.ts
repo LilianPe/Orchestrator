@@ -92,13 +92,19 @@ describe('the tests step and the red check (ORC-123)', () => {
   });
 
   it('a criterion the approved spec marks non-regression takes a passing test, frozen with the others (ORC-546)', async () => {
-    const h = harness('blocking');
+    const h = harness('blocking', true);
     const kept = { file: 'src/kept.test.ts', name: 'keeps the old columns' };
     h.workspaces.steps.set(WORKTREE, {
       changed: [{ path: 'src/export.test.ts', deleted: false }, { path: kept.file, deleted: false }],
-      head: { 'src/export.test.ts': "it('exports', () => {});\n", [kept.file]: `it('${kept.name}', () => {});\n` },
+      head: { 'package.json': '{"scripts":{"test":"vitest run"}}', 'src/export.test.ts': "it('exports', () => {});\n", [kept.file]: `it('${kept.name}', () => {});\n` },
     });
-    h.checks.failNext(RED_ASSERTION);
+    const file = (name: string, title: string, status: 'passed' | 'failed') => ({ name: `/work/${name}`, message: '', assertionResults: [{ title, fullName: title, status, failureMessages: status === 'failed' ? [RED_ASSERTION] : [] }] });
+    const report = JSON.stringify({ testResults: [file('src/export.test.ts', 'exports', 'failed'), file(kept.file, kept.name, 'passed')] });
+    h.sandboxes.execResult = (argv) => {
+      if (argv[0] === 'git') return { stdout: '', stderr: '', code: 0 };
+      const id = /'@@factory-report-([\w-]+)@@'/.exec(argv.at(-1)!)?.[1];
+      return { stdout: `\n@@factory-report-${id}@@\n${report}\n@@factory-report-end-${id}@@\n`, stderr: '', code: 1 };
+    };
     const criteria_tests = [{ criterion: 1, tests: [{ file: 'src/export.test.ts', name: 'exports' }] }, { criterion: 2, tests: [kept] }];
     h.runner.enqueue(
       assessment(),
@@ -109,8 +115,7 @@ describe('the tests step and the red check (ORC-123)', () => {
     await approveSpec(h);
     expect(skills(h)).toEqual(['/factory:tests', '/factory:build']);
     expect(h.runner.requests[2]!.prompt).toContain('are the same as before. (non-regression: passes before and after the code)');
-    // The fake runner writes no report: the marked test's file is run on its own, and passes.
-    expect(h.checks.calls.map((c) => c.commands)).toEqual([["npm test -- 'src/export.test.ts' 'src/kept.test.ts'"], ["npm test -- 'src/kept.test.ts'"]]);
+    expect((await measureTicket(h.store, 'p', 'REL-1')).red).toEqual([{ id: expect.any(String), verified: true, cause: 'assertion' }]);
     expect(Object.keys((await h.ticket())!.frozenTests!.files)).toContain(kept.file);
   });
 

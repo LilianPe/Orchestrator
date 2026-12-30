@@ -376,9 +376,10 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   // Nothing has to fail: every criterion says nothing changes, and no property waits for its code.
   const nothingToFail = !!c && lasting.length === c.count && !p?.count;
   let red = await redOf(reading, tests, deps, { ran, exitCode, tail });
-  if (nothingToFail && red.cause === 'passing') red = verdict('non_regression', DETAIL.non_regression, ran, exitCode);
-  if (mapped && red.verified) {
-    const problems = await unmetCriteria(mapped.resolved, lasting, { report, tests, exitCode, line, deps });
+  if (nothingToFail && red.cause === 'passing' && exitCode === 0) red = verdict('non_regression', DETAIL.non_regression, ran, exitCode);
+  // Nothing to fail: a test that errors is its criterion's, not a red to judge.
+  if (mapped && (red.verified || nothingToFail)) {
+    const problems = unmetCriteria(mapped.resolved, lasting, report, tests);
     if (problems.length) return verdict('criteria', `${kept.size ? `${CRITERIA} ${NON_REGRESSION}` : CRITERIA}\n${problems.join('\n')}\n${tail}`, ran, exitCode);
   }
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
@@ -393,24 +394,14 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
 }
 
 /**
- * After a verified red, the criteria whose tests are not where they should be: failing, or passing for a non-regression one
- * (`lasting`). Per test from the runner's report. A run read on its text output names no test: only the non-regression tests
- * are checked then, their files run on their own.
+ * The criteria whose tests are not where they should be: passing, or failing for a non-regression one (`lasting`). Per test
+ * from the runner's report. A run read on its text output names no test, so it cannot show that a non-regression test ran.
  */
-async function unmetCriteria(
-  resolved: readonly CriterionTests[],
-  lasting: readonly CriterionTests[],
-  run: { report: string | undefined; tests: readonly string[]; exitCode: number | null; line: string; deps: RedDeps },
-): Promise<string[]> {
-  const isRed = namedRedOf(run.report, run.tests);
-  const passed = passedOf(run.report, run.tests);
+function unmetCriteria(resolved: readonly CriterionTests[], lasting: readonly CriterionTests[], report: string | undefined, tests: readonly string[]): string[] {
+  const isRed = namedRedOf(report, tests);
+  const passed = passedOf(report, tests);
   if (isRed && passed) return [...notRedCriteria(resolved.filter((m) => !lasting.includes(m)), isRed), ...notGreenCriteria(lasting, passed)];
-  if (!lasting.length || run.exitCode === 0) return [];
-  const files = [...new Set(lasting.flatMap((m) => m.tests.map((t) => t.file)))];
-  const own = await run.deps.run(`${run.line} ${files.map(quote).join(' ')}`);
-  if (own.exitCode === 0) return [];
-  const which = lasting.map((m) => `Criterion ${m.criterion} (non-regression)`).join(', ');
-  return [`${which}: the runner gave no report per test, and ${files.map((f) => `\`${f}\``).join(', ')} do not pass on their own (exit ${own.exitCode ?? 'none: stopped'}): put the non-regression tests in a file of their own, that passes.\n${own.output.slice(-4000)}`];
+  return lasting.map((m) => `Criterion ${m.criterion} (non-regression): the runner gave no report per test (vitest, jest and pytest write one), so nothing shows its tests ran and passed.`);
 }
 
 /** The verdict a reading of the run gives: a missing module or symbol is judged against the base. */

@@ -754,29 +754,23 @@ describe('checkRed on the non-regression criteria of the spec (ORC-546)', () => 
     expect(await red(run({ 'writes a header': 'failed' }), 1, [1], 1)).toMatchObject({ verified: false, cause: 'criteria' });
   });
 
-  it('a runner with no report: the files of the marked tests are run on their own, and must pass', async () => {
-    const own = [
-      { criterion: 1, tests: [test('writes a header')] },
-      { criterion: 2, tests: [test('keeps the old columns', 'src/kept.test.ts')] },
-    ];
-    const on = async (keptExit: number) => {
-      const d = reporting(['src/export.test.ts', 'src/kept.test.ts'], 1, VITEST_ASSERTION, undefined, { head });
-      const whole = d.run;
-      const commands: string[] = [];
-      const result = await checkRed('make test', {
-        ...d,
-        run: async (command: string) => (commands.push(command), command === "make test 'src/kept.test.ts'" ? { exitCode: keptExit, output: 'kept output' } : whole(command)),
-        criteria: { count: 2, tests: own, nonRegression: [2] },
-      });
-      return { result, commands };
-    };
-    const passing = await on(0);
-    expect(passing.result).toMatchObject({ verified: true, cause: 'assertion' });
-    expect(passing.commands).toContain("make test 'src/kept.test.ts'");
-    const failing = (await on(1)).result;
-    expect(failing).toMatchObject({ verified: false, cause: 'criteria' });
-    expect(failing.detail).toContain('Criterion 2 (non-regression)');
-    expect(failing.detail).toContain('kept output');
+  it('a runner with no report per test cannot show a marked test ran: refused, though the run is green', async () => {
+    const d = { ...reporting(['src/export.test.ts'], 0, '1 skipped', undefined, { head }), criteria: { count: 1, tests: mapping.slice(1).map((m) => ({ ...m, criterion: 1 })), nonRegression: [1] } };
+    const result = await checkRed('make test', d);
+    expect(result).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(result.detail).toContain('Criterion 1 (non-regression): the runner gave no report per test');
+    expect(d.commands).toHaveLength(1);
+  });
+
+  it('every criterion marked: a test that fails without an assertion still names its criterion', async () => {
+    const threw = jsonReport([{ name: 'src/export.test.ts', tests: [{ fullName: 'writes a header', status: 'failed', failureMessages: ['TypeError: rows is undefined'] }] }]);
+    const result = await red(threw, 1, [1], 1);
+    expect(result).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(result.detail).toContain('Criterion 1 (non-regression)');
+  });
+
+  it('every criterion marked: a run that fails though its tests pass is not verified', async () => {
+    expect(await red(run({ 'writes a header': 'passed' }), 1, [1], 1)).toMatchObject({ verified: false, cause: 'passing' });
   });
 });
 
