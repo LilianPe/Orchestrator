@@ -791,6 +791,25 @@ describe('GitHubAppForge.mergePr (ORC-148)', () => {
   });
 });
 
+describe('GitHubAppForge.replacePrBlock (ORC-550)', () => {
+  const marks = ['<!-- a -->', '<!-- /a -->'] as const;
+  const forgeOn = (body: string | null) =>
+    makeForge([installationRoute(42), tokenRoute(42), (url) => (url.pathname === '/repos/acme/app/pulls/7' ? { body: openPr({ body }) } : undefined)]);
+  const writes = (calls: { url: string; body?: unknown }[]) => calls.filter((c) => c.url.endsWith('/pulls/7') && c.body !== undefined).map((c) => c.body);
+
+  it('rewrites the block between its marks, the rest of the description as it was', async () => {
+    const { forge, calls } = forgeOn('note\n<!-- a -->old<!-- /a -->\nrest');
+    await forge.replacePrBlock('acme/app', 7, marks, '<!-- a -->new<!-- /a -->');
+    expect(writes(calls)).toEqual([{ body: 'note\n<!-- a -->new<!-- /a -->\nrest' }]);
+  });
+
+  it.each([['holds no such block', 'a human rewrote it'], ['holds it already', '<!-- a -->new<!-- /a -->'], ['is empty', null]])('writes nothing on a description that %s', async (_case, body) => {
+    const { forge, calls } = forgeOn(body);
+    await forge.replacePrBlock('acme/app', 7, marks, '<!-- a -->new<!-- /a -->');
+    expect(writes(calls)).toEqual([]);
+  });
+});
+
 describe('GitHubAppForge writes, idempotent (ORC-162)', () => {
   const req = { branch: 'factory/REL-1', base: 'main', title: 'REL-1 : export', body: 'Ferme REL-1' };
   const writes = (calls: Call[]) => calls.filter((c) => c.method !== 'GET' && !c.url.endsWith('/access_tokens'));

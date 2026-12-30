@@ -48,6 +48,9 @@ export interface SpecVersion {
 /** How many « for any input » properties the approved version holds (ORC-261): none while no version is approved. */
 export const approvedProperties = (spec: SpecVersion | null | undefined): number => (spec?.approval ? (spec.spec.properties?.length ?? 0) : 0);
 
+/** The acceptance criteria of the approved version (ORC-212): none while no version is approved. */
+export const approvedCriteria = (spec: SpecVersion | null | undefined): readonly string[] => (spec?.approval ? (spec.spec.criteria ?? []) : []);
+
 /** The commands of the spec gate, the factory's own, read in a reply of the ticket's session (ORC-212). */
 export const APPROVE = '/approve';
 export const CHANGES = '/changes';

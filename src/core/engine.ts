@@ -19,7 +19,7 @@ import { heldByOther, isOwnMoveEcho, pendingOf, reduce, samePending } from './re
 import { blockingTotal, isBlocking } from './review.js';
 import { holds, isNoRepo, isUnrouted, repoLabel, unroutedReason } from './routing.js';
 import { guardFindings } from './intake-checks.js';
-import { CHANGES, formatSpec, REJECT, SPEC_COMMANDS, specCheck, type SpecVersion } from './spec.js';
+import { approvedCriteria, CHANGES, formatSpec, REJECT, SPEC_COMMANDS, specCheck, type SpecVersion } from './spec.js';
 import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type InputKind, type LogicalState, type MessageKind, type PendingJob, type RunOutcome, type Taint, type TicketState, type VerifyFailure, exitOf } from './types.js';
 
 type StartRun = Extract<Effect, { kind: 'start_run' }>;
@@ -603,13 +603,14 @@ function frozenCorrection(out: Decision, at: { event: FactoryEvent; ticket: Tick
     // What the correction changed, and nothing else: a frozen file or harness the branch changed before it keeps its print, and the
     // freeze its commit, so that `factory/tests-gelés` still reads every change since the first freeze.
     const files = { ...newTestsOnly(frozen).files, ...old.files };
+    const mapped = frozenMapping(old, frozen);
     for (const p of changed) {
       const print = frozen.files[p];
       if (print === undefined) delete files[p];
       else files[p] = print;
     }
     out.trace.push(`frozen test conflict: ${FANTOME_APPROVER} refreezes ${changed.size} files changed at ${frozen.sha}`);
-    out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...old, files, ...frozenDecisions(ticket), ...frozenCriteria(ticket, old.criteria), refrozenBy: FANTOME_APPROVER } } });
+    out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...old, files, ...frozenDecisions(ticket), ...frozenCriteria(ticket, old.criteria), ...mapped, refrozenBy: FANTOME_APPROVER } } });
     return resume();
   }
   // The new tests alone: a frozen file or harness touched keeps its print, and no harness comes in without a refreeze.
@@ -654,7 +655,7 @@ function freeze(out: Decision, ticket: TicketState | undefined, frozen: FrozenTe
   const old = ticket?.frozenTests;
   const decisions = frozenDecisions(ticket);
   // The old freeze keeps its rules (ORC-342): its harness is the one it was made with.
-  out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...(old ? { ...old, files: { ...frozen.files, ...old.files } } : frozen), ...decisions, ...frozenCriteria(ticket, old?.criteria) } } });
+  out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...(old ? { ...old, files: { ...frozen.files, ...old.files } } : frozen), ...decisions, ...frozenCriteria(ticket, old?.criteria), ...frozenMapping(old, frozen) } } });
 }
 
 /**
@@ -662,9 +663,15 @@ function freeze(out: Decision, ticket: TicketState | undefined, frozen: FrozenTe
  * freeze adds the new ones to those already frozen: the tests of a criterion changed since stay frozen until `/refreeze`.
  */
 function frozenCriteria(ticket: TicketState | undefined, kept: readonly string[] = []): { criteria?: readonly string[] } {
-  const approved = ticket?.spec?.approval ? (ticket.spec.spec.criteria ?? []) : [];
+  const approved = approvedCriteria(ticket?.spec);
   const criteria = [...kept, ...approved.filter((c) => !kept.includes(c))];
   return criteria.length ? { criteria } : {};
+}
+
+/** The tests of each criterion (ORC-550): a later freeze that names a criterion's tests replaces them, the others stay. */
+function frozenMapping(old: FrozenTests | undefined, next: FrozenTests): Pick<FrozenTests, 'criteriaTests'> {
+  const byCriterion = new Map([...(old?.criteriaTests ?? []), ...(next.criteriaTests ?? [])].map((c) => [c.criterion, c]));
+  return byCriterion.size ? { criteriaTests: [...byCriterion.values()] } : {};
 }
 
 /** The answers to `clarify` (ORC-210), frozen with the tests they decided: the ticket's, as they are at the freeze or the refreeze. */
@@ -715,7 +722,7 @@ function refreeze(out: Decision, event: FactoryEvent<'command'>, ticket: TicketS
   const count = Object.keys(frozen.files).length;
   out.trace.push(`refreeze by ${event.actor}: ${count} files frozen at ${frozen.sha}`);
   // Who refroze (ORC-198): the approval a diff of the verification configuration waits for before publication.
-  out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...frozen, ...frozenDecisions(ticket), ...frozenCriteria(ticket), refrozenBy: event.actor! } } });
+  out.events.push({ type: 'ticket.patched', patch: { frozenTests: { ...frozen, ...frozenDecisions(ticket), ...frozenCriteria(ticket), ...frozenMapping(ticket?.frozenTests, frozen), refrozenBy: event.actor! } } });
   answer(`Refrozen: ${count} files, as of commit ${frozen.sha.slice(0, 12)}. The next verification starts from this freeze.`);
   return out;
 }
@@ -2577,7 +2584,8 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       const owes = nextOf(workflow, job).move;
       // The class verify read of this commit; a commit found green again keeps the one read of it before (ORC-198).
       const diffClass = event.payload.diffClass ?? (event.payload.sha && event.payload.sha === ticket?.verifiedSha ? ticket.diffClass : undefined);
-      const patch = { verifyAttempts: 0, ...(ticket?.repeatedFailure ? { repeatedFailure: null } : {}), ...(ticket?.redAttempts ? { redAttempts: 0 } : {}), ...(event.payload.sha ? { verifiedSha: event.payload.sha } : {}), ...(event.payload.sha && diffClass !== ticket?.diffClass ? { diffClass: diffClass ?? null } : {}), ...(toPublish && owes ? { owedMove: owes } : {}) };
+      const { criteria, sha } = event.payload;
+      const patch = { ...(criteria && sha ? { criteriaRun: { sha, results: criteria } } : {}), verifyAttempts: 0, ...(ticket?.repeatedFailure ? { repeatedFailure: null } : {}), ...(ticket?.redAttempts ? { redAttempts: 0 } : {}), ...(event.payload.sha ? { verifiedSha: event.payload.sha } : {}), ...(event.payload.sha && diffClass !== ticket?.diffClass ? { diffClass: diffClass ?? null } : {}), ...(toPublish && owes ? { owedMove: owes } : {}) };
       out.events.push({ type: 'ticket.patched', patch });
       // A relaunch on failures still pending goes with them: settle would start it on a green check, in a loop just started over (ORC-360).
       const pending = ticket?.pendingJob;

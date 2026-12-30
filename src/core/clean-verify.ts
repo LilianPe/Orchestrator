@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { WIDTHS, type Shots, type VisualShooter } from '../adapters/browser/types.js';
 import { execCmd, execFailure, mustExec, type Exec, type ExecResult } from '../adapters/exec.js';
 import { DEFAULT_REQUIREMENTS, type SandboxMount, type SandboxProvider, type SandboxRequirements } from '../adapters/sandbox/types.js';
+import { criteriaRun, invertedTests, type CriterionRun } from '../checks/criteria-tests.js';
 import { ANTI_CHEAT_CHECK, antiCheatCheck, justifiedRemovals } from '../checks/anti-cheat.js';
 import { checkDependencies, DEPENDENCY_CHECK, manifestKind, type ManifestChange } from '../checks/deps.js';
 import { parseDiff, type DiffFile } from '../checks/diff.js';
@@ -122,7 +123,7 @@ export interface VisualRequest {
 export type PreviewOutcome = { of: 'found'; answered: true } | { of: 'found' | 'learned'; answered: false; detail: string };
 /** `quality`: what crapper and dryer found on the lines the diff adds (ORC-280), once the commands ran; a measure, in no verdict. */
 /** `properties`: the property tests run again with the factory's runs and seed (ORC-261), once the commands passed. */
-export type CleanVerifyResult = VerifyResult & { sha: string; tree: string; commands?: readonly string[]; flaky?: FlakyTest[]; visual?: { proof: VisualProof; files: Judged['files'] }; diffClass?: ClassifiedDiff; preview?: PreviewOutcome; quality?: DiffQuality; properties?: PropertyRerun };
+export type CleanVerifyResult = VerifyResult & { sha: string; tree: string; commands?: readonly string[]; flaky?: FlakyTest[]; visual?: { proof: VisualProof; files: Judged['files'] }; diffClass?: ClassifiedDiff; preview?: PreviewOutcome; quality?: DiffQuality; properties?: PropertyRerun; criteria?: CriterionRun[] };
 
 /** A verdict on the commit: rejecting means there is none, an infrastructure failure the agent is not sent. */
 export type CleanVerifier = (req: CleanVerifyRequest) => Promise<CleanVerifyResult>;
@@ -253,12 +254,18 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     // Not there (a disk full, say), that run does not happen: the verdict stays the agent's.
     const withoutReady = onBase && (await checkoutBase(req, cloneDir, { dir: withoutDir, index: withoutIndex }, sha).then(() => true, () => false));
     let flaky: FlakyTest[] = [];
+    // Each command's report of its first run, and what the freeze maps each criterion to (ORC-550).
+    const reports: (string | undefined)[] = [];
+    const mapped = req.frozen?.criteriaTests;
+    const repoFiles = mapped?.length ? (await git.raw('ls-tree', '-r', '-z', '--name-only', sha)).split('\0').filter(Boolean) : [];
+    const inverted = await invertedTests(mapped ?? [], async (path) => (repoFiles.includes(path) ? git.raw('show', `${sha}:${path}`) : undefined));
     let preview: PreviewOutcome | undefined;
     let quality: DiffQuality | undefined;
     let properties: { rerun?: PropertyRerun; failures: VerifyFailure[] } | undefined;
     // Every verdict goes out through here: the proof, decided, with it.
     const verdict = (files: Judged['files'] = []): CleanVerifyResult => ({
       ok: !failures.length, failures, sha, tree, commands, ...(diffClass ? { diffClass } : {}),
+      ...(mapped?.length ? { criteria: criteriaRun(mapped, reports, repoFiles, inverted) } : {}),
       ...(flaky.length ? { flaky } : {}), ...(preview ? { preview } : {}), ...(quality ? { quality } : {}), ...(properties?.rerun ? { properties: properties.rerun } : {}),
       ...(proof ? { visual: { proof: files.length ? { ...proof, captures: files.map((f) => f.capture) } : proof, files } } : {}),
     });
@@ -303,7 +310,8 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       for (const [i, command] of commands.entries()) {
         const { line, runner, coverage } = tests.get(command)!;
         const run = reportRun(sandboxes, id, env);
-        const failed = await runAndRerun(command, runner, coverage ? firstWith(run, coverage.flags(`${coverageDir}/${i}`), lcovIn(sandboxes, id, `${coverageDir}/${i}`)) : run, standing, line);
+        const measuring = coverage ? firstWith(run, coverage.flags(`${coverageDir}/${i}`), lcovIn(sandboxes, id, `${coverageDir}/${i}`)) : run;
+        const failed = await runAndRerun(command, runner, mapped?.length ? keepingFirst(measuring, reports) : measuring, standing, line);
         if (failed) ran.push(failed);
       }
       const covered = [...new Set([...tests.values()].flatMap((t) => (t.coverage ? [t.coverage.language] : [])))];
@@ -386,6 +394,18 @@ export function reportRun(sandboxes: Boxes, id: string, env: Record<string, stri
     if (!runner) return run;
     const report = await sandboxes.exec(id, ['bash', '--norc', '-c', `[ -f ${f} ] && timeout ${REPORT_READ_S} head -c ${MAX_REPORT_BYTES} ${f}; rm -f ${f}`], { env });
     return report.stdout ? { ...run, report: report.stdout } : run;
+  };
+}
+
+/** `run`, the report of its first call kept in `reports`: the whole command's, before any rerun of its failing tests. */
+function keepingFirst(run: Run, reports: (string | undefined)[]): Run {
+  let first = true;
+  return async (line, runner) => {
+    const keep = first;
+    first = false;
+    const ran = await run(line, runner);
+    if (keep) reports.push(ran.report);
+    return ran;
   };
 }
 

@@ -24,6 +24,7 @@ The `Forge` port only reads. The factory's writes are separate, in `ForgeWriter`
 | Method | What it guarantees | Replayed |
 |---|---|---|
 | `ensurePr(repo, { branch, base, title, body, draft? })` | the branch's **open** PR, created if the branch has none, as a draft if requested; a closed or merged PR is not reused | returns the same PR, `deduplicated: true`; after a lost race (422), reads the open PR again |
+| `replacePrBlock(repo, n, marks, block)` (ORC-550) | what the PR's description holds from `marks[0]` to `marks[1]` replaced by `block`; a description without both is left alone | read first: a description that already holds `block` writes nothing |
 | `markPrReady(repo, n)` (ORC-125) | the PR leaves draft; the GraphQL mutation is the only way, the REST API does not allow it | read first: a PR already out of draft writes nothing |
 | `gitAccess(repo)` (ORC-125) | the repository URL and, **in the environment only**, the App token limited to that repository, for the factory's git; never given to a run | reads the token again (its cache) |
 | `upsertCheckRun(repo, { sha, name, externalId, status, … })` | the sha's check run carrying `externalId`, created or updated | updates the same check run, `deduplicated: true` |

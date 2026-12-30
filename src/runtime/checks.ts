@@ -18,11 +18,13 @@ import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
 import { cappedCommand, cappedExit, EnvironmentFailure, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
+import { criteriaStatuses, mappedCriteria, type CriterionRun, type CriterionStatus } from '../checks/criteria-tests.js';
+import { CRITERIA_MARKS, criteriaSection } from '../publish/describe.js';
 import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
 import { checkFrozen, FREEZE_CHECK, freezeTests, frozenChanges, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
 import { isTestFile } from '../checks/test-files.js';
 import { propertySupport, propertyTests } from '../checks/properties.js';
-import { approvedProperties } from '../core/spec.js';
+import { approvedCriteria, approvedProperties } from '../core/spec.js';
 import { captureArtifactId, scenarioPath } from '../checks/visual-proof.js';
 import { parseStatus } from '../adapters/workspace/git-workspaces.js';
 import { factoryDefault } from '../presets/factory-default.js';
@@ -30,7 +32,13 @@ import { DaemonBase, redBaseKey } from './daemon-base.js';
 import type { ProjectRuntime } from './daemon.js';
 
 /** A verdict on a commit: what ran on it, absent when it was found green before and nothing ran again. */
-type Verified = VerifyResult & { sha?: string | undefined; commands?: readonly string[]; visual?: CleanVerifyResult['visual']; flaky?: CleanVerifyResult['flaky']; diffClass?: CleanVerifyResult['diffClass']; quality?: CleanVerifyResult['quality']; properties?: CleanVerifyResult['properties'] };
+type Verified = VerifyResult & { sha?: string | undefined; commands?: readonly string[]; visual?: CleanVerifyResult['visual']; flaky?: CleanVerifyResult['flaky']; diffClass?: CleanVerifyResult['diffClass']; quality?: CleanVerifyResult['quality']; properties?: CleanVerifyResult['properties']; criteria?: CleanVerifyResult['criteria'] };
+
+/** The approved spec's criteria as `run` found their tests (ORC-550); undefined without an approved spec. */
+export function criteriaOf(t: TicketState, run: readonly CriterionRun[] | undefined): CriterionStatus[] | undefined {
+  const approved = approvedCriteria(t.spec);
+  return approved.length ? criteriaStatuses(approved, t.frozenTests?.criteriaTests ?? [], run) : undefined;
+}
 
 /** Why the red check runs nothing on a repository without a test command (ORC-495): the repository's to fix, named by its file and key. */
 const NO_TEST_COMMAND = `\`${REPO_CONFIG_PATH}\` on the default branch has no \`commands.test\`: the red check has no command to run the tests the step wrote. Declare it there, e.g. \`commands: { test: npm test }\`.`;
@@ -122,11 +130,11 @@ export abstract class DaemonChecks extends DaemonBase {
       const files = await diff.filesAtHead();
       const view = { ...diff, filesAtHead: async () => files };
       const properties = count ? propertyTests(t.ticketId, count, files) : [];
-      const criteria = t.spec?.approval ? (t.spec.spec.criteria?.length ?? 0) : 0;
+      const criteria = approvedCriteria(t.spec);
       const red = await checkRed(command, {
         ...diff, uncommitted, run: runTests, files: worktreeFiles,
         ...(count ? { properties: { ticketId: t.ticketId, count, atHead: properties } } : {}),
-        ...(criteria ? { criteria: { count: criteria, tests: output?.criteria_tests ?? [] } } : {}),
+        ...(criteria.length ? { criteria: { count: criteria.length, tests: output?.criteria_tests ?? [] } } : {}),
       });
       // The freeze (ORC-131) on the same commit: the step's tests and the harness, whatever the red's verdict.
       // ponytail: committed files only; a test left uncommitted is not frozen (verify reads commits once ORC-151 lands).
@@ -137,12 +145,15 @@ export abstract class DaemonChecks extends DaemonBase {
       // A correction of a frozen test conflict (ORC-499): the frozen files and harness it changed or deleted, which only a refreeze
       // takes in, read with the rest so that each one still there has its print.
       const old = t.frozenTests;
+      // The step's mapping (ORC-550), kept with the freeze for `verify` to read each criterion's tests from. Its files: the step's, and those frozen before.
+      const criteriaTests = mappedCriteria(criteria, output?.criteria_tests ?? [], [...tests, ...Object.keys(old?.files ?? {})]);
+      const mapping = criteriaTests.length ? { criteriaTests } : {};
       if (old && t.frozenConflict?.report !== undefined) {
         const frozenTouched = (await frozenChanges(old, view)).map((c) => c.path);
-        return { ...red, frozen: await freezeTests([...taken, ...frozenTouched], view), frozenTouched };
+        return { ...red, frozen: { ...(await freezeTests([...taken, ...frozenTouched], view)), ...mapping }, frozenTouched };
       }
       const read = await freezeTests(taken, view);
-      return { ...red, frozen: old ? newTestsOnly(read) : read };
+      return { ...red, frozen: { ...(old ? newTestsOnly(read) : read), ...mapping } };
     } catch (err) {
       if (isRepoConfigFault(err)) return { verified: false, cause: 'repo_config', command: '', exitCode: null, detail: err.message };
       return { verified: false, cause: 'infra', command: '', exitCode: null, detail: `The red check could not run: ${(err as Error).message}` };
@@ -421,13 +432,35 @@ export abstract class DaemonChecks extends DaemonBase {
     this.withSlot(project, t.ticketId, job.queue, c.runId, (now) =>
       this.submitVerdict(project, now, c.runId, job, async () => {
         try {
-          return await this.cleanCheck(project, now, c.runId, job, { head });
+          const res = await this.cleanCheck(project, now, c.runId, job, { head });
+          // The open PR shows the pushed commit now (ORC-550), green or not: nothing else publishes it.
+          const criteria = res.criteria && criteriaOf(now, res.criteria);
+          // Not a check overtaken meanwhile (a newer push, a publication): its verdict is dropped, and its list would be stale.
+          const awaited = async () => (await this.ticket(project.id, now.ticketId)).verifyingRunId === c.runId;
+          if (criteria && now.prNumber !== undefined && now.prState === 'OPEN' && (await awaited())) await this.showCriteria(project, now.prNumber, res.sha, criteria);
+          return res;
         } finally {
           // The check's own folder: no run purges it.
           if (this.d.runsDir) await rm(join(this.d.runsDir, c.runId), { recursive: true, force: true }).catch(() => {});
         }
       }),
     );
+  }
+
+  /**
+   * The block of the acceptance criteria rewritten on an open PR (ORC-550), the rest of its description left as it is. Best
+   * effort, as the checks: the next `verify` writes it again.
+   */
+  protected async showCriteria(project: ProjectRuntime, prNumber: number, sha: string, criteria: readonly CriterionStatus[]): Promise<void> {
+    const writer = this.d.forgeWriter;
+    if (!writer) return;
+    try {
+      const block = criteriaSection(criteria, sha);
+      await this.policy.vet(block, 'pr.criteria');
+      await writer.replacePrBlock(project.github, prNumber, CRITERIA_MARKS, block);
+    } catch (err) {
+      this.log('warn', `${project.id}: acceptance criteria not written on PR #${prNumber}: ${(err as Error).message}`);
+    }
   }
 
   /**
@@ -471,7 +504,7 @@ export abstract class DaemonChecks extends DaemonBase {
     }
     await this.submitResult(
       res.ok
-        ? { ...base, type: 'verify.passed', payload: { ...payload, ...(res.sha ? { sha: res.sha } : {}), ...(res.commands ? { commands: res.commands } : {}), ...(output ? { output } : {}), ...(res.visual ? { visualProof: res.visual.proof } : {}), ...(res.flaky ? { flaky: res.flaky } : {}), ...(res.diffClass ? { diffClass: res.diffClass } : {}), ...(res.quality ? { quality: res.quality } : {}), ...(res.properties ? { properties: res.properties } : {}) } }
+        ? { ...base, type: 'verify.passed', payload: { ...payload, ...(res.sha ? { sha: res.sha } : {}), ...(res.commands ? { commands: res.commands } : {}), ...(output ? { output } : {}), ...(res.visual ? { visualProof: res.visual.proof } : {}), ...(res.flaky ? { flaky: res.flaky } : {}), ...(res.diffClass ? { diffClass: res.diffClass } : {}), ...(res.quality ? { quality: res.quality } : {}), ...(res.properties ? { properties: res.properties } : {}), ...(res.criteria ? { criteria: res.criteria } : {}) } }
         : { ...base, type: 'verify.failed', payload: { ...payload, failures: res.failures.map((f) => ({ ...f, output: logExcerpt(f.output) })), ...(res.tree ? { tree: res.tree } : {}), ...(res.flaky ? { flaky: res.flaky } : {}), ...(res.properties ? { properties: res.properties } : {}) } },
     );
   }
