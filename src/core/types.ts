@@ -414,7 +414,8 @@ export interface EventPayloads {
   'effect.done': EffectResultPayload;
   /** An outbox effect that failed on its last attempt (ORC-150): the ticket is blocked. */
   /** `queued`: a dead `settle` whose pending job the queue holds, read before its decision (ORC-359): nothing is lost, nothing blocked. */
-  'effect.failed': EffectResultPayload & { error: string; queued?: true };
+  /** `askedBy`: a dead `start_run`'s asker, told why (ORC-540). */
+  'effect.failed': EffectResultPayload & { error: string; queued?: true; askedBy?: string };
   /** An event whose decision threw, set aside in `dead_letter` (ORC-175): the ticket is blocked. */
   /** `refused`: the store refused the event, this notice goes to the project holding the ticket (ORC-316). */
   'dead_letter.added': { eventId: string; eventType: string; error: string; failures: number; attempts?: number; refused?: { projectId: string; linearSessionId?: string } };
@@ -510,9 +511,10 @@ export type DecidedEvent =
 
 /**
  * A dev start kept for when the slot frees. `sensitivePaths`: those its start was decided with; the launch
- * adds them when what the run reads then is untrusted (I12, ORC-274).
+ * adds them when what the run reads then is untrusted (I12, ORC-274). `askedBy`: the session of the human who asked for it,
+ * told if its launch is refused (ORC-540).
  */
-export type PendingJob = { job: string; input?: InputKind; inputText?: string; resume?: boolean; sensitivePaths?: readonly string[]; relaunchOf?: string };
+export type PendingJob = { job: string; input?: InputKind; inputText?: string; resume?: boolean; sensitivePaths?: readonly string[]; relaunchOf?: string; askedBy?: string };
 
 /** Facts the daemon records around an effect it carried out, applied to the ticket by `reduce`. */
 export type ShellEvent =

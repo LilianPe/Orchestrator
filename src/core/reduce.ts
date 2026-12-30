@@ -31,6 +31,7 @@ export function pendingOf(start: PendingJob): PendingJob {
     ...(start.resume ? { resume: true } : {}),
     ...(start.sensitivePaths?.length ? { sensitivePaths: [...start.sensitivePaths] } : {}),
     ...(start.relaunchOf ? { relaunchOf: start.relaunchOf } : {}),
+    ...(start.askedBy ? { askedBy: start.askedBy } : {}),
   };
 }
 
@@ -40,7 +41,7 @@ export const heldByOther = (t: TicketState, now: number, runId?: string): Ticket
 
 /** The same pending job, every field of it (ORC-339): a store's JSON may keep the keys in another order. */
 export const samePending = (a: PendingJob | undefined, b: PendingJob | undefined): boolean =>
-  !!a && !!b && isDeepStrictEqual(pendingOf(a), pendingOf(b));
+  !!a && !!b && isDeepStrictEqual({ ...pendingOf(a), askedBy: undefined }, { ...pendingOf(b), askedBy: undefined });
 
 /** The start of the active run goes with it, when it had one: a ticket that never held one keeps its shape. */
 const ended = (t: TicketState, active: boolean): Partial<TicketState> => (active && t.activeStart ? { activeStart: undefined } : {});

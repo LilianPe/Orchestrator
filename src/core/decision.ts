@@ -18,7 +18,7 @@ export type Effect =
    * agent's; true on the start of a relaunch the wait kept (`blockers.done`). The rework measure reads it. Absent on any other
    * start, and on a row decided before.
    */
-  | { kind: 'start_run'; job: string; input?: InputKind; inputText?: string; linearSessionId?: string; resume?: boolean; sensitivePaths?: readonly string[]; relaunchOf?: string; relaunches?: boolean }
+  | { kind: 'start_run'; job: string; input?: InputKind; inputText?: string; linearSessionId?: string; resume?: boolean; sensitivePaths?: readonly string[]; relaunchOf?: string; relaunches?: boolean; askedBy?: string }
   /** Without linearSessionId: stop the ticket's dev work. With it: stop only the runs of that (question) session. */
   | { kind: 'stop_run'; linearSessionId?: string }
   /**

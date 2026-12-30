@@ -158,6 +158,8 @@ export interface QueueItem {
   sensitivePaths?: readonly string[];
   /** The lost attempt whose step it starts again (ORC-220). */
   relaunchOf?: string;
+  /** The session that asked for it, told if its launch is refused (ORC-540). */
+  askedBy?: string;
   priority: number;
   enqueuedAt: number;
   /**
@@ -342,7 +344,9 @@ export function effectResult(
 ): FactoryEvent {
   const base: EffectResultPayload = { effectId: row.id, kind: row.effect.kind, eventId: row.eventId, attempts: row.attempts, ...outcome };
   const head = { ...TRUSTED, id: `effect:${row.id}`, at, projectId: row.projectId, ...(row.ticketId === undefined ? {} : { ticketId: row.ticketId }) };
-  return error === undefined ? { ...head, type: 'effect.done', payload: base } : { ...head, type: 'effect.failed', payload: { ...base, error } };
+  if (error === undefined) return { ...head, type: 'effect.done', payload: base };
+  const askedBy = row.effect.kind === 'start_run' ? (row.effect.askedBy ?? row.effect.linearSessionId) : undefined;
+  return { ...head, type: 'effect.failed', payload: { ...base, error, ...(askedBy ? { askedBy } : {}) } };
 }
 
 /**

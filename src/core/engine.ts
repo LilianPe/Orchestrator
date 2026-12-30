@@ -746,6 +746,7 @@ function stuckPending(out: Decision, ticket: TicketState, workflow: Workflow, { 
     return out;
   }
   const reason = `Error: the pending ${pending.job} could not be started: ${error}`;
+  if (pending.askedBy) out.effects.push({ kind: 'activity', type: 'response', body: reason, linearSessionId: pending.askedBy });
   return block(out, workflow, {
     kind: 'stuck',
     reason,
@@ -1029,8 +1030,11 @@ function blockersDone(out: Decision, event: FactoryEvent<'blockers.done'>, ticke
   const startable = !!ticket && waitStartsFrom(ticket);
   if (!ticket || !start || !job || !startable || refusesDevWork(ticket, job) || (ticket.blocked && !lifting) || ticket.activeRunId || ticket.verifyingRunId) {
     out.trace.push('blockers.done: the ticket no longer waits, nothing started');
-    // The ack of the relaunch said it would resume: the human hears it will not.
-    if (lifting) out.effects.push({ kind: 'activity', type: 'thought', body: LIFT_DROPPED });
+    // The ack of the relaunch said it would resume: the human hears it will not. Asked from another thread than the ticket's
+    // session, it is said there, which ends it (ORC-540).
+    const thread = start?.askedBy !== ticket?.linearSessionId ? start?.askedBy : undefined;
+    if (thread) out.effects.push({ kind: 'activity', type: 'response', body: lifting ? LIFT_DROPPED.replace('Reply here', 'Reply on the ticket') : WAIT_DROPPED, linearSessionId: thread });
+    else if (lifting) out.effects.push({ kind: 'activity', type: 'thought', body: LIFT_DROPPED });
     return out;
   }
   const starting = { kind: 'activity', type: 'thought', body: `Nothing blocks this ticket any more (${event.payload.blockers.join(', ')} done or no longer linked): starting.` } as const;
@@ -1057,6 +1061,7 @@ function blockersDone(out: Decision, event: FactoryEvent<'blockers.done'>, ticke
 }
 
 const LIFT_DROPPED = 'The tickets this one waited for are done, but it moved on meanwhile: it stays blocked, and nothing resumes. Reply here to resume it.';
+const WAIT_DROPPED = 'The tickets this one waited for are done, but it moved on meanwhile: nothing starts.';
 
 /** A run, its check or a job waiting to start: the work whose end is the ticket's next step boundary. */
 const workInFlight = (t: TicketState): boolean => !!(t.activeRunId || t.verifyingRunId || t.pendingJob);
@@ -1130,6 +1135,12 @@ export const isOpenPr = (ticket: TicketState | undefined, number: number): ticke
 /** `headSha`, when the source names it, is a head a push left behind since (ORC-466): its verdict says nothing of the PR. */
 export const isLeftHead = (ticket: TicketState, headSha: string | undefined): boolean => !!headSha && !!ticket.leftHeads?.includes(headSha);
 
+/** The session a human delegates or writes in: what they ask to start is followed there. */
+function askingSession(event: FactoryEvent): string | undefined {
+  if (event.type !== 'ticket.delegated' && event.type !== 'session.mentioned' && event.type !== 'session.prompted') return undefined;
+  return event.payload.linearSessionId;
+}
+
 /**
  * Starts `job`, unless the ticket is delivered (traced only). Every `start_run` of `decide` goes through here, so the rule
  * applies whatever branch starts the run.
@@ -1142,7 +1153,9 @@ function startRun(out: Decision, event: FactoryEvent, ticket: TicketState | unde
   const taint = runTaint(event, ticket, run.input ?? job.input);
   // A human message's start says whether it relaunches the ticket's work, read by the rework measure (ORC-440): not the answer agent's.
   const relaunch = MESSAGES.has(event.type) ? { relaunches: job.queue !== 'questions' } : {};
-  const effect: StartRun = { kind: 'start_run', job: job.name, ...run, ...relaunch };
+  // Dev work runs in the ticket's session: its start keeps the asker's, where a refusal at launch is said (ORC-540).
+  const askedBy = job.queue === 'dev' && !run.linearSessionId ? askingSession(event) : undefined;
+  const effect: StartRun = { kind: 'start_run', job: job.name, ...run, ...relaunch, ...(askedBy ? { askedBy } : {}) };
   out.effects.push(taint === 'untrusted' ? { ...effect, sensitivePaths: SENSITIVE_PATHS } : effect);
 }
 
@@ -1666,7 +1679,7 @@ function resumedJob(reply: boolean, ticket: TicketState | undefined, workflow: W
  * not start it, `stuckPending`). Only a reply lifts that block, by starting the job at once, or a debounce armed before it.
  * Read by its kind: another block on that job (the red-CI bound on a `fix-ci` kept pending) is not lifted (ORC-360).
  */
-function strandedPending(ticket: TicketState | undefined, workflow: Workflow): PendingJob | undefined {
+export function strandedPending(ticket: TicketState | undefined, workflow: Workflow): PendingJob | undefined {
   const pending = ticket?.pendingJob;
   if (!pending || !ticket.blocked || ticket.blockedJob !== pending.job || ticket.blockKind !== 'stuck' || ticket.activeRunId || ticket.verifyingRunId) return undefined;
   return workflow.jobs[pending.job] ? pending : undefined;
@@ -1676,13 +1689,13 @@ function strandedPending(ticket: TicketState | undefined, workflow: Workflow): P
 const repliesToBlock = (event: FactoryEvent, ticket: TicketState | undefined): boolean => !!ticket?.blocked && (REPLIES.has(event.type) || mentionAnswersBlock(event, ticket));
 
 /**
- * A mention on a blocked ticket answers the block as a reply does (ORC-415): a question asked there would otherwise lift the
- * block for its answer alone, the blocked step never resumed; an instruction resumes it as an instruction reply does (ORC-426).
- * Not on a ticket no longer delegated, which no reply resumes (its question is answered, its block kept), nor a command, which
- * relaunches nothing.
+ * A mention on a blocked ticket answers the block as a reply does (ORC-415): an instruction resumes the blocked step as an
+ * instruction reply does (ORC-426). Not a question (ORC-540): a ping asks without answering, unlike a reply in the ticket's
+ * session or on the ticket, so it is answered and the block kept. Nor on a ticket no longer delegated, which no reply resumes,
+ * nor a command, which relaunches nothing.
  */
 const mentionAnswersBlock = (event: FactoryEvent, ticket: TicketState | undefined): boolean =>
-  event.type === 'session.mentioned' && !!ticket?.blocked && ticket.delegated && event.payload.kind !== 'command';
+  event.type === 'session.mentioned' && !!ticket?.blocked && ticket.delegated && event.payload.kind !== 'command' && event.payload.kind !== 'question';
 
 /**
  * A reply to a block written on the ticket, a comment (ORC-196) or a mention (ORC-415): under the right to relaunch it, then
@@ -1711,7 +1724,7 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
   // Off the ticket with this decision: the start it makes is the outbox's now, at least once.
   out.events.push({ type: 'pending.cleared', job: pending });
   // A round was counted when it was decided; a human reply gave the rounds back (`unblock`): this start is the first of the new ones (ORC-190).
-  if (relaunchedByHuman(event, ticket)) humanRound(out, ticket, workflow, job, () => startAs(out, event, ticket, job, pending));
+  if (relaunchedByHuman(event, ticket)) humanRound(out, ticket, workflow, job, () => startAs(out, event, ticket, job, askedAgain(pending, event)));
   else startAs(out, event, ticket, job, pending);
   return out;
 }
@@ -1721,9 +1734,17 @@ function startPending(out: Decision, event: FactoryEvent, ticket: TicketState, w
  * made in place of the wait's start once they are done, with the block's lift (`blockersDone`); a human gives the bounds back now.
  */
 function liftOnWait(out: Decision, event: FactoryEvent, ticket: TicketState, lift: PendingJob): void {
-  if (relaunchedByHuman(event, ticket)) giveBoundsBack(out, ticket);
-  out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift } } });
+  const human = relaunchedByHuman(event, ticket);
+  if (human) giveBoundsBack(out, ticket);
+  const kept = human ? askedAgain(lift, event) : lift;
+  out.events.push({ type: 'ticket.patched', patch: { waitingOn: { ...waitStart(ticket.waitingOn!), lift: kept } } });
   out.trace.push(`${LIFT_ON_WAIT}: ${lift.job}`);
+}
+
+/** A pending job a human relaunches is asked from where they do it: an earlier session was answered by the block, a comment has none (ORC-540). */
+function askedAgain({ askedBy: _, ...pending }: PendingJob, event: FactoryEvent): PendingJob {
+  const askedBy = askingSession(event);
+  return askedBy ? { ...pending, askedBy } : pending;
 }
 
 /** Starts `job` as `pending` was set aside: its input and its restrictions. */
@@ -2158,7 +2179,7 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   if (event.type === 'session.prompted' && kind === 'command') return;
   const delegation = event.type === 'ticket.delegated';
   const plan = delegation && out.effects.some((e) => e.kind === 'start_run');
-  // A mention that asks a question keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
+  // A mention keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
   const body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
   out.effects.unshift({
     kind: 'ack',
@@ -2754,9 +2775,16 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
         return out;
       }
       const reason = `Error: ${error}`;
+      // A start that died on a ticket blocked already (a question, or blocked since) leaves that block (ORC-540).
+      if (event.payload.askedBy && ticket.blocked) {
+        out.effects.push({ kind: 'activity', type: 'response', body: reason, linearSessionId: event.payload.askedBy });
+        return out;
+      }
       out.events.push({ type: 'ticket.blocked', reason, kind: 'infra' });
       // The error notice of a failed effect is not noticed again when it fails too: the tracker may be what fails.
       if (!eventId.startsWith('effect:')) out.effects.push({ kind: 'block_comment', block: blockFacts({ reason, step: stepOf(workflow, ticket.activeJob ?? kind), tried: [`The effect ${kind}, ${event.payload.attempts} times.`] }) });
+      // A start that died never reached its launch's own notice (ORC-540).
+      if (event.payload.askedBy) out.effects.push({ kind: 'activity', type: 'response', body: reason, linearSessionId: event.payload.askedBy });
       return out;
     }
     case 'pr.merged':
