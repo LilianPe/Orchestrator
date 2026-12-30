@@ -2688,7 +2688,18 @@
             "files": {
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
-            "rules": 2
+            "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ]
           },
           "output": {
             "status": "done",
@@ -2850,6 +2861,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -2965,6 +2987,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3043,6 +3076,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3152,6 +3196,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3230,6 +3285,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3339,6 +3405,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3417,6 +3494,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3539,6 +3627,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3617,6 +3716,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3741,6 +3851,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3815,6 +3936,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3920,6 +4052,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -3994,6 +4137,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4112,6 +4266,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4186,6 +4351,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4313,6 +4489,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4386,6 +4573,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4490,6 +4688,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4563,6 +4772,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4667,6 +4887,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4740,6 +4971,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4844,6 +5086,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -4917,6 +5170,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -5022,6 +5286,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -5095,6 +5370,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -5206,6 +5492,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -5279,6 +5576,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -5386,6 +5694,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
@@ -5467,6 +5786,17 @@
               "src/export.test.ts": "6a760a3ff985a018286d150cb090ea44d892b77ffc05a28d4bcaf4dabf5696a0"
             },
             "rules": 2,
+            "criteriaTests": [
+              {
+                "criterion": "Given 2 audits, when I click CSV, then a file of 3 lines downloads.",
+                "tests": [
+                  {
+                    "file": "src/export.test.ts",
+                    "name": "exports"
+                  }
+                ]
+              }
+            ],
             "criteria": [
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]

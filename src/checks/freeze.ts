@@ -2,6 +2,7 @@
 // wrote and the harness that runs them; from then on, any change to one of them blocks `factory/tests-gelés`, whoever
 // made it (the agent or a human commit), until a maintainer's `/refreeze`. Blocking from the first ticket.
 import { createHash } from 'node:crypto';
+import type { FrozenCriterionTests } from './criteria-tests.js';
 import { mdCode } from './markdown.js';
 import { fileName, isTestHarnessFile, normalizePath } from './test-files.js';
 import { isTable, parseToml } from './toml.js';
@@ -24,6 +25,8 @@ export interface FrozenTests {
   rules?: number;
   /** The acceptance criteria of the approved spec the tests were frozen with (ORC-212): the contract they hold the code to. */
   criteria?: readonly string[];
+  /** The tests the `tests` step named for each criterion (ORC-502), what `verify` reads the state of each one from (ORC-550). */
+  criteriaTests?: readonly FrozenCriterionTests[];
   /** The answers to the `clarify` questions the tests were frozen with (ORC-210): what the tests hold the code to, as decided. */
   decisions?: readonly ClarifyAnswer[];
   /**

@@ -1455,6 +1455,17 @@ describe('flaky tests in verify (ORC-164)', () => {
     return setup({ commands: ['node bin/vitest run'], ...over }, undefined, { 'bin/vitest': fakeVitest(state, plan) });
   };
 
+  it('says of each frozen criterion whether its tests ran and passed, from the report of a green run (ORC-550)', async () => {
+    const criteriaTests = [
+      { criterion: 'sums the cart', tests: [{ file: 'src/a.test.ts', name: 'cart sum' }] },
+      { criterion: 'empties the cart', tests: [{ file: 'src/a.test.ts', name: 'cart empty' }] },
+    ];
+    const { req } = withVitest({ head: { 'cart sum': ['passed'] }, base: {} }, { frozen: { sha: 'x', files: {}, criteriaTests } });
+    const res = await runCleanVerify(req);
+    expect(res.ok).toBe(true);
+    expect(res.criteria).toEqual([{ criterion: 'sums the cart', outcome: 'passed' }, { criterion: 'empties the cart', outcome: 'not_run', test: { file: 'src/a.test.ts', name: 'cart empty' } }]);
+  });
+
   it('criteria 1 and 2: reruns a failing test once on the commit and once on the base, each in its sandbox, the cause of each attempt recorded', async () => {
     // `cart sum` passes on the base: the commit broke it, so the failure is the agent's (ORC-501).
     const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart sum': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'], 'cart sum': ['passed'] } });

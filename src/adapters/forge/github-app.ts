@@ -7,7 +7,7 @@ import { openPullRequests, recentRepoBranches, repoBranches } from './active-wor
 import { mergedPullRequests } from './merged-prs.js';
 import { unresolvedReviewFeedback, type GraphQl } from './review-threads.js';
 import type { RepoPermission, RepoPermissions } from '../roles/types.js';
-import { ARTIFACTS_BRANCH, ArtifactsRefused, isFactoryCheck, NoCommitsBetween, ReviewLinesRefused, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type LinkedPr, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type PullRequestView, type ReviewRequest } from './types.js';
+import { ARTIFACTS_BRANCH, ArtifactsRefused, isFactoryCheck, NoCommitsBetween, ReviewLinesRefused, withPrBlock, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type LinkedPr, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type PullRequestView, type ReviewRequest } from './types.js';
 
 export interface GitHubRepoRef {
   owner: string;
@@ -736,6 +736,15 @@ export class GitHubAppForge extends GitHubAppAuth implements Forge, ForgeWriter,
       }
       throw err;
     }
+  }
+
+  async replacePrBlock(github: string, number: number, marks: readonly [string, string], block: string): Promise<void> {
+    const repo = repoRef(github);
+    const token = await this.installationToken(repo);
+    const url = `${repoApi(repo)}/pulls/${number}`;
+    const pr = await this.read('GET', url, token, isRecord, 'a pull request');
+    const body = typeof pr.body === 'string' ? withPrBlock(pr.body, marks, block) : undefined;
+    if (body !== undefined) await this.call('PATCH', url, token, { body });
   }
 
   /** The REST API cannot do it: only this GraphQL mutation takes a PR out of draft. Read first: a PR already out writes nothing. */

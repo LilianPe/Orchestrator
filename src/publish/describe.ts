@@ -1,3 +1,4 @@
+import type { CriterionStatus } from '../checks/criteria-tests.js';
 import { mdCode } from '../checks/markdown.js';
 import type { PropertyRerun } from '../checks/property-runs.js';
 import type { VisualProof } from '../checks/visual-proof.js';
@@ -38,6 +39,8 @@ export interface PrFacts {
   lookFirst?: readonly string[];
   /** The property tests `verify` ran again with the factory's runs and seed (ORC-261). */
   properties?: PropertyRerun;
+  /** Each criterion of the approved spec and its state (ORC-550): absent without an approved spec. */
+  criteria?: readonly CriterionStatus[];
 }
 
 /**
@@ -45,7 +48,7 @@ export interface PrFacts {
  * ORC-183 (the AI review) adds its findings once the PR is open: their section goes between `Where to look first` and
  * `Evidence`, the one place this order may grow.
  */
-export const PR_SECTIONS = ['Why', 'What changes', 'Assumptions', 'Risks', 'Untested', 'Trusted without verification', 'Where to look first', 'Evidence'] as const;
+export const PR_SECTIONS = ['Why', 'What changes', 'Assumptions', 'Risks', 'Untested', 'Acceptance criteria', 'Trusted without verification', 'Where to look first', 'Evidence'] as const;
 
 const NONE = '_None stated._';
 const NO_RESULT = '_The agent returned no structured result: nothing of what it wrote is published._';
@@ -72,12 +75,18 @@ const linkUrl = (url: string): string => url.replace(/[\s()<>[\]]/g, (c) => (c =
  * or a path and a name, which `readQuality` clips to 120 characters.
  */
 export const MEASURE_ROOM = 700;
+/** The least the acceptance criteria are given (ORC-550): enough for the numbers of 20 criteria not verified. */
+export const CRITERIA_ROOM = 700;
+/** The most they take on a PR already open, whose body is not composed again. */
+const CRITERIA_MAX = 4_000;
+/** Around the block a later `verify` replaces on an open PR (ORC-550): no agent's text can hold one, its `<` being escaped. */
+export const CRITERIA_MARKS = ['<!-- factory:criteria -->', '<!-- /factory:criteria -->'] as const;
 /**
  * What the factory's own facts may add to a description past the agent's fields: the ticket's id, the commands `verify` ran, the
- * captures, six links of about 175 characters each (ORC-407), and the measure (`MEASURE_ROOM`). `submit_result` keeps the agent's
+ * captures, six links of about 175 characters each (ORC-407), the measure (`MEASURE_ROOM`) and the criteria (`CRITERIA_ROOM`). `submit_result` keeps the agent's
  * part under the cap of a PR body by this much (`publishedSizeIssues`).
  */
-export const FACTS_ROOM = 2_500 + MEASURE_ROOM;
+export const FACTS_ROOM = 2_500 + MEASURE_ROOM + CRITERIA_ROOM;
 const bullets = (items: readonly string[]): string => (items.length ? items.map((i) => `- ${i}`).join('\n') : NONE);
 /** The tests the agent says it added, the same in the PR and in the recap. */
 const testsList = (o: Pick<AgentOutput, 'tests_added'>): string => bullets(o.tests_added.map((t) => mdCode(entry(t))));
@@ -145,6 +154,47 @@ function evidence(o: AgentOutput | undefined, f: PrFacts): string {
   return parts.join('\n\n');
 }
 
+const criterionTest = (t: { file: string; name: string }) => `${mdCode(entry(clip(t.name, 80)))} (${mdCode(entry(clip(t.file, 80)))})`;
+
+/** Why a criterion is not verified, naming the test at stake when `named`. */
+function unverified({ outcome, test }: CriterionStatus, named: boolean): string {
+  if (outcome === 'no_test') return 'no test names it';
+  if (outcome === 'no_report') return '`verify` read no test report';
+  return `${named && test ? criterionTest(test) : 'its test'} ${outcome === 'failed' ? 'failed' : 'did not run'}`;
+}
+
+/**
+ * The state of each acceptance criterion on `sha` (ORC-550), between `CRITERIA_MARKS`: one line when all are verified,
+ * otherwise one per criterion, shortened to fit `room`, down to the numbers of those that are not.
+ */
+export function criteriaSection(criteria: readonly CriterionStatus[], sha: string, room = CRITERIA_MAX): string {
+  const commit = mdCode(sha.slice(0, 12));
+  const marked = (text: string) => `${CRITERIA_MARKS[0]}\n${text}\n${CRITERIA_MARKS[1]}`;
+  const verified = criteria.filter((c) => c.outcome === 'passed').length;
+  if (verified === criteria.length) {
+    return marked(criteria.length === 1 ? `The acceptance criterion is verified: its tests passed on ${commit}.` : `All ${criteria.length} acceptance criteria are verified: their tests passed on ${commit}.`);
+  }
+  const listed = (max: number, named: boolean) =>
+    marked(
+      `Read by the factory on ${commit}, from the tests of each criterion and the reports of \`verify\`:\n\n${criteria
+        .map((c, i) => {
+          const state = c.outcome !== 'passed' ? `**Not verified**, ${unverified(c, named)}` : `**Verified**${named && c.tests[0] ? ` by ${criterionTest(c.tests[0])}` : ''}`;
+          return `${i + 1}. ${state}: ${entry(clip(oneLine(c.criterion), max))}`;
+        })
+        .join('\n')}`,
+    );
+  for (const [max, named] of [[200, true], [60, false]] as const) {
+    const text = listed(max, named);
+    if (text.length <= room) return text;
+  }
+  const reasons = new Map<string, number[]>();
+  criteria.forEach((c, i) => {
+    if (c.outcome !== 'passed') reasons.set(unverified(c, false), [...(reasons.get(unverified(c, false)) ?? []), i + 1]);
+  });
+  const numbers = [...reasons].map(([why, ns]) => `${ns.join(', ')} (${why})`).join('; ');
+  return marked(`${verified} of ${criteria.length} acceptance criteria verified on ${commit}. Not verified: ${numbers}.`);
+}
+
 /**
  * The PR's title and body (ORC-195), composed by the factory in the reviewer's fixed order (`PR_SECTIONS`) from the structured
  * output (`submit_result`) and the factory's own facts, never copied from the agent's free text. Pure: the `OutputPolicy`
@@ -161,12 +211,16 @@ export function describePr(o: AgentOutput | undefined, f: PrFacts): { title: str
     Assumptions: agent((r) => list(r.assumptions)),
     Risks: agent((r) => list(r.risks)),
     Untested: agent((r) => list(r.untested)),
+    // Written last, in the room the rest of the body leaves.
+    'Acceptance criteria': '',
     // The approved spec's section (ORC-212), as the agent carries it: ORC-212 may hand the spec's own once it keeps it.
     'Trusted without verification': agent((r) => list(r.trusted ?? [])),
     'Where to look first': [agent((r) => bullets(r.review_hints.map((h) => `${mdCode(entry(h.file))}: ${entry(h.reason)}`))), ...(f.lookFirst?.length ? [`**Measured by the factory** (\`factory/qualité-diff\`):\n${bullets(f.lookFirst)}`] : [])].join('\n\n'),
     Evidence: evidence(o, f),
   };
-  return { title: prTitle(f), body: [`Ticket: ${f.ticketId}`, ...PR_SECTIONS.map((s) => `## ${s}\n\n${text[s]}`)].join('\n\n') };
+  const body = () => [`Ticket: ${f.ticketId}`, ...PR_SECTIONS.map((s) => `## ${s}\n\n${text[s]}`)].join('\n\n');
+  text['Acceptance criteria'] = f.criteria?.length ? criteriaSection(f.criteria, f.sha, Math.max(CRITERIA_ROOM, OUTPUT_LIMITS.text - body().length)) : '_No approved spec: no acceptance criterion to check._';
+  return { title: prTitle(f), body: body() };
 }
 
 /** One attempt of the ticket as the recap reads it: its measure (ORC-223), never its text. */

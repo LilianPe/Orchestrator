@@ -4,6 +4,7 @@ import type { BlockKind } from './block-cause.js';
 import type { ClassifiedDiff } from './diff-class.js';
 import type { StoredEvent } from './upcast.js';
 import type { SpecVersion } from './spec.js';
+import type { CriterionRun } from '../checks/criteria-tests.js';
 import type { FlakyTest } from '../checks/flaky.js';
 import type { FrozenTests } from '../checks/freeze.js';
 import type { RedCause } from '../checks/red.js';
@@ -378,7 +379,7 @@ export interface EventPayloads {
   /** `visualProof`: what `verify` decided and took of the visual proof (ORC-176), the captures by their hash. */
   /** `flaky`: the failing tests `verify` reran (ORC-164), with the cause of each attempt; on a pass, only indicative ones. */
   /** `diffClass`: the class of the diff of `sha` against the default branch (ORC-198); absent on a commit found green again, or before ORC-198. */
-  'verify.passed': { runId: string; job: string; output?: AgentOutput; red?: RedCause; frozen?: FrozenTests; frozenTouched?: readonly string[]; sha?: string; commands?: readonly string[]; visualProof?: VisualProof; flaky?: FlakyTest[]; diffClass?: ClassifiedDiff; quality?: DiffQuality; properties?: PropertyRerun };
+  'verify.passed': { runId: string; job: string; output?: AgentOutput; red?: RedCause; frozen?: FrozenTests; frozenTouched?: readonly string[]; sha?: string; commands?: readonly string[]; visualProof?: VisualProof; flaky?: FlakyTest[]; diffClass?: ClassifiedDiff; quality?: DiffQuality; properties?: PropertyRerun; criteria?: readonly CriterionRun[] };
   /** `tree`: fingerprint of the content checked when the check failed: the commit's tree in a clean check, absent outside git (ORC-187). */
   'verify.failed': { runId: string; job: string; failures: VerifyFailure[]; tree?: string; red?: RedCause; frozen?: FrozenTests; frozenTouched?: readonly string[]; flaky?: FlakyTest[]; properties?: PropertyRerun };
   /**
@@ -485,7 +486,7 @@ export type DecidedEvent =
   | { type: 'ticket.unblocked' }
   | {
       type: 'ticket.patched';
-      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob'>>;
+      patch: Partial<Pick<TicketState, 'verifyAttempts' | 'redAttempts' | 'repeatedFailure' | 'ciFixAttempts' | 'prNumber' | 'prUrl' | 'prChecks' | 'prState' | 'linearSessionId' | 'initiatorId' | 'leaseRelaunches' | 'cutRelaunches' | 'frozenTests' | 'verifiedSha' | 'diffClass' | 'awaitingRepo' | 'owedMove' | 'usageRelaunches' | 'usageAsks' | 'size' | 'risk' | 'visualProof' | 'clarify' | 'decisions' | 'waitingOn' | 'spec' | 'specCheckReturns' | 'specChanges' | 'frozenConflict' | 'reviewSha' | 'reviewBlocking' | 'contested' | 'humanReviewRounds' | 'reuse' | 'assumed' | 'nextJob' | 'criteriaRun'>>;
     }
   | { type: 'feedback.appended'; item: FeedbackItem }
   /**
@@ -627,6 +628,8 @@ export interface TicketState {
   verifyingRunId?: string;
   /** The last commit `verify` found green (ORC-151): nothing else is published. Absent before it. */
   verifiedSha?: string;
+  /** What the last green `verify` that ran read of each criterion's tests (ORC-550), and its commit. */
+  criteriaRun?: { sha: string; results: readonly CriterionRun[] };
   /** The class of the diff of `verifiedSha` against the default branch (ORC-198), as `verify` read it. Absent before ORC-198, null for a commit verified without one. */
   diffClass?: ClassifiedDiff | null;
   /**

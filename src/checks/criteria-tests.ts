@@ -60,6 +60,10 @@ export async function unmappedCriteria(count: number, mapping: readonly Criterio
 /** Whether a report's test name is the step's named test: exactly, or a pytest parameter set of it. */
 const isNamed = (reported: string, name: string): boolean => reported === name || reported.startsWith(`${name}[`);
 
+/** Whether a report's test is `t`, its file read as one of `files`, by its title or its full name. */
+const isTest = (r: { file: string; name: string; title?: string }, t: NamedTest, files: readonly string[]): boolean =>
+  fileIn(r.file, files) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name));
+
 /**
  * Of a runner's report, whether a named test of the step's test files (`tests`) is red: its file did not load, or every test
  * the report names so in its file failed, by its title or its full name (two describe blocks can share a title; a pytest test
@@ -74,9 +78,71 @@ export function redOf(report: string | undefined, tests: readonly string[]): ((t
   const unloaded = new Set(read.unloaded.map((u) => fileIn(u, tests)).filter((f) => !ran.has(f)));
   return (t) => {
     if (unloaded.has(t.file)) return true;
-    const named = read.tests.filter((r) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name)));
+    const named = read.tests.filter((r) => isTest(r, t, tests));
     return named.length > 0 && named.every((r) => r.status === 'failed');
   };
+}
+
+/** A criterion's tests as the freeze keeps them (ORC-550): under its text, since a changed spec renumbers its criteria. */
+export interface FrozenCriterionTests {
+  criterion: string;
+  tests: readonly NamedTest[];
+}
+
+/** What `verify`'s reports say of a criterion's tests. `no_report`: it read no report at all. */
+export type CriterionOutcome = 'passed' | 'failed' | 'not_run' | 'no_report';
+
+/** A criterion as one `verify` ran its tests; `test`: the one that keeps it from being verified. */
+export interface CriterionRun {
+  criterion: string;
+  outcome: CriterionOutcome;
+  test?: NamedTest;
+}
+
+/** A criterion of the approved spec as a PR shows it (ORC-550). */
+export interface CriterionStatus {
+  criterion: string;
+  outcome: CriterionOutcome | 'no_test';
+  tests: readonly NamedTest[];
+  test?: NamedTest;
+}
+
+/** The step's mapping under each criterion's text, the tests of `files` only (the step's and the ones frozen before). */
+export function mappedCriteria(criteria: readonly string[], mapping: readonly CriterionTests[], files: readonly string[]): FrozenCriterionTests[] {
+  return criteria.flatMap((criterion, i) => {
+    const tests = mapping
+      .filter((m) => m.criterion === i + 1)
+      .flatMap((m) => m.tests)
+      .flatMap((t) => {
+        const file = fileIn(t.file, files);
+        return file === undefined ? [] : [{ file, name: t.name }];
+      });
+    return tests.length ? [{ criterion, tests }] : [];
+  });
+}
+
+/** Each mapped criterion against the reports of one `verify`: passed only when each of its tests is reported, and every report of it passed. */
+export function criteriaRun(mapped: readonly FrozenCriterionTests[], reports: readonly (string | undefined)[]): CriterionRun[] {
+  const read = reports.flatMap((r) => readReportTests(r) ?? []);
+  const reported = read.flatMap((r) => r.tests);
+  return mapped.map(({ criterion, tests }) => {
+    if (!read.length) return { criterion, outcome: 'no_report' };
+    const of = tests.map((test) => ({ test, runs: reported.filter((r) => isTest(r, test, [test.file])) }));
+    const failed = of.find((o) => o.runs.some((r) => r.status === 'failed'));
+    if (failed) return { criterion, outcome: 'failed', test: failed.test };
+    const missing = of.find((o) => !o.runs.length);
+    return missing ? { criterion, outcome: 'not_run', test: missing.test } : { criterion, outcome: 'passed' };
+  });
+}
+
+/** The state of each approved criterion, from the factory's data alone: its frozen tests, and what `run` read of them. */
+export function criteriaStatuses(approved: readonly string[], mapped: readonly FrozenCriterionTests[], run: readonly CriterionRun[] = []): CriterionStatus[] {
+  return approved.map((criterion) => {
+    const tests = mapped.find((m) => m.criterion === criterion)?.tests ?? [];
+    if (!tests.length) return { criterion, outcome: 'no_test', tests };
+    const ran = run.find((r) => r.criterion === criterion) ?? { outcome: 'not_run' as const, test: tests[0]! };
+    return { criterion, outcome: ran.outcome, tests, ...(ran.test ? { test: ran.test } : {}) };
+  });
 }
 
 /** After a verified red: the criteria of the resolved mapping whose tests did not all fail in the run. The problems, one per criterion. */

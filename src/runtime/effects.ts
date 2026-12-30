@@ -33,7 +33,7 @@ import { isTakenOver } from '../core/block-cause.js';
 import { formatSpec, publishedSpec, specComment, specSummary, specTitle } from '../core/spec.js';
 import { SPEC_PUBLICATION } from '../config/factory-yml.js';
 import { type EffectKey, type StateIo, takeOverKey } from './daemon-base.js';
-import { DaemonChecks } from './checks.js';
+import { criteriaOf, DaemonChecks } from './checks.js';
 import type { ProjectRuntime, TakeOverDesk } from './daemon.js';
 
 const asIs: StateIo = (io) => io;
@@ -47,7 +47,14 @@ const publishFacts = (t: TicketState, c: Extract<Effect, { kind: 'publish' }>) =
   ...(c.visualProof?.start ? { start: c.visualProof.start } : {}),
   ...(c.quality ? { lookFirst: worstOfQuality(c.quality) } : {}),
   ...(c.properties ? { properties: c.properties } : {}),
+  ...criteriaFacts(t, c.sha),
 });
+
+/** The criteria of the approved spec on `sha` (ORC-550), from the ticket's own record of `verify`. */
+const criteriaFacts = (t: TicketState, sha: string) => {
+  const criteria = criteriaOf(t, t.criteriaRun?.sha === sha ? t.criteriaRun.results : undefined);
+  return criteria ? { criteria } : {};
+};
 
 /** A session's plan as the store keeps it (ORC-171): the session is that of the delegation that opened it. */
 interface KeptPlan {
@@ -667,6 +674,9 @@ export abstract class DaemonEffects extends DaemonChecks {
         const before = pr.before ?? (key.replay ? await this.d.store.getMeta(beforeMark) : undefined);
         await this.accept({ ...base, id: prEventId(t.ticketId, pr.prNumber, 'opened'), type: 'pr.opened', at: this.d.clock.now(), payload: { number: pr.prNumber, url: pr.url, branch: t.branch } });
         await this.publishChecks(project, t, c);
+        // Only what a `verify` of this commit read: a commit found green again ran nothing, and its list stands (ORC-550).
+        const ran = t.criteriaRun?.sha === c.sha ? criteriaOf(t, t.criteriaRun.results) : undefined;
+        if (open && ran) await this.showCriteria(project, pr.prNumber, c.sha, ran);
         return published(false, before);
       } catch (err) {
         if (err instanceof OutputRefused) reason = `the PR's text does not pass the output policy: ${err.refusals.map((r) => r.detail).join('; ')}.`;

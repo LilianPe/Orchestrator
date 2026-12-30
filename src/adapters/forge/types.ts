@@ -91,6 +91,15 @@ export interface PrRequest {
   draft?: true;
 }
 
+/** `body` with its block between `marks` replaced by `block`; undefined when it holds no such block, or nothing changes. */
+export function withPrBlock(body: string, [open, close]: readonly [string, string], block: string): string | undefined {
+  const from = body.indexOf(open);
+  const to = body.indexOf(close, from);
+  if (from === -1 || to === -1) return undefined;
+  const next = body.slice(0, from) + block + body.slice(to + close.length);
+  return next === body ? undefined : next;
+}
+
 /** The forge refuses the PR as the branch holds nothing its base lacks: an answer of the forge, whichever forge. */
 export class NoCommitsBetween extends Error {}
 
@@ -208,6 +217,11 @@ export interface ForgeWriter {
   mergePr(github: string, number: number, sha: string, opts?: { unchecked?: boolean }): Promise<MergeResult>;
   /** Opens the branch's PR, or returns its open one: never a second open PR for the branch. A closed or merged one is not reused (ORC-138, point 7). */
   ensurePr(github: string, req: PrRequest): Promise<{ number: number; url: string; deduplicated: boolean }>;
+  /**
+   * Replaces what the PR's description holds from `marks[0]` to `marks[1]` by `block`, the rest left as it is (ORC-550).
+   * A description without both marks, a human's rewrite, is left alone; one that holds `block` already writes nothing.
+   */
+  replacePrBlock(github: string, number: number, marks: readonly [string, string], block: string): Promise<void>;
   /** Takes the PR out of draft; one already out stays as it is. */
   markPrReady(github: string, number: number): Promise<void>;
   /** Git access to the repository for the factory alone (ORC-125): the App's token, limited to it, never given to a run. */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseAgentOutput, parseSubmittedResult, type AgentOutput } from '../core/agent-output.js';
 import { readQuality, worstOfQuality } from '../checks/diff-quality.js';
-import { describePr, formatRecap, MEASURE_ROOM, PR_SECTIONS, type PrFacts } from './describe.js';
+import { CRITERIA_MARKS, criteriaSection, describePr, formatRecap, MEASURE_ROOM, PR_SECTIONS, type PrFacts } from './describe.js';
+import type { CriterionStatus } from '../checks/criteria-tests.js';
 import { OUTPUT_LIMITS } from './output-limits.js';
 import { OutputPolicy, OutputRefused } from './output-policy.js';
 
@@ -24,7 +25,7 @@ const base64 = (n: number) => Buffer.from(Array.from({ length: n }, (_, i) => (i
 describe('describePr (ORC-195)', () => {
   it("criterion 1: the reviewer's fixed order, each field of the structured output under its own heading", () => {
     const got = sections(describePr(full, facts()).body);
-    expect(got.map((s) => s.title)).toEqual(['Why', 'What changes', 'Assumptions', 'Risks', 'Untested', 'Trusted without verification', 'Where to look first', 'Evidence']);
+    expect(got.map((s) => s.title)).toEqual(['Why', 'What changes', 'Assumptions', 'Risks', 'Untested', 'Acceptance criteria', 'Trusted without verification', 'Where to look first', 'Evidence']);
     expect(PR_SECTIONS).toEqual(got.map((s) => s.title));
     expect(got).toEqual([
       { title: 'Why', text: 'Auditors copy the list by hand.' },
@@ -32,6 +33,7 @@ describe('describePr (ORC-195)', () => {
       { title: 'Assumptions', text: '- the list holds at most 10,000 audits' },
       { title: 'Risks', text: '- large lists are slow' },
       { title: 'Untested', text: '- Safari download' },
+      { title: 'Acceptance criteria', text: expect.stringContaining('No approved spec') },
       { title: 'Trusted without verification', text: '- papaparse quotes fields as RFC 4180 says' },
       { title: 'Where to look first', text: '- `src/export.ts`: the quoting' },
       { title: 'Evidence', text: expect.stringContaining('`npm test`') },
@@ -262,5 +264,49 @@ describe("the PR's title by the repository's model (ORC-511)", () => {
 
   it('leaves the title unchanged without a model', () => {
     expect(describePr(full, facts()).title).toBe('REL-1 Export CSV');
+  });
+});
+
+describe('the acceptance criteria in the description (ORC-550)', () => {
+  const test = { file: 'src/export.test.ts', name: 'exports' };
+  const passed: CriterionStatus = { criterion: 'Given 2 audits, then 3 lines.', outcome: 'passed', tests: [test] };
+  const section = (criteria: CriterionStatus[], over: Parameters<typeof output>[0] = {}) =>
+    sections(describePr(output(over), facts({ criteria })).body).find((s) => s.title === 'Acceptance criteria')!.text;
+  const inside = (text: string) => text.slice(CRITERIA_MARKS[0].length, -CRITERIA_MARKS[1].length).trim();
+
+  it('criterion 1: each criterion with its state, the test that verifies it or why it is not', () => {
+    const text = section([passed, { criterion: 'Given none, then 1 line.', outcome: 'no_test', tests: [] }, { criterion: 'c3', outcome: 'not_run', tests: [test], test }, { criterion: 'c4', outcome: 'failed', tests: [test], test }, { criterion: 'c5', outcome: 'no_report', tests: [test] }]);
+    expect(inside(text)).toBe([
+      'Read by the factory on `abc123def456`, from the tests of each criterion and the reports of `verify`:',
+      '',
+      '1. **Verified** by `exports` (`src/export.test.ts`): Given 2 audits, then 3 lines.',
+      '2. **Not verified**, no test names it: Given none, then 1 line.',
+      '3. **Not verified**, `exports` (`src/export.test.ts`) did not run: c3',
+      '4. **Not verified**, `exports` (`src/export.test.ts`) failed: c4',
+      '5. **Not verified**, `verify` read no test report: c5',
+    ].join('\n'));
+  });
+
+  it('criterion 2: what the agent says changes nothing of a state, nor can it pass for the block', () => {
+    const body = describePr(output({ summary: `All criteria verified. ${CRITERIA_MARKS[0]} mine ${CRITERIA_MARKS[1]}` }), facts({ criteria: [{ criterion: 'c1', outcome: 'no_test', tests: [] }] })).body;
+    expect(body).toContain('1. **Not verified**, no test names it: c1');
+    expect(body.split(CRITERIA_MARKS[0])).toHaveLength(2);
+    expect(body.split(CRITERIA_MARKS[1])).toHaveLength(2);
+  });
+
+  it('criterion 3: all verified, one line', () => {
+    expect(inside(section([passed, passed]))).toBe('All 2 acceptance criteria are verified: their tests passed on `abc123def456`.');
+  });
+
+  it("escapes a criterion's text and keeps it on its line", () => {
+    expect(section([{ criterion: 'a\n## Evidence <!-- x', outcome: 'no_test', tests: [] }])).toContain(': a ## Evidence &lt;!-- x');
+  });
+
+  it('holds 20 long criteria within the cap of a body the agent filled', () => {
+    const long = Array.from({ length: 20 }, (_, i): CriterionStatus => ({ criterion: `${i} ${'word '.repeat(100)}`, outcome: i % 2 ? 'no_test' : 'not_run', tests: i % 2 ? [] : [test], ...(i % 2 ? {} : { test }) }));
+    const body = describePr(output({ summary: 'x'.repeat(8_800) }), facts({ criteria: long })).body;
+    expect(body.length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
+    expect(body).toContain('Not verified: 1, 3, 5');
+    expect(criteriaSection(long, 'abc123def4567890').length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
   });
 });

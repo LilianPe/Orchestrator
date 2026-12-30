@@ -2,7 +2,7 @@ import { branchOf } from './active-work.js';
 import type { CiFailureReport } from '../../core/ci-failures.js';
 import type { FeedbackItem } from '../../core/types.js';
 import type { RepoPermission, RepoPermissions } from '../roles/types.js';
-import { ArtifactsRefused, ReviewLinesRefused, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type LinkedPr, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type ReviewRequest } from './types.js';
+import { ArtifactsRefused, ReviewLinesRefused, withPrBlock, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type LinkedPr, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type ReviewRequest } from './types.js';
 
 export type FakeCheckRun = CheckRunRequest & { id: number };
 
@@ -118,6 +118,13 @@ export class FakeForge implements Forge, ForgeWriter, ArtifactHost, RepoPermissi
     this.opened.push({ ...req, number });
     this.setPr(req.branch, { number, url, state: 'OPEN', checks: 'pending', failedChecks: [] });
     return { number, url, deduplicated: false };
+  }
+
+  async replacePrBlock(_github: string, number: number, marks: readonly [string, string], block: string): Promise<void> {
+    this.answer();
+    const pr = this.opened.find((p) => p.number === number);
+    const body = pr && withPrBlock(pr.body, marks, block);
+    if (pr && body !== undefined) pr.body = body;
   }
 
   /** The PRs taken out of draft, in order. */
