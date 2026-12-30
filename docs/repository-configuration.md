@@ -176,6 +176,8 @@ Read at each launch on the default branch, as the rest of the file: a run starte
 
 ## What a configuration cannot do
 
+The factory's own rules (freeze of the tests, gates, loop limits) will be set on the server, never here: see [ORC-554](decisions/ORC-554.md#the-settings-of-the-first-wave), not implemented yet.
+
 A `sensitive_paths` entry that names nothing in the repository is not refused but left out, with a warning from `factory validate` and in the daemon's log: a drive (`C:/infra`), one that climbs out (`../x`), the root itself (`.`, `./`, `/`), a `.` or empty segment (`a/./b`, `{./infra,db}/**`), an absolute path or a climb inside a brace (`{src,/etc}`), or one that does not compile as a glob (too long). A branch that took untrusted content is refused, as a config failure, until it is fixed (ORC-338). `\` is read as `/`, and a leading `/` or `./` as the root (`/infra/**` is `infra/**`).
 
 A configuration **adds** checks or prohibitions, it never **removes** any from the baseline. `factory validate` refuses, with the path of the offending key:

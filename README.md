@@ -75,6 +75,7 @@ Pages for decision tickets: question, options, evidence, recommendation, then th
 - [ORC-128 — `claude -p` options](docs/decisions/ORC-128.md): ignoring the repository's settings, disabling the built-in web tools, resuming a ticket's session.
 - [ORC-129: in-house inbox + outbox or DBOS Transact](docs/decisions/ORC-129.md): decision (in-house option), `kill -9` spike and replay on both options, impact on the engine tickets.
 - [ORC-138 — `decide` invariants and effect duplicates](docs/decisions/ORC-138.md): decided on 2026-10-22, all recommendations adopted. The 12 property-testable invariants and the idempotency table of the 7 external effects.
+- [ORC-554 — which rules become settings](docs/decisions/ORC-554.md): the first settings of the factory's rules in YAML, where each one lives, and what can never be turned off. Direction validated on 2026-12-30, details to confirm; not implemented yet.
 
 ### Contributing
 

@@ -18,6 +18,8 @@ Each step has a type: `spec_check`, `agent_step`, `verify` (modes `red`, `freeze
 
 ## Bounds
 
+These limits, the freeze, the `red` mode and the gates are constants today. Which ones become settings of `factory.yml` is decided in [ORC-554](decisions/ORC-554.md), not implemented yet.
+
 | Loop | Counter | Limit | Beyond |
 | -- | -- | -- | -- |
 | `spec_check` fails → `spec_draft` | `spec_check` | 1 | Blocked |
