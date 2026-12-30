@@ -320,7 +320,7 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
       expect(starts(out)).toEqual([expect.objectContaining({ job: 'ask', input: 'thread', linearSessionId: 's-m' })]);
       expect(starts(out)[0]).not.toHaveProperty('askedBy');
       expect(out.events.map((e) => e.type)).not.toContain('ticket.unblocked');
-      expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-m' });
+      expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId: 's-m' });
     });
 
     it('gives the bounds back, and resumes a stranded pending job, as a reply does', () => {
