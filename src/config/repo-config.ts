@@ -117,6 +117,8 @@ export const testCommandWarnings = (commands: Readonly<Record<string, string>> |
 /** How the daemon reads it on the default branch. `fetch: false`: the forge was just fetched, or the read follows the launch's. */
 export interface RepoConfigRead {
   fetch?: boolean;
+  /** A read that cannot wait (ORC-537): no mirror yet is a failed read, not one to make first. */
+  noClone?: boolean;
 }
 
 const PRESET = 'factory/default@1.0';

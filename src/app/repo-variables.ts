@@ -23,7 +23,7 @@ import { isTable, parseToml, type TomlTable, type TomlValue } from '../checks/to
 export function makeRepoConfig(o: { exec?: Exec; fetchDeadlineMs?: number; log?: (message: string) => void; fetch?: FetchOrigin } = {}): (project: { mirror: string }, read?: RepoConfigRead) => Promise<RepoConfig> {
   const exec = o.exec ?? execCmd;
   const fetchMirror: FetchOrigin = o.fetch ?? ((repo, f) => fetchOrigin(exec, repo, f));
-  return async ({ mirror }, { fetch = true } = {}) => {
+  return async ({ mirror }, { fetch = true, noClone = false } = {}) => {
     // A failure's message reaches the ticket (Linear): never the server's path nor the command, which go to the daemon's log.
     const git = async (args: string[], failure: () => string): Promise<string> => {
       const r = await exec('git', ['-C', mirror, ...args]);
@@ -34,6 +34,7 @@ export function makeRepoConfig(o: { exec?: Exec; fetchDeadlineMs?: number; log?:
     // A worktree that already exists is prepared without a fetch: what was merged since applies all the same.
     // A forge that does not answer refuses the launch, which never waits for it forever.
     // A daemon's mirror the start has not made yet (made in the background, or the forge down then) is made now, whatever `fetch` says.
+    if (noClone && !existsSync(mirror)) throw new Error('the mirror is not made yet');
     if (fetch || (o.fetch && !existsSync(mirror))) await fetchMirror(mirror, { deadlineMs: o.fetchDeadlineMs, log: (m) => o.log?.(`${REPO_CONFIG_PATH}: ${m}`) });
     const { ref, name, set } = await originHeadOf(exec, mirror);
     // The hint only when `origin/HEAD` is missing: `origin/main` is then a guess, perhaps not the default branch.

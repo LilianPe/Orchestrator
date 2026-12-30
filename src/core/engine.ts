@@ -2230,17 +2230,20 @@ function statusAnswer(ticket: TicketState | undefined): Message {
   const lines = [say('statusState', { state: ticket.logical })];
   if (ticket.activeJob) lines.push(say('statusRunning', { job: ticket.activeJob }));
   else if (ticket.verifyingRunId) lines.push(say('statusVerifying'));
-  if (ticket.blocked) lines.push(say('statusBlocked', { reason: blockReasonSaid(ticket.blockReason) }));
+  if (ticket.blocked) lines.push(say('statusBlocked', { reason: blockReasonSaid(ticket) }));
   if (ticket.waitingOn) lines.push(say('statusWaiting', { blockers: ticket.waitingOn.blockers }));
   lines.push(say('statusMessages', { count: forAgent(ticket.humanInbox).length }));
   return { parts: lines, join: '\n' };
 }
 
-/** The reasons of a stop and a pause are the factory's own words, translated; any other is told as recorded. */
-function blockReasonSaid(reason: string | undefined): string | Message {
+/** The reasons of a stop, a pause, a take-over and a closed PR are the factory's own words, translated; any other is told as recorded. */
+function blockReasonSaid({ blockReason: reason, prNumber }: TicketState): string | Message {
   if (reason === undefined) return say('noReason');
   if (reason === STOPPED) return say('reasonStopped');
-  return reason === PAUSED ? say('reasonPaused') : reason;
+  if (reason === PAUSED) return say('reasonPaused');
+  if (reason === TAKEN_OVER) return say('reasonTakenOver');
+  const closed = prNumber === undefined ? undefined : say('reasonPrClosed', { number: prNumber });
+  return closed && render(closed, 'en') === reason ? closed : reason;
 }
 
 /**
@@ -2822,7 +2825,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
         return out;
       }
       out.trace.push('built-in pr.closed: work cancelled');
-      stop(out, `PR #${n} closed without merge`, say('prClosed', { number: n }), 'pr_closed');
+      stop(out, render(say('reasonPrClosed', { number: n }), 'en'), say('prClosed', { number: n }), 'pr_closed');
       break;
     }
     case 'ticket.undelegated':

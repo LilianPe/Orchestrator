@@ -54,7 +54,7 @@ export abstract class DaemonChecks extends DaemonBase {
     const project = this.d.projects.find((p) => p.id === t.projectId);
     if (!project || t.awaitingRepo) return 'en';
     try {
-      return messageLanguage((await this.repoConfigOf(project, { fetch: false })).agentLanguage);
+      return messageLanguage((await this.repoConfigOf(project, { fetch: false, noClone: true })).agentLanguage);
     } catch (err) {
       this.log('warn', `${project.id}: language of the messages not read: ${(err as Error).message}`);
       return 'en';

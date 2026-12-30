@@ -10,6 +10,12 @@ describe('the messages the factory composes (ORC-537)', () => {
     expect(render(status, 'fr')).toBe('État : relecture humaine\nBloqué : arrêté à la demande');
   });
 
+  it('words the reasons of a take-over and of a closed PR as the decisions record them', () => {
+    expect(render(say('reasonTakenOver'), 'en')).toBe('Taken over from the dashboard');
+    expect(render(say('reasonPrClosed', { number: 12 }), 'en')).toBe('PR #12 closed without merge');
+    expect(render(say('reasonPrClosed', { number: 12 }), 'fr')).toBe('PR #12 fermée sans merge');
+  });
+
   it('leaves a free text that fills a message as it is', () => {
     expect(render(say('statusBlocked', { reason: 'CI still failing.' }), 'fr')).toBe('Bloqué : CI still failing.');
   });

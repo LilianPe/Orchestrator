@@ -1,3 +1,4 @@
+import { TAKEN_OVER } from './block-cause.js';
 import type { LogicalState } from './types.js';
 
 /**
@@ -33,6 +34,8 @@ const EN = {
   statusMessages: (p: { count: number }) => `Messages waiting for the agent: ${p.count}`,
   reasonStopped: () => 'Stopped on request',
   reasonPaused: () => 'Paused from the dashboard',
+  reasonTakenOver: () => TAKEN_OVER,
+  reasonPrClosed: (p: { number: number }) => `PR #${p.number} closed without merge`,
   stoppedQuestion: () => 'Stopped.',
   stopped: () => `Stopped. ${RELAUNCH}`,
   paused: () => `Paused from the dashboard. ${RELAUNCH}`,
@@ -90,6 +93,8 @@ const FR: { [K in keyof typeof EN]: (typeof EN)[K] } = {
   statusMessages: (p) => `Messages en attente pour l’agent : ${p.count}`,
   reasonStopped: () => 'arrêté à la demande',
   reasonPaused: () => 'mis en pause depuis le tableau de bord',
+  reasonTakenOver: () => 'reprise en main depuis le tableau de bord',
+  reasonPrClosed: (p) => `PR #${p.number} fermée sans merge`,
   stoppedQuestion: () => 'Arrêté.',
   stopped: () => `Arrêté. ${RELANCER}`,
   paused: () => `Mis en pause depuis le tableau de bord. ${RELANCER}`,
