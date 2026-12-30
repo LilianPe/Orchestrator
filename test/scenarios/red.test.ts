@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RepoVariables } from '../../src/config/repo-variables.js';
 import { measureTicket } from '../../src/core/measures.js';
 import { exportJournal } from '../../src/runtime/replay.js';
@@ -115,6 +115,21 @@ describe('the tests step and the red check (ORC-123)', () => {
     expect(h.checks.calls).toEqual([]);
     expect(skills(h)).toEqual(['/factory:tests', '/factory:build']);
     expect((await measureTicket(h.store, 'p', 'REL-1')).red).toEqual([{ id: expect.any(String), verified: true, cause: 'assertion' }]);
+  });
+
+  it('in a sandbox, a red check cut at the limit names it to the next attempt (ORC-529)', async () => {
+    const h = harness('blocking', true);
+    h.sandboxes.execResult = (argv) => {
+      if (argv[0] === 'git') return { stdout: '', stderr: '', code: 0 };
+      vi.setSystemTime(Date.now() + 15 * 60_000);
+      return { stdout: '', stderr: '', code: 124 };
+    };
+    try {
+      await delegated(h);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(h.runner.requests[3]?.prompt).toContain('(code timeout after 15 min)');
   });
 
   it('in a sandbox, tests that exit 124 themselves, well before the cap, are read on their output, not as the cap (ORC-348)', async () => {

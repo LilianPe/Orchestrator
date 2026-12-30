@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fakeSecretKind } from '../adapters/secrets/fake.js';
 import { SECRET_SOURCE_KINDS } from '../adapters/secrets/registry.js';
-import { activeClaudeToken, claudeAccountReader, claudeToken, disabledControls, CREDENTIAL_ENV_ONLY, FactoryYmlError, loadFactoryLimits, loadFactoryYml, parseFactoryYml, parseInstanceKeys, readCapsOf, SPEC_PUBLICATION, specPublicationOf, stepSettings, ticketCapOf } from './factory-yml.js';
+import { activeClaudeToken, claudeAccountReader, claudeToken, disabledControls, CREDENTIAL_ENV_ONLY, FactoryYmlError, loadFactoryLimits, loadFactoryYml, parseFactoryYml, parseInstanceKeys, readCapsOf, SPEC_PUBLICATION, specPublicationOf, stepSettings, ticketCapOf, commandTimeoutMsOf } from './factory-yml.js';
 import { READ_CAPS } from '../network/reads.js';
 
 const PEM = '-----BEGIN RSA PRIVATE KEY-----\\nabc\\n-----END RSA PRIVATE KEY-----';
@@ -485,6 +485,25 @@ secrets_key: "coffre:factory#secrets_key"
     const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
     writeFileSync(join(home, 'factory.yml'), 'concurrency: 2\n');
     expect(loadFactoryYml(home, ENV)).toEqual({ concurrency: 2 });
+  });
+
+  describe('command_timeout_minutes (ORC-529)', () => {
+    it('reads a whole number of minutes, for the daemon and for the CLI alike', () => {
+      expect(parseFactoryYml('command_timeout_minutes: 45\n').commandTimeoutMinutes).toBe(45);
+      expect(commandTimeoutMsOf(parseFactoryYml('command_timeout_minutes: 45\n'))).toBe(45 * 60_000);
+      const home = mkdtempSync(join(tmpdir(), 'factory-home-'));
+      writeFileSync(join(home, 'factory.yml'), 'command_timeout_minutes: 45\n');
+      expect(loadFactoryLimits(home)).toEqual({ commandTimeoutMinutes: 45 });
+    });
+
+    it('is 15 minutes when unset', () => {
+      expect(commandTimeoutMsOf(parseFactoryYml('concurrency: 1\n'))).toBe(15 * 60_000);
+      expect(commandTimeoutMsOf(undefined)).toBe(15 * 60_000);
+    });
+
+    it.each(['0', '-5', '1.5', 'twenty', '"20"', '1441', 'off'])('refuses %s, naming the key and what it takes', (value) => {
+      expect(violations(`command_timeout_minutes: ${value}\n`)).toEqual(['command_timeout_minutes: a whole number of minutes from 1 to 1440 is expected']);
+    });
   });
 
   it('gives factory validate its budgets, max_diff and tools alone, the secrets of the file left unresolved (ORC-216, ORC-381, ORC-383)', () => {

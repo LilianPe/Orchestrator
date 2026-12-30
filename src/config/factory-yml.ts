@@ -7,6 +7,7 @@ import { ENV_NAME } from '../adapters/secrets/env.js';
 import { kindOf, SECRET_SOURCE_KINDS, type SecretSourceDecl } from '../adapters/secrets/registry.js';
 import { refText, type SecretRef, type SecretSourceKind } from '../adapters/secrets/types.js';
 import { MAX_DIFF } from '../checks/diff-size.js';
+import { VERIFY_TIMEOUT_MS } from '../core/verify.js';
 import { MIN_SECRETS_KEY_LENGTH } from './secrets-file.js';
 import { READ_CAPS, type ReadCaps } from '../network/reads.js';
 import { GITHUB_LOGIN, type DashboardAccess } from '../adapters/forge/github-login.js';
@@ -94,6 +95,8 @@ export interface FactoryYml {
   budgets?: { perStepTokens?: Record<string, number> | 'off'; perTicketTokens?: number | 'off'; maxTurns?: Record<string, number>; onUsageLimit?: 'wait' };
   /** The built-in tools of each agent step, in place of its preset default (ORC-383): checked against the step by `defaultWorkflow`, applied by `stepSettings`. */
   tools?: { perStep?: Record<string, string[]> };
+  /** Each repository command's time limit (ORC-529): `commandTimeoutMsOf`, 15 minutes when unset. */
+  commandTimeoutMinutes?: number;
   /** `off` disables the baseline of `factory/taille-du-diff` (ORC-381): only a repository's own `max_diff` bounds its diffs. */
   maxDiff?: 'off';
   /** The repositories (ORC-480): an instance key, but for each entry's `env` and `secrets`, the daemon's alone. */
@@ -291,6 +294,11 @@ export function claudeToken(value: string | undefined, from: string): string | u
   return token;
 }
 
+/** The cap of each repository command (ORC-529): setup, checks, dry run. */
+export function commandTimeoutMsOf(yml: Pick<FactoryYml, 'commandTimeoutMinutes'> | undefined): number {
+  return yml?.commandTimeoutMinutes ? yml.commandTimeoutMinutes * 60_000 : VERIFY_TIMEOUT_MS;
+}
+
 /** What the workflow's agent steps read of the file (ORC-136): no per-step cap when it is `off` (ORC-381). */
 export function stepSettings(yml: FactoryYml | undefined): StepSettings {
   const { perStepTokens, ...budgets } = yml?.budgets ?? {};
@@ -330,6 +338,7 @@ const SECTIONS: Record<string, string[]> = {
   dashboard: ['logins', 'org', 'team'],
   claude: ['runtime', 'accounts', 'active', 'default_model', 'per_step', 'effort'],
   concurrency: [],
+  command_timeout_minutes: [],
   budgets: ['per_step_tokens', 'per_ticket_tokens', 'max_turns', 'on_usage_limit'],
   tools: ['per_step'],
   max_diff: [],
@@ -396,14 +405,14 @@ export function parseInstanceKeys(text: string): FactoryYml {
 }
 
 /**
- * The `budgets`, `max_diff` and `tools` of `<home>/factory.yml` alone (ORC-216, ORC-381, ORC-383), validated as the daemon validates
+ * The `budgets`, `max_diff`, `tools` and `command_timeout_minutes` of `<home>/factory.yml` alone (ORC-216, ORC-381, ORC-383), validated as the daemon validates
  * them: what `factory validate` reads, without resolving the file's `env:` secrets, which the shell it runs in need not have. A read
  * error is thrown as is.
  */
-export function loadFactoryLimits(home: string): Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'> {
+export function loadFactoryLimits(home: string): Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools' | 'commandTimeoutMinutes'> {
   const text = factoryYmlText(home);
   // Only these keys are parsed: the result holds nothing else.
-  return (text === undefined ? undefined : parseSection(text, ['budgets', 'max_diff', 'tools'])) ?? {};
+  return (text === undefined ? undefined : parseSection(text, ['budgets', 'max_diff', 'tools', 'command_timeout_minutes'])) ?? {};
 }
 
 /** Why a source's credential option (`credentialOptions`) not written `env:NAME` is refused (ORC-418). */
@@ -658,6 +667,9 @@ export function parseFactoryYml(
   else if (secretsKey !== undefined) out.secretsKey = secretsKey;
   const concurrency = leaf('concurrency', r['concurrency'], z.number().int().positive(), 'a positive integer is expected');
   if (concurrency !== undefined) out.concurrency = concurrency;
+  // A day at most: the deadlines derived from it stay under what a timer of Node holds.
+  const commandTimeout = leaf('command_timeout_minutes', r['command_timeout_minutes'], z.number().int().positive().max(1440), 'a whole number of minutes from 1 to 1440 is expected');
+  if (commandTimeout !== undefined) out.commandTimeoutMinutes = commandTimeout;
   // `off` disables a token cap (ORC-381): `budgets: off` both.
   let budgets: Record<string, unknown> | undefined;
   if (r['budgets'] === 'off') budgets = { per_step_tokens: 'off', per_ticket_tokens: 'off' };

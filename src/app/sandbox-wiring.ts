@@ -69,7 +69,7 @@ export function checkSandboxes(env: NodeJS.ProcessEnv): void {
  * The sandboxes of real runs (ORC-204): a container per attempt, from FACTORY_CONTAINER_CLI. Each reaches out only
  * through `egress`, the factory's proxy (ORC-213). Without an engine it throws, as the start did before anything opened (`checkSandboxes`).
  */
-export function makeSandboxes(env: NodeJS.ProcessEnv, instance: string, egress: Egress, o: { browserImage?: string; exec?: Exec } = {}): SandboxProvider {
+export function makeSandboxes(env: NodeJS.ProcessEnv, instance: string, egress: Egress, o: { browserImage?: string; exec?: Exec; commandTimeoutMs?: number } = {}): SandboxProvider {
   const sandbox = sandboxConfig(env);
   if (!sandbox || 'refusals' in sandbox) throw new Error(sandboxRefusals(env).join(' '));
   return new SandboxRouter([
@@ -80,6 +80,7 @@ export function makeSandboxes(env: NodeJS.ProcessEnv, instance: string, egress: 
         ...(env['FACTORY_POSTGRES_IMAGE'] ? { postgresImage: env['FACTORY_POSTGRES_IMAGE'] } : {}),
         ...(o.browserImage ? { browserImage: o.browserImage } : {}),
         ...(o.exec ? { exec: o.exec } : {}),
+        ...(o.commandTimeoutMs ? { commandTimeoutMs: o.commandTimeoutMs } : {}),
       }),
       capabilities: { level: 'L3', browser: !!o.browserImage, services: CONTAINER_SERVICES },
     },

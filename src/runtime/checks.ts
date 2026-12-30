@@ -16,7 +16,7 @@ import { checkBranchPaths, classOfBranch, runCleanVerify, untrustedCheck, readIn
 import { dryRunFingerprint, dryRunHolds, dryRunVerdict, mainCardValue, runDryRun, type DryRun, type DryRunAt } from '../core/dry-run.js';
 import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
-import { cappedCommand, cappedExit, EnvironmentFailure, type VerifyResult } from '../core/verify.js';
+import { cappedCommand, cappedResult, EnvironmentFailure, VERIFY_TIMEOUT_MS, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
 import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
 import { checkFrozen, FREEZE_CHECK, freezeTests, frozenChanges, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
@@ -107,10 +107,11 @@ export abstract class DaemonChecks extends DaemonBase {
         const status = await sandboxes.exec(box.id, ['git', 'status', '--porcelain', '-z', '--untracked-files=all']);
         if (status.code !== 0) throw new Error(`git status: ${status.stderr.trim()}`);
         uncommitted = parseStatus(status.stdout);
+        const capMs = this.d.commandTimeoutMs ?? VERIFY_TIMEOUT_MS;
         runTests = async (cmd) => {
           const started = Date.now();
-          const r = await sandboxes.exec(box.id, cappedCommand(cmd), { env });
-          return { exitCode: cappedExit(r.code, started), output: r.stdout + r.stderr };
+          const r = await sandboxes.exec(box.id, cappedCommand(cmd, capMs / 1000), { env });
+          return cappedResult(r.code, started, r.stdout + r.stderr, capMs);
         };
         worktreeFiles = {
           read: (p) => readInSandbox(sandboxes, box.id, p),
@@ -289,6 +290,10 @@ export abstract class DaemonChecks extends DaemonBase {
     return auth && !project.replayed ? { forgeEnv: () => auth(project.github) } : {};
   }
 
+  protected commandTimeout(): { commandTimeoutMs?: number } {
+    return this.d.commandTimeoutMs ? { commandTimeoutMs: this.d.commandTimeoutMs } : {};
+  }
+
   private async runDry(projectId: string, at: DryRunAt = {}): Promise<DryRun> {
     const project = this.d.projects.find((p) => p.id === projectId);
     if (!project) throw new Error(`no project ${projectId}`);
@@ -309,6 +314,7 @@ export abstract class DaemonChecks extends DaemonBase {
         ...(at.branch === undefined ? {} : { branch: at.branch }),
         workDir,
         setup: project.workflow.workspace.setup,
+        ...this.commandTimeout(),
         // The commands `verify` runs on a ticket's code when `.factory/config.yml` declares none: the `dev` job's.
         commands: project.workflow.jobs['dev']?.verify ?? [],
         image: runnerImage,
@@ -354,6 +360,7 @@ export abstract class DaemonChecks extends DaemonBase {
         ...this.forgeEnvOf(project),
         workDir,
         setup: project.workflow.workspace.setup,
+        ...this.commandTimeout(),
         commands: job.verify,
         gitleaks: true,
         semgrep: true,

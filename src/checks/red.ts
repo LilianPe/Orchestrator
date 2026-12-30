@@ -302,7 +302,7 @@ export interface RedDeps {
   changed: readonly { path: string; deleted: boolean }[];
   /** Files changed in the worktree and not committed, untracked ones included. */
   uncommitted: readonly string[];
-  run(command: string): Promise<{ exitCode: number | null; output: string }>;
+  run(command: string): Promise<{ exitCode: number | null; output: string; limitMin?: number }>;
   /** Of `paths`, those that exist at baseSha (a file, or a directory). */
   existsAtBase(paths: readonly string[]): Promise<Set<string>>;
   showAtBase(path: string): Promise<string | undefined>;
@@ -331,6 +331,8 @@ export interface RedResult {
   /** The command run, empty when nothing ran. */
   command: string;
   exitCode: number | null;
+  /** The limit that cut the run, in minutes (ORC-529); absent when nothing cut it. */
+  limitMin?: number;
   /** In French: why, for the journal and the agent's next attempt. */
   detail: string;
 }
@@ -365,11 +367,12 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
 
   const { line, runner, ownTimeout } = await testCommand(repoCommand, deps);
   const ran = `${line} ${tests.map(quote).join(' ')}`;
-  const { exitCode, output, report } = await runWithReport(ran, runner, deps);
+  const { exitCode, output, report, limitMin } = await runWithReport(ran, runner, deps);
   const read = exitCode === null || exitCode === 0 || report === undefined ? undefined : parseReport(report);
   const reading = read ? readReport(read) : readTestRun(exitCode, output);
   const tail = output.slice(-4000);
-  const red = await redOf(reading, tests, deps, { ran, exitCode, tail });
+  const judged = await redOf(reading, tests, deps, { ran, exitCode, tail });
+  const red = limitMin ? { ...judged, limitMin } : judged;
   // Per test, only from a report: a run read on its text output names no test.
   const isRed = mapped && red.verified ? namedRedOf(report, tests) : undefined;
   const green = isRed ? notRedCriteria(mapped!.resolved, isRed) : [];
@@ -431,7 +434,7 @@ async function rerunAtRed(files: readonly string[], test: { line: string; runner
  * Runs `ran`, with the flags that make `runner` write its report to a file of its own, printed after the output behind a
  * marker no test can know. Without a runner, `ran` as it is.
  */
-async function runWithReport(ran: string, runner: Runner | undefined, deps: RedDeps): Promise<{ exitCode: number | null; output: string; report?: string }> {
+async function runWithReport(ran: string, runner: Runner | undefined, deps: RedDeps): Promise<{ exitCode: number | null; output: string; report?: string; limitMin?: number }> {
   if (!runner) return deps.run(ran);
   const id = randomUUID();
   const marker = `@@factory-report-${id}@@`;
@@ -447,12 +450,13 @@ async function runWithReport(ran: string, runner: Runner | undefined, deps: RedD
     'rm -f "$f"',
     'exit $s',
   ].join('\n');
-  const { exitCode, output } = await deps.run(script);
+  const { exitCode, output, limitMin } = await deps.run(script);
   // Between its two markers: the runner's stdout comes before, and its stderr, which a sandbox appends, after (jest
   // writes its whole run there).
   const at = output.indexOf(`\n${marker}\n`);
   const to = output.indexOf(`\n${end}\n`, at);
-  if (at === -1 || to === -1) return { exitCode, output };
+  // A cut script printed no end marker.
+  if (at === -1 || to === -1) return { exitCode, output, ...(limitMin ? { limitMin } : {}) };
   return { exitCode, output: output.slice(0, at) + output.slice(to + end.length + 2), report: output.slice(at + marker.length + 2, to).trim() };
 }
 
