@@ -299,6 +299,8 @@ describe('the acceptance criteria in the description (ORC-550)', () => {
     const text = section([{ criterion: 'c1', outcome: 'failed', tests: [named], test: named }]);
     expect(text).toContain('`renders <Button> <! -- /factory:criteria -->`');
     expect(text.split(CRITERIA_MARKS[1])).toHaveLength(2);
+    const ticks = { ...named, name: 'a `` <details> b' };
+    expect(section([{ criterion: 'c1', outcome: 'failed', tests: [ticks], test: ticks }])).toContain('``` a `` <details> b ```');
   });
 
   it('criterion 3: all verified, one line', () => {
