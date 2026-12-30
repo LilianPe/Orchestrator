@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { WIDTHS, type Shots, type VisualShooter } from '../adapters/browser/types.js';
 import { execCmd, execFailure, mustExec, type Exec, type ExecResult } from '../adapters/exec.js';
 import { DEFAULT_REQUIREMENTS, type SandboxMount, type SandboxProvider, type SandboxRequirements } from '../adapters/sandbox/types.js';
-import { criteriaRun, type CriterionRun } from '../checks/criteria-tests.js';
+import { criteriaRun, invertedTests, type CriterionRun } from '../checks/criteria-tests.js';
 import { ANTI_CHEAT_CHECK, antiCheatCheck, justifiedRemovals } from '../checks/anti-cheat.js';
 import { checkDependencies, DEPENDENCY_CHECK, manifestKind, type ManifestChange } from '../checks/deps.js';
 import { parseDiff, type DiffFile } from '../checks/diff.js';
@@ -258,13 +258,14 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     const reports: (string | undefined)[] = [];
     const mapped = req.frozen?.criteriaTests;
     const repoFiles = mapped?.length ? (await git.raw('ls-tree', '-r', '-z', '--name-only', sha)).split('\0').filter(Boolean) : [];
+    const inverted = await invertedTests(mapped ?? [], async (path) => (repoFiles.includes(path) ? git.raw('show', `${sha}:${path}`) : undefined));
     let preview: PreviewOutcome | undefined;
     let quality: DiffQuality | undefined;
     let properties: { rerun?: PropertyRerun; failures: VerifyFailure[] } | undefined;
     // Every verdict goes out through here: the proof, decided, with it.
     const verdict = (files: Judged['files'] = []): CleanVerifyResult => ({
       ok: !failures.length, failures, sha, tree, commands, ...(diffClass ? { diffClass } : {}),
-      ...(mapped?.length ? { criteria: criteriaRun(mapped, reports, repoFiles) } : {}),
+      ...(mapped?.length ? { criteria: criteriaRun(mapped, reports, repoFiles, inverted) } : {}),
       ...(flaky.length ? { flaky } : {}), ...(preview ? { preview } : {}), ...(quality ? { quality } : {}), ...(properties?.rerun ? { properties: properties.rerun } : {}),
       ...(proof ? { visual: { proof: files.length ? { ...proof, captures: files.map((f) => f.capture) } : proof, files } } : {}),
     });

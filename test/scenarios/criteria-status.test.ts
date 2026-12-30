@@ -58,13 +58,6 @@ describe('the state of each acceptance criterion on the PR (ORC-550)', () => {
     expect(outside(body(h))).toBe(outside(before));
   });
 
-  it('criterion 2: a test declared to fail verifies nothing, though its report reads passed', async () => {
-    const { h } = harness();
-    h.workspaces.steps.set(WORKTREE, { changed: [{ path: FILE, deleted: false }], head: { [FILE]: "it.fails('exports', () => {});\nit('exports none', () => {});\n" } });
-    await opened(h);
-    expect(body(h)).toContain(`1. **Not verified**, no test is recorded for it: ${CRITERIA[0]}`);
-  });
-
   it("criterion 4: the verify of a human's push rewrites the list too", async () => {
     const { h, report } = harness();
     await opened(h);

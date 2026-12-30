@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { criteriaRun, criteriaStatuses, mappedCriteria, withoutInverted } from './criteria-tests.js';
+import { criteriaRun, criteriaStatuses, mappedCriteria, invertedTests } from './criteria-tests.js';
 
 const CRITERIA = ['exports 2 audits', 'exports none'];
 const a = { file: 'src/a.test.ts', name: 'two' };
@@ -56,9 +56,19 @@ describe('the state of each criterion (ORC-550)', () => {
     expect(criteriaRun(sub, [xml], ['svc/tests/test_b.py', 'other/tests/test_b.py'])[0]!.outcome).toBe('not_run');
   });
 
-  it('keeps no test for a criterion one of whose tests is declared to fail', async () => {
-    const source = "it.fails('two', () => {});\ntest.concurrent.failing(`three`, () => {});\nit('none', () => {});";
-    const tests = ['two', 'three', 'none'].map((name) => ({ criterion: name, tests: [{ file: 'src/a.test.ts', name }] }));
-    expect((await withoutInverted(tests, async () => source)).map((c) => c.criterion)).toEqual(['none']);
+  it("takes a path longer than the test's for another file, and a pytest one only when it can be no other", () => {
+    expect(criteriaRun(mapped, [report({ two: 'passed' }).replace('/work/src/', '/work/vendor/lib/src/')], FILES)[0]!.outcome).toBe('not_run');
+    const root = [{ criterion: 'p', tests: [{ file: 'tests/test_a.py', name: 'test_a' }] }];
+    const xml = '<testsuite><testcase classname="tests.test_a" name="test_a" file="tests/test_a.py"/></testsuite>';
+    expect(criteriaRun(root, [xml], ['tests/test_a.py', 'svc/tests/test_a.py'])[0]!.outcome).toBe('not_run');
+  });
+
+  it('never verifies a test declared to fail, however its report reads', async () => {
+    const source = "it.fails('two', () => {});\ntest.concurrent.failing(`three`, () => {});\nit('four', { retry: 1, fails: true }, () => {});\nit('none', () => {});";
+    const names = ['two', 'three', 'four', 'none'];
+    const each = names.map((name) => ({ criterion: name, tests: [{ file: 'src/a.test.ts', name }] }));
+    const passed = report(Object.fromEntries(names.map((n) => [n, 'passed'])));
+    const inverted = await invertedTests(each, async () => source);
+    expect(criteriaRun(each, [passed], FILES, inverted).map((c) => c.outcome)).toEqual(['failed', 'failed', 'failed', 'passed']);
   });
 });

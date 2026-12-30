@@ -1466,6 +1466,13 @@ describe('flaky tests in verify (ORC-164)', () => {
     expect(res.criteria).toEqual([{ criterion: 'sums the cart', outcome: 'passed' }, { criterion: 'empties the cart', outcome: 'not_run', test: { file: 'src/a.test.ts', name: 'cart empty' } }]);
   });
 
+  it('reads a criterion whose test the commit declares to fail as not verified (ORC-550)', async () => {
+    const criteriaTests = [{ criterion: 'sums the cart', tests: [{ file: 'src/a.test.ts', name: 'cart sum' }] }];
+    const state = mkdtempSync(join(tmpdir(), 'factory-flaky-'));
+    const { req } = setup({ commands: ['node bin/vitest run'], frozen: { sha: 'x', files: {}, criteriaTests } }, undefined, { 'bin/vitest': fakeVitest(state, { head: { 'cart sum': ['passed'] }, base: {} }), 'src/a.test.ts': "it.fails('cart sum', () => {});\n" });
+    expect((await runCleanVerify(req)).criteria).toEqual([{ criterion: 'sums the cart', outcome: 'failed', test: criteriaTests[0]!.tests[0] }]);
+  });
+
   it('criteria 1 and 2: reruns a failing test once on the commit and once on the base, each in its sandbox, the cause of each attempt recorded', async () => {
     // `cart sum` passes on the base: the commit broke it, so the failure is the agent's (ORC-501).
     const { sandboxes, req } = withVitest({ head: { 'cart total': ['failed'], 'cart sum': ['failed'], 'cart ok': ['passed'] }, base: { 'cart total': ['failed'], 'cart sum': ['passed'] } });
