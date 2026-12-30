@@ -21,6 +21,20 @@ describe('the state of each criterion (ORC-550)', () => {
     expect(criteriaRun(both, [report({ two: 'passed' })])).toEqual([{ criterion: CRITERIA[0], outcome: 'not_run', test: b }]);
   });
 
+  it('takes no homonym of another package for the named test', () => {
+    const json = JSON.stringify({ testResults: [{ name: '/work/packages/x/src/a.test.ts', assertionResults: [{ title: 'two', status: 'passed' }] }] });
+    expect(criteriaRun(mapped, [json])[0]!.outcome).toBe('not_run');
+  });
+
+  it('is not verified by a passed test whose namesake the same run skipped, but one command filtering it out changes nothing', () => {
+    const twice = JSON.stringify({ testResults: [{ name: '/work/src/a.test.ts', assertionResults: [{ title: 'two', status: 'skipped' }, { title: 'two', status: 'passed' }] }] });
+    expect(criteriaRun(mapped, [twice])[0]!.outcome).toBe('not_run');
+    expect(criteriaRun(mapped, [report({ two: 'skipped' }), report({ two: 'passed' })])[0]!.outcome).toBe('passed');
+    const xml = (name: string, skipped = false) => `<testcase file="tests/test_a.py" classname="tests.test_a" name="${name}">${skipped ? '<skipped message="s"/>' : ''}</testcase>`;
+    const py = [{ criterion: 'p', tests: [{ file: 'tests/test_a.py', name: 'test_a' }] }];
+    expect(criteriaRun(py, [`<testsuite>${xml('test_a[1]')}${xml('test_a[2]', true)}</testsuite>`])[0]!.outcome).toBe('not_run');
+  });
+
   it('says why a criterion is not verified: no test, or no run of the test', () => {
     const statuses = criteriaStatuses([...CRITERIA, 'added since'], mapped, [{ criterion: CRITERIA[0]!, outcome: 'passed' }]);
     expect(statuses).toEqual([

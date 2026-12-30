@@ -436,7 +436,9 @@ export abstract class DaemonChecks extends DaemonBase {
           const res = await this.cleanCheck(project, now, c.runId, job, { head });
           // The open PR shows the pushed commit now (ORC-550), green or not: nothing else publishes it.
           const criteria = res.criteria && criteriaOf(now, res.criteria);
-          if (criteria && now.prNumber !== undefined && now.prState === 'OPEN') await this.showCriteria(project, now.prNumber, res.sha, criteria);
+          // Not a check overtaken meanwhile (a newer push, a publication): its verdict is dropped, and its list would be stale.
+          const awaited = async () => (await this.ticket(project.id, now.ticketId)).verifyingRunId === c.runId;
+          if (criteria && now.prNumber !== undefined && now.prState === 'OPEN' && (await awaited())) await this.showCriteria(project, now.prNumber, res.sha, criteria);
           return res;
         } finally {
           // The check's own folder: no run purges it.

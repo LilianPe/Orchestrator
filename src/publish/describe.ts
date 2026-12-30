@@ -158,7 +158,7 @@ const criterionTest = (t: { file: string; name: string }) => `${mdCode(entry(cli
 
 /** Why a criterion is not verified, naming the test at stake when `named`. */
 function unverified({ outcome, test }: CriterionStatus, named: boolean): string {
-  if (outcome === 'no_test') return 'no test names it';
+  if (outcome === 'no_test') return 'no test is recorded for it';
   if (outcome === 'no_report') return '`verify` read no test report';
   return `${named && test ? criterionTest(test) : 'its test'} ${outcome === 'failed' ? 'failed' : 'did not run'}`;
 }

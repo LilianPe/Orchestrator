@@ -98,6 +98,8 @@ export interface ReportTests {
   /** `title`, vitest's or jest's: a test's own title, past its describe blocks. */
   tests: (ReadTest & { title?: string })[];
   unloaded: string[];
+  /** The tests a report says were not run: skipped, pending, todo. */
+  skipped?: { file: string; name: string; title?: string }[];
 }
 
 /** vitest's or jest's: a file whose failure no test carries (it did not load, a hook failed) is unloaded. */
@@ -108,9 +110,12 @@ function fromJson(json: JsonReport): ReportTests {
     // Its tests are kept, none failed: a hook that threw after them is not a file that did not load.
     if (file.message && !results.some((t) => t.status === 'failed')) read.unloaded.push(fromRoot(file.name ?? ''));
     for (const t of results) {
-      if (t.status !== 'passed' && t.status !== 'failed') continue;
       const name = t.fullName ?? [...(t.ancestorTitles ?? []), t.title ?? ''].join(' ');
       const path = fromRoot(file.name ?? '');
+      if (t.status !== 'passed' && t.status !== 'failed') {
+        (read.skipped ??= []).push({ file: path, name, ...(t.title ? { title: t.title } : {}) });
+        continue;
+      }
       const titles = Array.isArray(t.ancestorTitles) && t.title ? [...t.ancestorTitles, t.title] : undefined;
       read.tests.push({
         id: `${path} > ${name}`, file: path, name, ...(t.title ? { title: t.title } : {}), ...(titles ? { titles } : {}), status: t.status,
@@ -132,10 +137,13 @@ function fromJUnit(xml: string): ReportTests | undefined {
   for (const tc of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
     const attrs = tc[1]!;
     const outcome = /<(failure|error|skipped)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/.exec(tc[2] ?? '');
-    if (outcome?.[1] === 'skipped') continue;
     const message = outcome ? `${attribute(outcome[2]!, 'message')}\n${unescapeXml(outcome[3] ?? '')}`.trim() : '';
     const file = attribute(attrs, 'file');
     const name = attribute(attrs, 'name');
+    if (outcome?.[1] === 'skipped') {
+      (read.skipped ??= []).push({ file, name });
+      continue;
+    }
     if (outcome?.[1] === 'error' && /collection failure/.test(message)) {
       read.unloaded.push(file || (name.endsWith('.py') ? name : `${name.replaceAll('.', '/')}.py`));
       continue;

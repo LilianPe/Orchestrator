@@ -60,9 +60,11 @@ export async function unmappedCriteria(count: number, mapping: readonly Criterio
 /** Whether a report's test name is the step's named test: exactly, or a pytest parameter set of it. */
 const isNamed = (reported: string, name: string): boolean => reported === name || reported.startsWith(`${name}[`);
 
+const hasName = (r: { name: string; title?: string }, name: string): boolean => [r.name, r.title].some((n) => n !== undefined && isNamed(n, name));
+
 /** Whether a report's test is `t`, its file read as one of `files`, by its title or its full name. */
 const isTest = (r: { file: string; name: string; title?: string }, t: NamedTest, files: readonly string[]): boolean =>
-  fileIn(r.file, files) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name));
+  fileIn(r.file, files) === t.file && hasName(r, t.name);
 
 /**
  * Of a runner's report, whether a named test of the step's test files (`tests`) is red: its file did not load, or every test
@@ -124,13 +126,18 @@ export function mappedCriteria(criteria: readonly string[], mapping: readonly Cr
 /** Each mapped criterion against the reports of one `verify`: passed only when each of its tests is reported, and every report of it passed. */
 export function criteriaRun(mapped: readonly FrozenCriterionTests[], reports: readonly (string | undefined)[]): CriterionRun[] {
   const read = reports.flatMap((r) => readReportTests(r) ?? []);
-  const reported = read.flatMap((r) => r.tests);
   return mapped.map(({ criterion, tests }) => {
     if (!read.length) return { criterion, outcome: 'no_report' };
-    const of = tests.map((test) => ({ test, runs: reported.filter((r) => isTest(r, test, [test.file])) }));
+    const of = tests.map((test) => {
+      // Its own file, or a path a sub-root's runner gives: never a longer one, another package's namesake.
+      const own = (r: { file: string; name: string; title?: string }) => (r.file === test.file || test.file.endsWith(`/${r.file}`)) && hasName(r, test.name);
+      const per = read.map((report) => ({ runs: report.tests.filter(own), skipped: !!report.skipped?.some(own) }));
+      // A report with a namesake it skipped beside one it ran does not say which is the named test: its run does not count.
+      return { test, runs: per.flatMap((p) => p.runs), unsure: per.some((p) => p.runs.length && p.skipped) };
+    });
     const failed = of.find((o) => o.runs.some((r) => r.status === 'failed'));
     if (failed) return { criterion, outcome: 'failed', test: failed.test };
-    const missing = of.find((o) => !o.runs.length);
+    const missing = of.find((o) => !o.runs.length || o.unsure);
     return missing ? { criterion, outcome: 'not_run', test: missing.test } : { criterion, outcome: 'passed' };
   });
 }

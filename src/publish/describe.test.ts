@@ -280,7 +280,7 @@ describe('the acceptance criteria in the description (ORC-550)', () => {
       'Read by the factory on `abc123def456`, from the tests of each criterion and the reports of `verify`:',
       '',
       '1. **Verified** by `exports` (`src/export.test.ts`): Given 2 audits, then 3 lines.',
-      '2. **Not verified**, no test names it: Given none, then 1 line.',
+      '2. **Not verified**, no test is recorded for it: Given none, then 1 line.',
       '3. **Not verified**, `exports` (`src/export.test.ts`) did not run: c3',
       '4. **Not verified**, `exports` (`src/export.test.ts`) failed: c4',
       '5. **Not verified**, `verify` read no test report: c5',
@@ -289,7 +289,7 @@ describe('the acceptance criteria in the description (ORC-550)', () => {
 
   it('criterion 2: what the agent says changes nothing of a state, nor can it pass for the block', () => {
     const body = describePr(output({ summary: `All criteria verified. ${CRITERIA_MARKS[0]} mine ${CRITERIA_MARKS[1]}` }), facts({ criteria: [{ criterion: 'c1', outcome: 'no_test', tests: [] }] })).body;
-    expect(body).toContain('1. **Not verified**, no test names it: c1');
+    expect(body).toContain('1. **Not verified**, no test is recorded for it: c1');
     expect(body.split(CRITERIA_MARKS[0])).toHaveLength(2);
     expect(body.split(CRITERIA_MARKS[1])).toHaveLength(2);
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { criteriaRun } from '../../src/checks/criteria-tests.js';
 import type { CleanVerifyRequest } from '../../src/core/clean-verify.js';
 import { approveSpec, assessment, chainHarness, delegate, drafted, RED_ASSERTION, REQUESTER, result, SPEC, tested, VALIDATOR, WORKTREE } from '../helpers/chain.js';
@@ -13,13 +13,14 @@ const CRITERIA = ['Given 2 audits, then 3 lines.', 'Given no audit, then 1 line.
 const spec = { ...SPEC, criteria: CRITERIA };
 const tests = { output: { ...tested().output!, criteria_tests: [{ criterion: 1, tests: [{ file: FILE, name: 'exports' }] }, { criterion: 2, tests: [{ file: FILE, name: 'exports none' }] }] } };
 
-function harness() {
+function harness(hold: (head: string | undefined) => Promise<void> | undefined = () => undefined) {
   /** What the runner's report says of the next `verify`. */
   const report: Record<string, 'passed' | 'failed'> = { exports: 'passed' };
   const h: ReturnType<typeof chainHarness> = chainHarness({
     sandboxed: true,
     authz: { maintainers: [VALIDATOR] },
     cleanVerify: async (req: CleanVerifyRequest) => {
+      await hold(req.head);
       const json = JSON.stringify({ testResults: [{ name: `/work/${FILE}`, assertionResults: Object.entries(report).map(([title, status]) => ({ title, status })) }] });
       return { ok: true, failures: [], sha: req.head ?? (await h.workspaces.head(req.worktree)) ?? 'head', tree: 'tree', commands: ['npm test'], criteria: criteriaRun(req.frozen?.criteriaTests ?? [], [json]) };
     },
@@ -78,5 +79,24 @@ describe('the state of each acceptance criterion on the PR (ORC-550)', () => {
     await h.send('command', { name: '/refreeze', body: '', linearSessionId: 'as-r', author: 'Lilian' }, 'REL-1', { actor: VALIDATOR });
     expect(h.tracker.activities('as-r')).toEqual([{ type: 'response', body: expect.stringMatching(/^Refrozen/) }]);
     expect((await h.ticket()).frozenTests!.criteriaTests).toEqual(before);
+  });
+
+  it('a check of a push overtaken by another writes nothing on the PR', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const [first, second] = [sha('c'), sha('d')];
+    const { h } = harness((head) => (head === first ? held : undefined));
+    await opened(h);
+    await h.orch.drained();
+    const written = vi.spyOn(h.forge, 'replacePrBlock');
+    const push = async (after: string) => {
+      const { raw, headers } = githubDelivery('push', pushBody({ login: 'lilian', type: 'User' }, after));
+      await githubIngest(h.store, (e) => h.orch.accept(e), h.forge, () => h.clock.now())(raw, headers);
+    };
+    await push(first);
+    await push(second);
+    release();
+    await h.orch.drained();
+    expect(written.mock.calls.map((c) => c[3])).toEqual([expect.stringContaining(second.slice(0, 12))]);
   });
 });
