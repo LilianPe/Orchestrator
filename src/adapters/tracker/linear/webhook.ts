@@ -247,7 +247,8 @@ async function routeOf(body: any, identifier: string, teamKey: string, ctx: MapC
   const route = await routeInTeam(body, identifier, team, ctx);
   // Its team got a repo while it waited under the first project: the label goes now, not at the pass that ends that wait (ORC-171).
   const first = route && isDelegation(body) ? ctx.firstProject?.() : undefined;
-  return first && !team.includes(first) && isNoRepo(await ctx.ticket(first, identifier)) ? { ...route!, waitedIn: first } : route;
+  const waited = first && !team.includes(first) ? await ctx.ticket(first, identifier) : undefined;
+  return isNoRepo(waited) ? { ...route!, waitedIn: first!, ...(waited!.acked ? { waitedAcked: true as const } : {}) } : route;
 }
 
 async function routeInTeam(body: any, identifier: string, team: string[], ctx: MapContext): Promise<Route | undefined> {
@@ -363,7 +364,7 @@ export async function mapLinearWebhook(body: any, key: string, ctx: MapContext, 
   const teamKey = identifier.split('-')[0]!;
   const route = await routeOf(body, identifier, teamKey, ctx);
   if (!route) return [];
-  const { projectId, repos, waitedIn, noRepo } = route;
+  const { projectId, repos, waitedIn, waitedAcked, noRepo } = route;
   const { id: actor, taint, name } = signedActor(body);
   const at = o.at ?? ctx.now();
   let partials: PartialEvent[];
@@ -372,7 +373,7 @@ export async function mapLinearWebhook(body: any, key: string, ctx: MapContext, 
   else if (body.type === 'Comment') partials = await commentEvents(body, identifier, projectId, actor, name, ctx);
   else partials = await issueEvents(body, identifier, teamKey, projectId, ctx);
   // The choice to make goes with the event: `decide` blocks the delegation, answers the rest.
-  const routing = { ...(repos ? { repos } : {}), ...(waitedIn ? { waitedIn } : {}) };
+  const routing = { ...(repos ? { repos } : {}), ...(waitedIn ? { waitedIn } : {}), ...(waitedAcked ? { waitedAcked } : {}) };
   return partials.map(
     (p) =>
       ({

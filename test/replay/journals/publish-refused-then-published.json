@@ -4545,7 +4545,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4625,7 +4631,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -4736,7 +4748,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4816,7 +4834,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -4927,7 +4951,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5007,7 +5037,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5118,7 +5154,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5198,7 +5240,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5309,7 +5357,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5389,7 +5443,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -5499,7 +5559,13 @@
           },
           "owedMove": "human_review",
           "blockReason": "Publication refused: la branche porte un commit que ce travail n'a pas",
-          "blockKind": "other"
+          "blockKind": "other",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -5584,7 +5650,13 @@
             "class": "normal",
             "paths": []
           },
-          "owedMove": "human_review"
+          "owedMove": "human_review",
+          "toldBlock": {
+            "step": "publish",
+            "reason": "Publication refused: la branche porte un commit que ce travail n'a pas",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:24:1@0123456789ab"
+          }
         },
         "effects": [
           {
@@ -5699,6 +5771,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "activeRunId": "id-12",
           "activeJob": "dev-feedback",
           "activeStart": {
@@ -5774,6 +5847,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "activeRunId": "id-12",
           "activeJob": "dev-feedback",
           "activeStart": {
@@ -5893,6 +5967,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "activeRunId": "id-12",
           "activeJob": "dev-feedback",
           "activeStart": {
@@ -5968,6 +6043,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [
@@ -6087,6 +6163,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -6156,6 +6233,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [],
@@ -6256,6 +6334,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -6325,6 +6404,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [],
@@ -6439,6 +6519,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -6508,6 +6589,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [
@@ -6629,6 +6711,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -6698,6 +6781,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [],
@@ -6797,6 +6881,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -6866,6 +6951,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12",
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
@@ -6983,6 +7069,7 @@
             "paths": []
           },
           "owedMove": "human_review",
+          "toldBlock": null,
           "verifyingRunId": "id-12",
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
@@ -7055,6 +7142,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN"
@@ -7180,6 +7268,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7252,6 +7341,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7355,6 +7445,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7427,6 +7518,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7530,6 +7622,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7602,6 +7695,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7705,6 +7799,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7777,6 +7872,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7880,6 +7976,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -7952,6 +8049,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -8055,6 +8153,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",
@@ -8127,6 +8226,7 @@
             "paths": []
           },
           "owedMove": null,
+          "toldBlock": null,
           "prNumber": 1,
           "prUrl": "https://github.test/pr/1",
           "prState": "OPEN",

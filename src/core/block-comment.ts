@@ -50,6 +50,16 @@ function stateLine({ branch, sha, ci, tokens, durationMs }: BlockStatus): string
   return `State: branch ${branch ?? 'none'} · last commit ${sha?.slice(0, SHORT_SHA) ?? 'none'} · CI ${ci ? CI[ci] : 'none'} · code-run tokens ${tokens ?? 'unknown'} · ${duration}`;
 }
 
+/** What a relaunch that changed nothing is told, the full comment already on the ticket (ORC-536). */
+export function stillBlocked({ step, reason, question }: BlockFacts): string {
+  return `Still blocked at step ${step}: ${oneLine(reason)}\nQuestion: ${question}`;
+}
+
+/** The same, in the ack of a delegation that writes no comment: the step and the question are not in the ticket's state. */
+export const stillBlockedAck = (reason: string | undefined): string => `Still blocked: ${oneLine(reason ?? 'no recorded reason')}`;
+
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
 /**
  * The one text of a block, the only place that composes it. Pure, and read by no bundle of the web: ORC-214 puts its
  * `OutputPolicy` in front of what this returns, the agent's question being the one free text in it.
@@ -58,7 +68,7 @@ export function composeBlockComment(facts: BlockFacts, status: BlockStatus): str
   return [
     // Refused for good, the ticket is not blocked in the factory's state: no block, no attempt (ORC-425).
     facts.waits === 'never' ? `⛔ Refused: ${facts.step}` : `🔴 Blocked at step ${facts.step} (attempt ${facts.max}/${facts.max})`,
-    `Reason: ${facts.reason.replace(/\s+/g, ' ').trim()}`,
+    `Reason: ${oneLine(facts.reason)}`,
     'What I tried:',
     ...facts.tried.slice(0, MAX_TRIED).map((t) => `- ${t}`),
     `Question: ${facts.question}`,

@@ -43,7 +43,7 @@ export type Effect =
    * recorded on the inbox row. `comment`: on the ticket too (ORC-140), first. `plan`: then opens the session's plan.
    * `commentId`: the comment the message was written in, which `acknowledge: reaction` reacts on (ORC-380).
    */
-  | { kind: 'ack'; body: string; linearSessionId: string; comment?: true; plan?: true; commentId?: string }
+  | { kind: 'ack'; body: string; linearSessionId: string; comment?: true; silent?: true; plan?: true; commentId?: string }
   /** `options`: an elicitation answered by picking one (`select`, ORC-210). */
   | { kind: 'activity'; type: ActivityType; body: string; linearSessionId?: string; runId?: string; options?: readonly string[] }
   /**

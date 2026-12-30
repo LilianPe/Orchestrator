@@ -3616,7 +3616,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -3692,7 +3698,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -3799,7 +3811,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -3875,7 +3893,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -3982,7 +4006,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4058,7 +4088,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -4165,7 +4201,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4241,7 +4283,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -4349,7 +4397,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4425,7 +4479,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [
           {
@@ -4537,7 +4597,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4613,7 +4679,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [],
         "timers": [],
@@ -4725,7 +4797,13 @@
           "untrustedSince": null,
           "blockReason": "The run dev reached a limit (turns, duration or budget).",
           "blockKind": "limit",
-          "blockedJob": "dev"
+          "blockedJob": "dev",
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "ticket": {
           "projectId": "p",
@@ -4807,7 +4885,13 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": {
+            "step": "build",
+            "reason": "The run dev reached a limit (turns, duration or budget).",
+            "question": "Shall I redo the step as is (reply \"yes\") or with an instruction (write it)?",
+            "key": "REL-1:19:1@0123456789ab"
+          }
         },
         "effects": [
           {
@@ -4916,6 +5000,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "activeRunId": "id-12",
           "activeJob": "dev",
           "activeStart": {
@@ -4985,6 +5070,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "activeRunId": "id-12",
           "activeJob": "dev",
           "activeStart": {
@@ -5098,6 +5184,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "activeRunId": "id-12",
           "activeJob": "dev",
           "activeStart": {
@@ -5167,6 +5254,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [
@@ -5281,6 +5369,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -5345,6 +5434,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [],
@@ -5440,6 +5530,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -5504,6 +5595,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "effects": [],
@@ -5612,6 +5704,7 @@
             ]
           },
           "untrustedSince": null,
+          "toldBlock": null,
           "verifyingRunId": "id-12"
         },
         "ticket": {
@@ -5675,7 +5768,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "effects": [
           {
@@ -5792,7 +5886,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "ticket": {
           "projectId": "p",
@@ -5855,7 +5950,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "effects": [],
         "timers": [],
@@ -5949,7 +6045,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "ticket": {
           "projectId": "p",
@@ -6012,7 +6109,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "effects": [],
         "timers": [],
@@ -6106,7 +6204,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "ticket": {
           "projectId": "p",
@@ -6169,7 +6268,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "effects": [],
         "timers": [],
@@ -6263,7 +6363,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "ticket": {
           "projectId": "p",
@@ -6326,7 +6427,8 @@
               "Given 2 audits, when I click CSV, then a file of 3 lines downloads."
             ]
           },
-          "untrustedSince": null
+          "untrustedSince": null,
+          "toldBlock": null
         },
         "effects": [],
         "timers": [],

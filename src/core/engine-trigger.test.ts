@@ -37,9 +37,9 @@ describe('decide — the acknowledgement of a trigger (ORC-171)', () => {
     expect(reply.effects.find((e) => e.kind === 'ack')).toMatchObject({ commentId: 'c-2' });
   });
 
-  it('gives no plan to a delegation that starts no run: a blocked ticket waits for a human', () => {
+  it('gives no plan to a delegation that starts no run: a blocked ticket waits for a human, and says why (ORC-536)', () => {
     const out = decide(ticket({ blocked: true, blockReason: 'x', delegated: true }), delegation(), workflow);
-    expect(out.effects).toEqual([{ kind: 'ack', body: ACK_BODY, linearSessionId: 's-dev', comment: true }]);
+    expect(out.effects).toEqual([{ kind: 'ack', body: `${ACK_BODY} Still blocked: x`, linearSessionId: 's-dev', comment: true }]);
   });
 
   it('answers a refused delegation with the refusal alone: nothing says it was taken', () => {
@@ -50,6 +50,37 @@ describe('decide — the acknowledgement of a trigger (ORC-171)', () => {
 
   it('asks nothing of a row journaled before ORC-171, or of what no webhook brought: it replays as it was decided', () => {
     expect(kinds(decide(ticket(), ev('ticket.delegated', { linearSessionId: 's-dev' }), workflow).effects)).toEqual(['start_run']);
+  });
+});
+
+describe('decide — one « Got it. » comment for delegations with nothing run since (ORC-536)', () => {
+  const fold = (state: TicketState, event: FactoryEvent) => {
+    const out = decide(state, event, workflow);
+    return { out, state: out.events.reduce((t, e) => reduce(t, e)!, reduce(state, event)!) };
+  };
+  const ran = (queue: 'dev' | 'questions') => ({ type: 'run.started', runId: 'r1', job: 'dev', queue, at: 1000 }) as unknown as Parameters<typeof reduce>[1];
+  const commented = (state: TicketState) => decide(state, delegation('s-2'), workflow).effects.find((e) => e.kind === 'ack');
+  const first = () => fold(ticket(), delegation()).state;
+
+  it('comments the first one only, each session answered', () => {
+    expect(commented(first())).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-2', silent: true, plan: true });
+  });
+
+  it('keeps the series through an undelegation and a question asked meanwhile', () => {
+    const undelegated = reduce(first(), ev('ticket.undelegated', {}))!;
+    expect(commented(reduce(undelegated, ran('questions'))!)).toMatchObject({ silent: true });
+  });
+
+  it.each([
+    ['work ran', ran('dev')],
+    ['a human stopped it', { type: 'ticket.blocked', reason: 'Stopped.', kind: 'stopped', at: 1000 }],
+    ['a human paused it from the dashboard', { type: 'ticket.blocked', reason: 'Paused.', kind: 'paused', at: 1000 }],
+    ['a human took it over', { type: 'ticket.blocked', reason: 'Taken over.', kind: 'taken_over', at: 1000 }],
+    ['it was cancelled', ev('status.changed', { cancelled: true } as EventPayloads['status.changed'])],
+  ])('comments again once %s', (_, event) => {
+    // As if that work were over: only the series is under test.
+    const after = reduce(first(), event as Parameters<typeof reduce>[1])!;
+    expect(commented({ ...after, activeRunId: undefined, blocked: false, logical: 'todo' })).toMatchObject({ comment: true });
   });
 });
 
@@ -165,6 +196,7 @@ describe('decide — the ack of a ticket waiting for its repo (ORC-171, ORC-291)
   const asked = { kind: 'block_comment', block: expect.objectContaining({ waits: true, reason: expect.stringContaining('Repository to specify') }) };
   /** The session the delegation opened needs a sign of life: the question is a comment on the ticket (ORC-196). No plan: no run. */
   const held = (linearSessionId: string) => ({ kind: 'ack', body: ACK_BODY, linearSessionId, comment: true });
+  const heldAgain = (linearSessionId: string) => ({ ...held(linearSessionId), body: `${ACK_BODY} Still blocked: ${waiting.blockReason}` });
   const waiting = ticket({ delegated: true, blocked: true, blockReason: 'Repository to specify: ...', awaitingRepo: repos, linearSessionId: 's-1' });
   const ack = (linearSessionId: string) => ({ kind: 'ack', body: ACK_BODY, linearSessionId, comment: true, plan: true });
 
@@ -172,7 +204,7 @@ describe('decide — the ack of a ticket waiting for its repo (ORC-171, ORC-291)
     const out = decide(undefined, ev('ticket.delegated', { linearSessionId: 's-1', ack: true, repos, issue: { title: 'T', logical: 'todo', priority: 0 } }), workflow);
     expect(out.effects).toEqual([held('s-1'), asked, { kind: 'labels', add: ['Bloqué'], remove: [] }]);
     // Delegated again, still with no label: the question again, in its own session's ack.
-    expect(decide(waiting, ev('ticket.delegated', { linearSessionId: 's-2', ack: true, repos }), workflow).effects).toEqual([held('s-2'), asked]);
+    expect(decide(waiting, ev('ticket.delegated', { linearSessionId: 's-2', ack: true, repos }), workflow).effects).toEqual([heldAgain('s-2'), asked]);
   });
 
   it.each([
@@ -192,12 +224,18 @@ describe('decide — the ack of a ticket waiting for its repo (ORC-171, ORC-291)
   });
 
   it('its end in another repo: the same, on a ticket with nothing before it', () => {
-    const delegated = ev('ticket.delegated', { linearSessionId: 's-2', ack: true, waitedIn: 'p', issue: { title: 'T', logical: 'todo', priority: 0 } });
+    const delegated = ev('ticket.delegated', { linearSessionId: 's-2', ack: true, waitedIn: 'p', waitedAcked: true, issue: { title: 'T', logical: 'todo', priority: 0 } });
     const out = decide(undefined, { ...delegated, projectId: 'api' }, workflow);
-    expect(out.effects[0]).toEqual(ack('s-2'));
+    // The comment was written in the project it waited in (ORC-536).
+    expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-2', silent: true, plan: true });
     expect(out.effects.filter((e) => e.kind === 'ack')).toHaveLength(1);
     expect(out.effects.filter((e) => e.kind === 'start_run')).toHaveLength(1);
     expect(out.effects.filter((e) => e.kind === 'labels')).toEqual([{ kind: 'labels', add: [], remove: ['Bloqué'] }]);
+  });
+
+  it('comments after a wait that never had a « Got it. », one reconciliation found (ORC-536)', () => {
+    const delegated = ev('ticket.delegated', { linearSessionId: 's-2', ack: true, waitedIn: 'p', issue: { title: 'T', logical: 'todo', priority: 0 } });
+    expect(decide(undefined, { ...delegated, projectId: 'api' }, workflow).effects[0]).toEqual(ack('s-2'));
   });
 
   it('an undelegation that keeps the label decides no ack and no label', () => {
