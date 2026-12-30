@@ -10,6 +10,7 @@ export type Language = 'en' | 'fr';
 /** `agent_language` as the repository's configuration names it: these messages are translated in French alone. */
 export const messageLanguage = (agentLanguage: string | undefined): Language => (agentLanguage === 'French' ? 'fr' : 'en');
 
+/** What a stop's answer says of the way back: a reply on the ticket (ORC-196). */
 export const RELAUNCH = 'Reply on this ticket to relaunch.';
 const RELANCER = 'Répondez sur ce ticket pour relancer.';
 

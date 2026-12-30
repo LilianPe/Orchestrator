@@ -25,8 +25,6 @@ import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type
 
 type StartRun = Extract<Effect, { kind: 'start_run' }>;
 
-/** What a stop's answer says of the way back: a reply on the ticket (ORC-196). */
-
 /**
  * The mark of a run started from untrusted content (I12, ORC-274), carried by its `start_run` and its run record. Only its
  * presence is read: it sets `TicketState.untrustedSince` (ORC-338), from which the repository's `sensitive_paths` are
