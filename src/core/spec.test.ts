@@ -84,3 +84,18 @@ describe('the spec as published (ORC-212)', () => {
     expect(long).toMatchObject({ ok: false, error: expect.stringContaining('spec: the spec makes a message of') });
   });
 });
+
+// ORC-546: the criteria that say nothing changes, marked in the spec the validator approves.
+describe('the non-regression criteria of a spec (ORC-546)', () => {
+  const spec: Spec = { ...SPEC, criteria: ['Given a, then b.', 'Given c, then d, as today.'] };
+
+  it('are marked in the published spec, and only them', () => {
+    expect(formatSpec({ ...spec, non_regression: [2] })).toContain('1. Given a, then b.\n2. Given c, then d, as today. (non-regression: passes before and after the code)');
+    expect(formatSpec(spec)).not.toContain('non-regression');
+  });
+
+  it('name criteria of the spec', () => {
+    expect(specCheck({ ...spec, non_regression: [2] })).toEqual([]);
+    expect(specCheck({ ...spec, non_regression: [3] })).toEqual(['`non_regression` names criterion 3, but the spec has 2.']);
+  });
+});

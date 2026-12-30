@@ -1,5 +1,5 @@
 // The criteria → tests mapping of the `tests` step (ORC-502): each acceptance criterion of the approved spec has at least one
-// named test, committed by the step, and red. The factory reads the files and the runner's report itself.
+// named test, committed by the step, and red; green for a non-regression one (ORC-546). The factory reads the files and the runner's report itself.
 import { readReportTests } from './flaky.js';
 import { escape } from './red.js';
 import { fileIn } from './test-files.js';
@@ -28,11 +28,18 @@ const declares = (source: string, name: string): boolean =>
   (name.startsWith('test') && new RegExp(`\\bdef\\s+${escape(name)}\\s*\\(`).test(source));
 
 /**
+ * A marker under which a runner reports passed a test whose assertion fails, or stops failing once it does: vitest's `.fails`
+ * and `{ fails: true }`, jest's `.failing`, pytest's `xfail`. Looked for in the whole file, not on the test's own line: a
+ * describe, a class or a module hands it down (ORC-546).
+ */
+const INVERTED = /\.(?:fails|failing)\b|\bfails\s*:\s*true\b|\bxfail\b/;
+
+/**
  * Before the run: the criteria of the spec's `count` with no test in the mapping, and the tests it names that are not in the step's
  * diff (`tests`, its test files) or not declared in their file at its head. The problems, one per criterion, none when it holds; and
  * the mapping on the diff's paths, one entry per criterion, which the report is read against.
  */
-export async function unmappedCriteria(count: number, mapping: readonly CriterionTests[], tests: readonly string[], showAtHead: (path: string) => Promise<string | undefined>): Promise<{ problems: string[]; resolved: CriterionTests[] }> {
+export async function unmappedCriteria(count: number, mapping: readonly CriterionTests[], tests: readonly string[], showAtHead: (path: string) => Promise<string | undefined>, kept: readonly number[] = []): Promise<{ problems: string[]; resolved: CriterionTests[] }> {
   const sources = new Map<string, Promise<string | undefined>>();
   const read = (file: string) => sources.get(file) ?? sources.set(file, showAtHead(file)).get(file)!;
   const problems: string[] = [];
@@ -45,13 +52,16 @@ export async function unmappedCriteria(count: number, mapping: readonly Criterio
     }
     const absent: NamedTest[] = [];
     const found: NamedTest[] = [];
+    const reversed: NamedTest[] = [];
     for (const t of named) {
       const file = fileIn(t.file, tests);
       const source = file === undefined ? undefined : await read(file);
       if (file === undefined || source === undefined || !declares(source, t.name)) absent.push(t);
+      else if (kept.includes(n) && INVERTED.test(source)) reversed.push(t);
       else found.push({ file, name: t.name });
     }
     if (absent.length) problems.push(`Criterion ${n}: tests not in the test files the step committed: ${listed(absent)}.`);
+    if (reversed.length) problems.push(`Criterion ${n} (non-regression): tests in a file that marks tests as expected to fail (\`.fails\`, \`fails: true\`, \`.failing\`, \`xfail\`), so passing shows nothing; write them in a file without it: ${listed(reversed)}.`);
     resolved.push({ criterion: n, tests: found });
   }
   return { problems, resolved };
@@ -66,17 +76,33 @@ const isNamed = (reported: string, name: string): boolean => reported === name |
  * has a test per parameter set). Each file of the report read as the file of the diff it names. Undefined when the report is unread.
  */
 export function redOf(report: string | undefined, tests: readonly string[]): ((t: NamedTest) => boolean) | undefined {
+  const read = runsOf(report, tests);
+  return read && ((t) => {
+    if (read.unloaded.has(t.file)) return true;
+    const named = read.named(t);
+    return named.length > 0 && named.every((r) => r.status === 'failed');
+  });
+}
+
+/** Of the same report, whether a named test ran and passed: every test it names so in its file, none of them skipped (ORC-546). */
+export function passedOf(report: string | undefined, tests: readonly string[]): ((t: NamedTest) => boolean) | undefined {
+  const read = runsOf(report, tests);
+  return read && ((t) => {
+    const named = read.named(t);
+    return named.length > 0 && named.every((r) => r.status === 'passed') && !read.skipped(t);
+  });
+}
+
+/** A runner's report read on the step's test files: those that did not load, and the runs of a named test. */
+function runsOf(report: string | undefined, tests: readonly string[]) {
   const read = readReportTests(report);
   if (!read) return undefined;
   // A file with a message and no failed test is unloaded in the report, a hook that threw after its tests passed included:
   // only one whose tests the report names none of did not load.
   const ran = new Set(read.tests.map((r) => fileIn(r.file, tests)));
   const unloaded = new Set(read.unloaded.map((u) => fileIn(u, tests)).filter((f) => !ran.has(f)));
-  return (t) => {
-    if (unloaded.has(t.file)) return true;
-    const named = read.tests.filter((r) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name)));
-    return named.length > 0 && named.every((r) => r.status === 'failed');
-  };
+  const is = (t: NamedTest) => (r: { file: string; name: string; title?: string }) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name));
+  return { unloaded, named: (t: NamedTest) => read.tests.filter(is(t)), skipped: (t: NamedTest) => read.skipped.some(is(t)) };
 }
 
 /** After a verified red: the criteria of the resolved mapping whose tests did not all fail in the run. The problems, one per criterion. */
@@ -84,5 +110,13 @@ export function notRedCriteria(resolved: readonly CriterionTests[], red: (t: Nam
   return resolved.flatMap(({ criterion, tests }) => {
     const green = tests.filter((t) => !red(t));
     return green.length ? [`Criterion ${criterion}: tests that do not fail: ${listed(green)}.`] : [];
+  });
+}
+
+/** The non-regression criteria (ORC-546) with a test that does not pass before the code. The problems, one per criterion. */
+export function notGreenCriteria(resolved: readonly CriterionTests[], passed: (t: NamedTest) => boolean): string[] {
+  return resolved.flatMap(({ criterion, tests }) => {
+    const failing = tests.filter((t) => !passed(t));
+    return failing.length ? [`Criterion ${criterion} (non-regression): tests that do not pass: ${listed(failing)}.`] : [];
   });
 }

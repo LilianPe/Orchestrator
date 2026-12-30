@@ -57,7 +57,7 @@ function Task({ task }: Pick<AuditSheetView, 'task'>) {
       {spec ? (
         <>
           {spec.goal && <p>Goal: {spec.goal}</p>}
-          {spec.criteria?.length ? <ul>{spec.criteria.map((c, i) => <li key={i}>{c}</li>)}</ul> : null}
+          {spec.criteria?.length ? <ul>{spec.criteria.map((c, i) => <li key={i}>{c}{spec.non_regression?.includes(i + 1) ? ' (non-regression)' : ''}</li>)}</ul> : null}
           {spec.out_of_scope?.length ? <p>Out of scope: {spec.out_of_scope.join(' · ')}</p> : null}
           <p className="note">The last spec the factory was handed back (ORC-212).</p>
         </>

@@ -239,7 +239,7 @@ export interface AuditSheetView {
   projectId: string;
   ticketId: string;
   definition: string | null;
-  task: { title: string; spec: { goal?: string; criteria?: string[]; out_of_scope?: string[] } | null };
+  task: { title: string; spec: { goal?: string; criteria?: string[]; non_regression?: number[]; out_of_scope?: string[] } | null };
   path: {
     steps: RunDetailView['steps'];
     attempts: RunMeasureView[];

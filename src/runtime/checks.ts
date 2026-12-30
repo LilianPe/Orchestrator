@@ -65,7 +65,7 @@ export abstract class DaemonChecks extends DaemonBase {
    * factory's repository; its uncommitted files and its tests run in a sandbox of their own without network, on the
    * host as `verify` without sandboxes. A check that cannot run gives no verdict on the tests: `infra`, or `repo_config` when the
    * repository's `.factory/config.yml` gives it nothing to run, or is refused (ORC-495). The approved spec's
-   * properties each want their test (ORC-261), frozen with the generators it imports; its acceptance criteria each want a red test
+   * properties each want their test (ORC-261), frozen with the generators it imports; its acceptance criteria each want a red test (green for a non-regression one, ORC-546)
    * the step's `output` names (ORC-502).
    */
   protected async checkRed(project: ProjectRuntime, run: RunRecord, t: TicketState, output?: AgentOutput): Promise<RedResult & { frozen?: FrozenTests; frozenTouched?: string[] }> {
@@ -126,7 +126,7 @@ export abstract class DaemonChecks extends DaemonBase {
       const red = await checkRed(command, {
         ...diff, uncommitted, run: runTests, files: worktreeFiles,
         ...(count ? { properties: { ticketId: t.ticketId, count, atHead: properties } } : {}),
-        ...(criteria ? { criteria: { count: criteria, tests: output?.criteria_tests ?? [] } } : {}),
+        ...(criteria ? { criteria: { count: criteria, tests: output?.criteria_tests ?? [], nonRegression: t.spec?.spec.non_regression } } : {}),
       });
       // The freeze (ORC-131) on the same commit: the step's tests and the harness, whatever the red's verdict.
       // ponytail: committed files only; a test left uncommitted is not frozen (verify reads commits once ORC-151 lands).

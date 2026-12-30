@@ -15,6 +15,8 @@ export const specSchema = z
     out_of_scope: list.optional(),
     /** The acceptance criteria, each a testable example (« Given …, when …, then … »): they become the frozen tests. */
     criteria: list.optional(),
+    /** The criteria, by their number, that say nothing changes (ORC-546): their tests pass before the code and after it. */
+    non_regression: z.array(z.number().int().positive()).max(OUTPUT_LIMITS.items).optional(),
     /** « For any input » properties, optional (ORC-261 freezes them): each needs its statement, input domain and target. */
     properties: z.array(z.object({ statement: item.optional(), domain: item.optional(), target: item.optional() }).strict()).max(OUTPUT_LIMITS.items).optional(),
     files: list.optional(),
@@ -71,6 +73,10 @@ export function specCheck(spec: Spec | undefined, decisions: readonly SpecDecisi
   spec.criteria?.forEach((c, i) => {
     if (!c.trim()) problems.push(`Criterion ${i + 1} is empty.`);
   });
+  const count = spec.criteria?.length ?? 0;
+  for (const n of spec.non_regression ?? []) {
+    if (n > count) problems.push(`\`non_regression\` names criterion ${n}, but the spec has ${count}.`);
+  }
   (spec.properties ?? []).forEach((p, i) => {
     const gaps = (['statement', 'domain', 'target'] as const).filter((k) => !p[k]?.trim());
     if (gaps.length) problems.push(`Property ${i + 1} has no ${gaps.join(', ')}.`);
@@ -83,13 +89,15 @@ export function specCheck(spec: Spec | undefined, decisions: readonly SpecDecisi
   return problems;
 }
 
+const NON_REGRESSION = ' (non-regression: passes before and after the code)';
+
 /** The spec as the session shows it and as later steps read it: the sections in a fixed order, empty ones said so. */
 export function formatSpec(spec: Spec): string {
   const bullets = (items: readonly string[] | undefined) => (items?.length ? items.map((i) => `- ${i}`).join('\n') : '- (none)');
   return [
     `**Goal**\n${spec.goal ?? ''}`,
     `**Out of scope**\n${bullets(spec.out_of_scope)}`,
-    `**Acceptance criteria**\n${(spec.criteria ?? []).map((c, i) => `${i + 1}. ${c}`).join('\n')}`,
+    `**Acceptance criteria**\n${(spec.criteria ?? []).map((c, i) => `${i + 1}. ${c}${spec.non_regression?.includes(i + 1) ? NON_REGRESSION : ''}`).join('\n')}`,
     ...(spec.properties?.length ? [`**Properties (for any input)**\n${bullets(spec.properties.map((p) => `${p.statement} (inputs: ${p.domain}; target: ${p.target})`))}`] : []),
     ...(spec.decisions?.length ? [`**Decisions**\n${bullets(spec.decisions.map((d) => `${d.question} → ${d.answer}`))}`] : []),
     `**Files**\n${bullets(spec.files)}`,
