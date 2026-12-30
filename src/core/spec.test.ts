@@ -101,6 +101,11 @@ describe('a criterion no command can verify (ORC-547)', () => {
     for (const text of [publishedSpec(SPEC, at), specSummary(SPEC, at, doc)]) expect(text).not.toContain('Cannot be verified');
   });
 
+  it('names a criterion flagged twice once', () => {
+    const twice: Spec = { ...flagged, unverifiable: [...flagged.unverifiable!, { criterion: 2, reason: 'no network either' }] };
+    expect(publishedSpec(twice, { version: 1, risk: 'low' })).toContain('Cannot be verified by any command: criterion 2.');
+  });
+
   it('spec_check refuses a flag on a criterion the spec has not, or without a reason', () => {
     expect(specCheck(flagged)).toEqual([]);
     expect(specCheck({ ...SPEC, unverifiable: [{ criterion: 3, reason: 'x' }, { criterion: 1, reason: ' ' }] })).toEqual([

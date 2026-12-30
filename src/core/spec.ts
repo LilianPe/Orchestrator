@@ -113,7 +113,7 @@ const NOT_ASSESSED = 'not assessed';
 
 /** The line of the messages that do not show the whole spec (ORC-547): which criteria are flagged, their reasons in the spec. */
 function flagged(spec: Spec): string[] {
-  const numbers = spec.unverifiable?.map((u) => u.criterion) ?? [];
+  const numbers = [...new Set(spec.unverifiable?.map((u) => u.criterion))];
   if (!numbers.length) return [];
   return [`Cannot be verified by any command: ${numbers.length === 1 ? 'criterion' : 'criteria'} ${numbers.join(', ')}. The reasons are in the spec.`];
 }
