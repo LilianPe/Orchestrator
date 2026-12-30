@@ -117,7 +117,7 @@ describe('guardFindings: what intake found that keeps the ticket from starting (
       }),
     ).toEqual([
       'Probable duplicate: https://github.com/acme/app/pull/12 (Same export.)',
-      'Out of scope: An architecture change. Proposed split, not created: 1. Step one: The first part.',
+      'Too big for one PR: An architecture change. Proposed split, not created: 1. Step one: The first part.',
     ]);
   });
 });
