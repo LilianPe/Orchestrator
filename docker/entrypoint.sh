@@ -20,7 +20,7 @@ if [ -n "$FACTORY_CONTAINER_CLI" ] && [ "$FACTORY_ALLOW_ROOTFUL_ENGINE" != "1" ]
   case " $(printf '%s' "$options" | tr -d '[]') " in
     *" name=rootless "*) ;;
     *)
-      echo "Moteur non rootless ($options) : son socket donnerait root sur l'hôte. Sur un poste de développement seulement : FACTORY_ALLOW_ROOTFUL_ENGINE=1." >&2
+      echo "Engine not rootless ($options): its socket would give root on the host. On a developer's machine only: FACTORY_ALLOW_ROOTFUL_ENGINE=1." >&2
       exit 1
       ;;
   esac
@@ -35,8 +35,5 @@ if [ -n "$FACTORY_INSTALL_DIR" ]; then
     mv "$target.tmp" "$target"
   fi
   cd "$target"
-fi
-if [ -z "$ANTHROPIC_API_KEY$CLAUDE_CODE_OAUTH_TOKEN$CLAUDE_TOKEN_1$CLAUDE_TOKEN_2" ]; then
-  echo "Attention : aucune authentification de Claude Code (ANTHROPIC_API_KEY, CLAUDE_TOKEN_1...) : les runs échoueront." >&2
 fi
 exec "$@"

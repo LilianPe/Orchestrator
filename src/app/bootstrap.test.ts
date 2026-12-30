@@ -291,6 +291,46 @@ describe('bootstrap', () => {
     await expect(startOnMemory({ home, fakeRunner: true, log: () => {}, env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-x\r\nX-Injected: 1' } })).rejects.toThrow(/^CLAUDE_CODE_OAUTH_TOKEN: the Claude token holds a character/);
   });
 
+  describe('the warning of a missing Claude token (ORC-531)', () => {
+    const engine = { FACTORY_CONTAINER_CLI: 'podman', FACTORY_RUNNER_IMAGE: 'factory-runner:test' };
+    const account = (token: string) => `claude: { runtime: claude-code, accounts: [{ name: main, token: '${token}' }], active: main, default_model: claude-sonnet-5 }\n`;
+
+    /** A start with sandboxes on `yml`: what it logs of the Claude token. */
+    const startWarnings = async (yml: string, env: NodeJS.ProcessEnv) => {
+      const home = mkdtempSync(join(tmpdir(), 'factory-boot-'));
+      saveInstance(home, { port: 4163, host: '127.0.0.1', relay: { kind: 'none' }, projects: [] });
+      appendFileSync(join(home, 'factory.yml'), yml);
+      const logs: string[] = [];
+      const app = await startOnMemory({ home, log: (m) => void logs.push(m), env: { ...engine, ...env } });
+      await app.stop();
+      return { home, warnings: logs.filter((m) => m.includes('Claude token')) };
+    };
+
+    it('says without any what to set, and where', async () => {
+      const { home, warnings } = await startWarnings('', {});
+      expect(warnings).toEqual([
+        `Warning: no Claude token, sandboxed runs will not be able to authenticate: set the claude section of ${join(home, 'factory.yml')} ` +
+          "(runtime: claude-code, accounts: [{ name, token }], active, default_model), the token being the one of `claude setup-token`, by reference such as env:CLAUDE_TOKEN_1. " +
+          "Outside docker compose, CLAUDE_CODE_OAUTH_TOKEN in the daemon's environment also does.",
+      ]);
+    });
+
+    it("says nothing with the daemon's CLAUDE_CODE_OAUTH_TOKEN", async () => {
+      expect((await startWarnings('', { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-own' })).warnings).toEqual([]);
+    });
+
+    it('says nothing with an account of factory.yml, from any variable', async () => {
+      expect((await startWarnings(account('env:ANY_NAME'), { ANY_NAME: 'sk-ant-oat01-env' })).warnings).toEqual([]);
+    });
+
+    it('says nothing with an account of factory.yml read from a secret source', async () => {
+      const credentials = mkdtempSync(join(tmpdir(), 'factory-creds-'));
+      writeFileSync(join(credentials, 'claude-token'), 'sk-ant-oat01-sealed\n');
+      const yml = `secret_sources: { creds: { kind: systemd-creds } }\n${account('creds:claude-token')}`;
+      expect((await startWarnings(yml, { CREDENTIALS_DIRECTORY: credentials })).warnings).toEqual([]);
+    });
+  });
+
   describe('the server secrets of a systemd credential (ORC-398)', () => {
     const SEALED_YML = 'secret_sources: { creds: { kind: systemd-creds } }\ngithub: { app_id: 456, private_key: creds:github-key }\nsecrets_key: creds:secrets-key\n';
 
