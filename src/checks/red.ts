@@ -363,7 +363,9 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   }
   const c = deps.criteria;
   const mapped = c ? await unmappedCriteria(c.count, c.tests, tests, deps.showAtHead) : undefined;
-  if (mapped?.problems.length) return verdict('criteria', `${CRITERIA}\n${mapped.problems.join('\n')}`);
+  const kept = new Set(c?.nonRegression);
+  const header = kept.size ? `${CRITERIA} ${NON_REGRESSION}` : CRITERIA;
+  if (mapped?.problems.length) return verdict('criteria', `${header}\n${mapped.problems.join('\n')}`);
 
   const { line, runner, ownTimeout } = await testCommand(repoCommand, deps);
   const ran = `${line} ${tests.map(quote).join(' ')}`;
@@ -371,7 +373,6 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const read = exitCode === null || exitCode === 0 || report === undefined ? undefined : parseReport(report);
   const reading = read ? readReport(read) : readTestRun(exitCode, output);
   const tail = output.slice(-4000);
-  const kept = new Set(c?.nonRegression);
   const lasting = mapped?.resolved.filter((m) => kept.has(m.criterion)) ?? [];
   // Nothing has to fail: every criterion says nothing changes, and no property waits for its code.
   const nothingToFail = !!c && lasting.length === c.count && !p?.count;
@@ -380,7 +381,7 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   // Nothing to fail: a test that errors is its criterion's, not a red to judge.
   if (mapped && (red.verified || nothingToFail)) {
     const problems = unmetCriteria(mapped.resolved, lasting, report, tests);
-    if (problems.length) return verdict('criteria', `${kept.size ? `${CRITERIA} ${NON_REGRESSION}` : CRITERIA}\n${problems.join('\n')}\n${tail}`, ran, exitCode);
+    if (problems.length) return verdict('criteria', `${header}\n${problems.join('\n')}\n${tail}`, ran, exitCode);
   }
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
