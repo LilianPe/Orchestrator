@@ -62,10 +62,6 @@ const isNamed = (reported: string, name: string): boolean => reported === name |
 
 const hasName = (r: { name: string; title?: string }, name: string): boolean => [r.name, r.title].some((n) => n !== undefined && isNamed(n, name));
 
-/** Whether a report's test is `t`, its file read as one of `files`, by its title or its full name. */
-const isTest = (r: { file: string; name: string; title?: string }, t: NamedTest, files: readonly string[]): boolean =>
-  fileIn(r.file, files) === t.file && hasName(r, t.name);
-
 /**
  * Of a runner's report, whether a named test of the step's test files (`tests`) is red: its file did not load, or every test
  * the report names so in its file failed, by its title or its full name (two describe blocks can share a title; a pytest test
@@ -80,7 +76,7 @@ export function redOf(report: string | undefined, tests: readonly string[]): ((t
   const unloaded = new Set(read.unloaded.map((u) => fileIn(u, tests)).filter((f) => !ran.has(f)));
   return (t) => {
     if (unloaded.has(t.file)) return true;
-    const named = read.tests.filter((r) => isTest(r, t, tests));
+    const named = read.tests.filter((r) => fileIn(r.file, tests) === t.file && hasName(r, t.name));
     return named.length > 0 && named.every((r) => r.status === 'failed');
   };
 }

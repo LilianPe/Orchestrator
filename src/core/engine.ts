@@ -19,7 +19,7 @@ import { heldByOther, isOwnMoveEcho, pendingOf, reduce, samePending } from './re
 import { blockingTotal, isBlocking } from './review.js';
 import { holds, isNoRepo, isUnrouted, repoLabel, unroutedReason } from './routing.js';
 import { guardFindings } from './intake-checks.js';
-import { CHANGES, formatSpec, REJECT, SPEC_COMMANDS, specCheck, type SpecVersion } from './spec.js';
+import { approvedCriteria, CHANGES, formatSpec, REJECT, SPEC_COMMANDS, specCheck, type SpecVersion } from './spec.js';
 import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type InputKind, type LogicalState, type MessageKind, type PendingJob, type RunOutcome, type Taint, type TicketState, type VerifyFailure, exitOf } from './types.js';
 
 type StartRun = Extract<Effect, { kind: 'start_run' }>;
@@ -663,7 +663,7 @@ function freeze(out: Decision, ticket: TicketState | undefined, frozen: FrozenTe
  * freeze adds the new ones to those already frozen: the tests of a criterion changed since stay frozen until `/refreeze`.
  */
 function frozenCriteria(ticket: TicketState | undefined, kept: readonly string[] = []): { criteria?: readonly string[] } {
-  const approved = ticket?.spec?.approval ? (ticket.spec.spec.criteria ?? []) : [];
+  const approved = approvedCriteria(ticket?.spec);
   const criteria = [...kept, ...approved.filter((c) => !kept.includes(c))];
   return criteria.length ? { criteria } : {};
 }

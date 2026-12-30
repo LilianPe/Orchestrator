@@ -309,7 +309,7 @@ export const runCleanVerify: CleanVerifier = async (req) => {
         const { line, runner, coverage } = tests.get(command)!;
         const run = reportRun(sandboxes, id, env);
         const measuring = coverage ? firstWith(run, coverage.flags(`${coverageDir}/${i}`), lcovIn(sandboxes, id, `${coverageDir}/${i}`)) : run;
-        const failed = await runAndRerun(command, runner, keepingFirst(measuring, reports), standing, line);
+        const failed = await runAndRerun(command, runner, mapped?.length ? keepingFirst(measuring, reports) : measuring, standing, line);
         if (failed) ran.push(failed);
       }
       const covered = [...new Set([...tests.values()].flatMap((t) => (t.coverage ? [t.coverage.language] : [])))];

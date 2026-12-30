@@ -50,9 +50,12 @@ const publishFacts = (t: TicketState, c: Extract<Effect, { kind: 'publish' }>) =
   ...criteriaFacts(t, c.sha),
 });
 
+/** What `verify` read of the criteria's tests on `sha`, and on no other commit. */
+const ranOn = (t: TicketState, sha: string) => (t.criteriaRun?.sha === sha ? t.criteriaRun.results : undefined);
+
 /** The criteria of the approved spec on `sha` (ORC-550), from the ticket's own record of `verify`. */
 const criteriaFacts = (t: TicketState, sha: string) => {
-  const criteria = criteriaOf(t, t.criteriaRun?.sha === sha ? t.criteriaRun.results : undefined);
+  const criteria = criteriaOf(t, ranOn(t, sha));
   return criteria ? { criteria } : {};
 };
 
@@ -675,7 +678,8 @@ export abstract class DaemonEffects extends DaemonChecks {
         await this.accept({ ...base, id: prEventId(t.ticketId, pr.prNumber, 'opened'), type: 'pr.opened', at: this.d.clock.now(), payload: { number: pr.prNumber, url: pr.url, branch: t.branch } });
         await this.publishChecks(project, t, c);
         // Only what a `verify` of this commit read: a commit found green again ran nothing, and its list stands (ORC-550).
-        const ran = t.criteriaRun?.sha === c.sha ? criteriaOf(t, t.criteriaRun.results) : undefined;
+        const results = ranOn(t, c.sha);
+        const ran = results && criteriaOf(t, results);
         if (open && ran) await this.showCriteria(project, pr.prNumber, c.sha, ran);
         return published(false, before);
       } catch (err) {

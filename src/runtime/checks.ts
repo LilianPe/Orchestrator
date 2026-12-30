@@ -24,7 +24,7 @@ import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
 import { checkFrozen, FREEZE_CHECK, freezeTests, frozenChanges, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
 import { isTestFile } from '../checks/test-files.js';
 import { propertySupport, propertyTests } from '../checks/properties.js';
-import { approvedProperties } from '../core/spec.js';
+import { approvedCriteria, approvedProperties } from '../core/spec.js';
 import { captureArtifactId, scenarioPath } from '../checks/visual-proof.js';
 import { parseStatus } from '../adapters/workspace/git-workspaces.js';
 import { factoryDefault } from '../presets/factory-default.js';
@@ -36,8 +36,8 @@ type Verified = VerifyResult & { sha?: string | undefined; commands?: readonly s
 
 /** The approved spec's criteria as `run` found their tests (ORC-550); undefined without an approved spec. */
 export function criteriaOf(t: TicketState, run: readonly CriterionRun[] | undefined): CriterionStatus[] | undefined {
-  const approved = t.spec?.approval ? t.spec.spec.criteria : undefined;
-  return approved?.length ? criteriaStatuses(approved, t.frozenTests?.criteriaTests ?? [], run) : undefined;
+  const approved = approvedCriteria(t.spec);
+  return approved.length ? criteriaStatuses(approved, t.frozenTests?.criteriaTests ?? [], run) : undefined;
 }
 
 /** Why the red check runs nothing on a repository without a test command (ORC-495): the repository's to fix, named by its file and key. */
@@ -130,11 +130,11 @@ export abstract class DaemonChecks extends DaemonBase {
       const files = await diff.filesAtHead();
       const view = { ...diff, filesAtHead: async () => files };
       const properties = count ? propertyTests(t.ticketId, count, files) : [];
-      const criteria = t.spec?.approval ? (t.spec.spec.criteria?.length ?? 0) : 0;
+      const criteria = approvedCriteria(t.spec);
       const red = await checkRed(command, {
         ...diff, uncommitted, run: runTests, files: worktreeFiles,
         ...(count ? { properties: { ticketId: t.ticketId, count, atHead: properties } } : {}),
-        ...(criteria ? { criteria: { count: criteria, tests: output?.criteria_tests ?? [] } } : {}),
+        ...(criteria.length ? { criteria: { count: criteria.length, tests: output?.criteria_tests ?? [] } } : {}),
       });
       // The freeze (ORC-131) on the same commit: the step's tests and the harness, whatever the red's verdict.
       // ponytail: committed files only; a test left uncommitted is not frozen (verify reads commits once ORC-151 lands).
@@ -145,16 +145,15 @@ export abstract class DaemonChecks extends DaemonBase {
       // A correction of a frozen test conflict (ORC-499): the frozen files and harness it changed or deleted, which only a refreeze
       // takes in, read with the rest so that each one still there has its print.
       const old = t.frozenTests;
+      // The step's mapping (ORC-550), kept with the freeze for `verify` to read each criterion's tests from. Its files: the step's, and those frozen before.
+      const criteriaTests = mappedCriteria(criteria, output?.criteria_tests ?? [], [...tests, ...Object.keys(old?.files ?? {})]);
+      const mapping = criteriaTests.length ? { criteriaTests } : {};
       if (old && t.frozenConflict?.report !== undefined) {
         const frozenTouched = (await frozenChanges(old, view)).map((c) => c.path);
-        const corrected = criteria ? mappedCriteria(t.spec!.spec.criteria!, output?.criteria_tests ?? [], [...tests, ...Object.keys(old.files)]) : [];
-        return { ...red, frozen: { ...(await freezeTests([...taken, ...frozenTouched], view)), ...(corrected.length ? { criteriaTests: corrected } : {}) }, frozenTouched };
+        return { ...red, frozen: { ...(await freezeTests([...taken, ...frozenTouched], view)), ...mapping }, frozenTouched };
       }
       const read = await freezeTests(taken, view);
-      const frozen = old ? newTestsOnly(read) : read;
-      // The step's mapping (ORC-550), kept with the freeze for `verify` to read each criterion's tests from. Its files: the step's, and those frozen before.
-      const criteriaTests = criteria ? mappedCriteria(t.spec!.spec.criteria!, output?.criteria_tests ?? [], [...tests, ...Object.keys(old?.files ?? {})]) : [];
-      return { ...red, frozen: criteriaTests.length ? { ...frozen, criteriaTests } : frozen };
+      return { ...red, frozen: { ...(old ? newTestsOnly(read) : read), ...mapping } };
     } catch (err) {
       if (isRepoConfigFault(err)) return { verified: false, cause: 'repo_config', command: '', exitCode: null, detail: err.message };
       return { verified: false, cause: 'infra', command: '', exitCode: null, detail: `The red check could not run: ${(err as Error).message}` };
