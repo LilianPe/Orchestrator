@@ -6,7 +6,7 @@ import type { JobSpec, Workflow } from './workflow.js';
 const STEPS = ['Understand', 'Questions', 'Spec', 'Tests', 'Build', 'Verify', 'PR'] as const;
 export type PlanStepName = (typeof STEPS)[number];
 
-const STEP_MESSAGES: readonly Extract<MessageKey, `plan${string}`>[] = ['planUnderstand', 'planQuestions', 'planSpec', 'planTests', 'planBuild', 'planVerify', 'planPr'];
+const STEP_MESSAGES: Record<PlanStepName, Extract<MessageKey, `plan${string}`>> = { Understand: 'planUnderstand', Questions: 'planQuestions', Spec: 'planSpec', Tests: 'planTests', Build: 'planBuild', Verify: 'planVerify', PR: 'planPr' };
 
 /** A step as Linear's `agentSession.plan` holds it: Linear replaces the whole plan at each update. */
 export interface PlanStep {
@@ -28,10 +28,13 @@ export function advancePlan(plan: readonly PlanStep[], step: PlanStepName, statu
   });
 }
 
-/** The plan as written to Linear (ORC-537), each step named by its position; the store keeps it in English. */
+/** The plan as written to Linear (ORC-537); the store keeps it in English. */
 export function planIn(plan: readonly PlanStep[], language: Language): readonly PlanStep[] {
   if (language === 'en') return plan;
-  return plan.map((s, i) => (STEP_MESSAGES[i] ? { ...s, content: render(say(STEP_MESSAGES[i]), language) } : s));
+  return plan.map((s) => {
+    const key = STEP_MESSAGES[s.content as PlanStepName];
+    return key ? { ...s, content: render(say(key), language) } : s;
+  });
 }
 
 /** The plan at the delegation: the factory starts by understanding the ticket. */

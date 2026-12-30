@@ -31,10 +31,10 @@ export function makeRepoConfig(o: { exec?: Exec; fetchDeadlineMs?: number; log?:
       o.log?.(`${REPO_CONFIG_PATH}: ${execFailure('git', ['-C', mirror, ...args], r).message}`);
       throw new Error(failure());
     };
+    if (noClone && !existsSync(mirror)) throw new Error('the mirror is not made yet');
     // A worktree that already exists is prepared without a fetch: what was merged since applies all the same.
     // A forge that does not answer refuses the launch, which never waits for it forever.
     // A daemon's mirror the start has not made yet (made in the background, or the forge down then) is made now, whatever `fetch` says.
-    if (noClone && !existsSync(mirror)) throw new Error('the mirror is not made yet');
     if (fetch || (o.fetch && !existsSync(mirror))) await fetchMirror(mirror, { deadlineMs: o.fetchDeadlineMs, log: (m) => o.log?.(`${REPO_CONFIG_PATH}: ${m}`) });
     const { ref, name, set } = await originHeadOf(exec, mirror);
     // The hint only when `origin/HEAD` is missing: `origin/main` is then a guess, perhaps not the default branch.

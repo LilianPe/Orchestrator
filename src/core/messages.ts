@@ -1,4 +1,4 @@
-import { TAKEN_OVER } from './block-cause.js';
+import { PAUSED, STOPPED, TAKEN_OVER } from './block-cause.js';
 import type { LogicalState } from './types.js';
 
 /**
@@ -10,11 +10,10 @@ export type Language = 'en' | 'fr';
 /** `agent_language` as the repository's configuration names it: these messages are translated in French alone. */
 export const messageLanguage = (agentLanguage: string | undefined): Language => (agentLanguage === 'French' ? 'fr' : 'en');
 
-const RELAUNCH = 'Reply on this ticket to relaunch.';
+export const RELAUNCH = 'Reply on this ticket to relaunch.';
 const RELANCER = 'Répondez sur ce ticket pour relancer.';
 
 const EN = {
-  relaunch: () => RELAUNCH,
   received: () => 'Got it.',
   secretMasked: () => 'Your message contained a secret: the factory masks it, but it is still visible in Linear. Revoke it and delete it from the message.',
   resuming: () => 'Noted, resuming.',
@@ -32,8 +31,8 @@ const EN = {
   noReason: () => 'no recorded reason',
   statusWaiting: (p: { blockers: readonly string[] }) => `Waiting for: ${p.blockers.join(', ')} to be done`,
   statusMessages: (p: { count: number }) => `Messages waiting for the agent: ${p.count}`,
-  reasonStopped: () => 'Stopped on request',
-  reasonPaused: () => 'Paused from the dashboard',
+  reasonStopped: () => STOPPED,
+  reasonPaused: () => PAUSED,
   reasonTakenOver: () => TAKEN_OVER,
   reasonPrClosed: (p: { number: number }) => `PR #${p.number} closed without merge`,
   stoppedQuestion: () => 'Stopped.',
@@ -73,7 +72,6 @@ const FR_STATES: Record<LogicalState, string> = {
 };
 
 const FR: { [K in keyof typeof EN]: (typeof EN)[K] } = {
-  relaunch: () => RELANCER,
   received: () => 'Bien reçu.',
   secretMasked: () => 'Votre message contenait un secret : la factory le masque, mais il reste visible dans Linear. Révoquez-le et supprimez-le du message.',
   resuming: () => 'C’est noté, je reprends.',

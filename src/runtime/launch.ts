@@ -5,6 +5,7 @@ import type { SecretRef } from '../adapters/secrets/types.js';
 import type { RunHandle, RunResult } from '../adapters/runner/types.js';
 import { DEFAULT_REQUIREMENTS, PACK_TARGET, REFUSALS_TARGET, SANDBOX_HOME, SETTINGS_TARGET, WORKSPACE_TARGET, type Sandbox, type SandboxProvider } from '../adapters/sandbox/types.js';
 import { ExecFailure } from '../adapters/exec.js';
+import { messageLanguage } from '../core/messages.js';
 import { ActivityRelay, activityIn, composedActivity } from '../adapters/tracker/activity-relay.js';
 import type { TrackerDocument, TrackerIssue } from '../adapters/tracker/types.js';
 import type { Workspace } from '../adapters/workspace/types.js';
@@ -1313,7 +1314,9 @@ export abstract class DaemonLaunch extends DaemonEffects {
       const session = run.linearSessionId && !this.silenced(run.projectId, `the activities of run ${run.id}`) ? run.linearSessionId : undefined;
       const relay = new ActivityRelay(
         async (a) => {
-          if (session) await this.relayTracker.activity(session, activityIn(a, step, await this.languageOf(run)));
+          // The configuration read at its launch: no git read at every beat of the feed.
+          const language = run.repoConfig ? messageLanguage(run.repoConfig.agentLanguage) : await this.languageOf(run);
+          if (session) await this.relayTracker.activity(session, activityIn(a, step, language));
         },
         step,
         this.d.activityIntervalMs ?? 2000,

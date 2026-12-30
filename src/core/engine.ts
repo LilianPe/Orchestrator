@@ -18,7 +18,7 @@ import { CUT_RELAUNCHES, CUT_WINDOW_MS } from '../store/types.js';
 import { heldByOther, isOwnMoveEcho, pendingOf, reduce, samePending } from './reduce.js';
 import { blockingTotal, isBlocking } from './review.js';
 import { holds, isNoRepo, isUnrouted, repoLabel, unroutedReason } from './routing.js';
-import { render, say, worded, type Message } from './messages.js';
+import { RELAUNCH, render, say, worded, type Message } from './messages.js';
 import { guardFindings } from './intake-checks.js';
 import { CHANGES, formatSpec, REJECT, SPEC_COMMANDS, specCheck, type SpecVersion } from './spec.js';
 import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type InputKind, type LogicalState, type MessageKind, type PendingJob, type RunOutcome, type Taint, type TicketState, type VerifyFailure, exitOf } from './types.js';
@@ -26,7 +26,6 @@ import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type
 type StartRun = Extract<Effect, { kind: 'start_run' }>;
 
 /** What a stop's answer says of the way back: a reply on the ticket (ORC-196). */
-const RELAUNCH = render(say('relaunch'), 'en');
 
 /**
  * The mark of a run started from untrusted content (I12, ORC-274), carried by its `start_run` and its run record. Only its
@@ -419,7 +418,7 @@ function specCommand(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
   const arg = commandOf(body) ?? '';
   const channel: Channel = !!ticket?.linearSessionId && linearSessionId === ticket.linearSessionId ? 'linear_session' : 'linear';
   if (!authorize(out, { ...event, roles: event.roles ?? [] }, ticket, 'validate_spec', channel, matrix)) return out;
-  const answer = (text: string, msg?: Message) => out.effects.push({ kind: 'activity', type: 'response', body: text, linearSessionId, ...(msg ? { msg } : {}) });
+  const answer = (said: string | Message) => out.effects.push({ kind: 'activity', type: 'response', ...(typeof said === 'string' ? { body: said } : worded(said)), linearSessionId });
   const spec = ticket?.delegated && !ticket.blocked ? ticket.spec : undefined;
   const job = spec && workflow.jobs[spec.job];
   // Kept as any reply (I6), the factory's own: an accepted change goes to the drafting agent apart (`specChanges`).
@@ -455,7 +454,7 @@ function specCommand(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
 }
 
 /** `/changes <comment>`: the comment goes to the drafting agent through the human inbox (ORC-180), as an instruction. */
-function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: TicketState, workflow: Workflow, at: { spec: SpecVersion; job: JobSpec; answer: (text: string, msg?: Message) => void }): Decision {
+function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: TicketState, workflow: Workflow, at: { spec: SpecVersion; job: JobSpec; answer: (said: string | Message) => void }): Decision {
   const { spec, job, answer } = at;
   const comment = event.payload.body.trim();
   if (!comment) {
@@ -477,8 +476,7 @@ function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
   }
   out.events.push({ type: 'ticket.patched', patch: { specChanges: used + 1, spec: redrafted(spec) } });
   out.trace.push(`spec_review: changes asked by ${event.actor}, round ${used + 1} of ${bound}`);
-  const drafting = worded(say('draftingSpec', { version: spec.version + 1 }));
-  answer(drafting.body, drafting.msg);
+  answer(say('draftingSpec', { version: spec.version + 1 }));
   // Its own session (`session: new`): the draft and the comment are in its prompt, the ticket's session is not resumed.
   startRun(out, event, ticket, job, { input: 'feedback' });
   return out;
