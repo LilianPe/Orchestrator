@@ -1063,7 +1063,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // Said to the steps that read the ticket (ORC-547), from the config read on the default branch.
       const feasibility =
         job.step === 'intake' ? sizeSection(resolveMaxDiff(config.maxDiff, this.d.maxDiff === 'off'))
-        : job.step === 'spec_draft' ? verificationSection(config, setup, wf.jobs['dev']?.verify ?? [])
+        : job.step === 'spec_draft' ? verificationSection(config, setup)
         : undefined;
       const promptInput = {
         skill: job.skill,
@@ -1078,7 +1078,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         conventions,
         input,
         activeWork,
-        ...(feasibility ? { feasibility } : {}),
+        feasibility,
         // intake's leads to existing code (ORC-207), for the dev work that follows it.
         reuse: job.queue === 'dev' && job.step !== 'intake' && t.reuse?.length ? formatReuse(t.reuse) : undefined,
         ...(job.lens ? { lens: job.lens } : {}),

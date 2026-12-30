@@ -43,7 +43,7 @@ describe('feasibility said at reading (ORC-547)', () => {
     expect(spec).toContain('- `lint`: `npm run lint`');
     expect(spec).toContain('No network');
     expect(intake).toContain(SIZE);
-    expect(intake).toContain('at most 8 files and 200 changed lines');
+    expect(intake).toContain('at most 8 files, 200 lines');
     expect(intake).not.toContain(VERIFY);
     expect(spec).not.toContain(SIZE);
     for (const later of [tests, build]) expect(later).not.toMatch(/## What (the factory can verify|one pull request holds)/);

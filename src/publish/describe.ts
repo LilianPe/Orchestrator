@@ -82,7 +82,7 @@ const bullets = (items: readonly string[]): string => (items.length ? items.map(
 /** The tests the agent says it added, the same in the PR and in the recap. */
 const testsList = (o: Pick<AgentOutput, 'tests_added'>): string => bullets(o.tests_added.map((t) => mdCode(entry(t))));
 
-const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+export const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const clip = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 /**
