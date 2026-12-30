@@ -154,7 +154,9 @@ function evidence(o: AgentOutput | undefined, f: PrFacts): string {
   return parts.join('\n\n');
 }
 
-const criterionTest = (t: { file: string; name: string }) => `${mdCode(entry(clip(t.name, 80)))} (${mdCode(entry(clip(t.file, 80)))})`;
+/** In a code span, where GitHub decodes no entity: as written, but for a comment's opening, which would pass for a mark. */
+const code = (s: string): string => mdCode(oneLine(clip(s, 80)).replaceAll('<!--', '<! --'));
+const criterionTest = (t: { file: string; name: string }) => `${code(t.name)} (${code(t.file)})`;
 
 /** Why a criterion is not verified, naming the test at stake when `named`. */
 function unverified({ outcome, test }: CriterionStatus, named: boolean): string {

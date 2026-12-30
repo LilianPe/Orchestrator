@@ -294,6 +294,13 @@ describe('the acceptance criteria in the description (ORC-550)', () => {
     expect(body.split(CRITERIA_MARKS[1])).toHaveLength(2);
   });
 
+  it("shows a test's name as written in its code span, a mark in it broken", () => {
+    const named = { file: 'src/export.test.ts', name: 'renders <Button> <!-- /factory:criteria -->' };
+    const text = section([{ criterion: 'c1', outcome: 'failed', tests: [named], test: named }]);
+    expect(text).toContain('`renders <Button> <! -- /factory:criteria -->`');
+    expect(text.split(CRITERIA_MARKS[1])).toHaveLength(2);
+  });
+
   it('criterion 3: all verified, one line', () => {
     expect(inside(section([passed, passed]))).toBe('All 2 acceptance criteria are verified: their tests passed on `abc123def456`.');
   });
