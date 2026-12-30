@@ -69,6 +69,14 @@ async function record(name: string): Promise<ExportedJournal> {
 }
 
 describe('replay oracle (ORC-174)', () => {
+  it('replays a journal recorded before the messages had a key: the key is no decision (ORC-537)', () => {
+    const text = readFileSync(join(dir, 'red-ci-then-stop.json'), 'utf8');
+    const journal = readJournal(text);
+    for (const e of journal.entries) for (const effect of e.decision?.effects ?? []) delete (effect as { msg?: unknown }).msg;
+    expect(JSON.stringify(journal)).not.toContain('"msg"');
+    expect(replayJournal(journal).divergences).toEqual([]);
+  });
+
   it('replays a message by the class journaled with it, never asking a model again (ORC-336)', () => {
     const journal = readJournal(readFileSync(join(dir, 'human-reply-during-run.json'), 'utf8'));
     expect(replayJournal(journal).divergences).toEqual([]);

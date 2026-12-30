@@ -28,6 +28,7 @@ import { parseStatus } from '../adapters/workspace/git-workspaces.js';
 import { factoryDefault } from '../presets/factory-default.js';
 import { DaemonBase, redBaseKey } from './daemon-base.js';
 import type { ProjectRuntime } from './daemon.js';
+import { messageLanguage, type Language } from '../core/messages.js';
 
 /** A verdict on a commit: what ran on it, absent when it was found green before and nothing ran again. */
 type Verified = VerifyResult & { sha?: string | undefined; commands?: readonly string[]; visual?: CleanVerifyResult['visual']; flaky?: CleanVerifyResult['flaky']; diffClass?: CleanVerifyResult['diffClass']; quality?: CleanVerifyResult['quality']; properties?: CleanVerifyResult['properties'] };
@@ -43,6 +44,21 @@ export abstract class DaemonChecks extends DaemonBase {
   /** `.factory/config.yml` on the default branch (ORC-209 C): it rejects on an invalid file. */
   protected async repoConfigOf(project: ProjectRuntime, read?: RepoConfigRead): Promise<RepoConfig> {
     return this.d.repoConfig ? this.d.repoConfig(project, read) : parseRepoConfig(undefined);
+  }
+
+  /**
+   * The language of the messages the factory composes for a ticket (ORC-537), read at each write: its repository's
+   * `agent_language`. English while its repository is not chosen (ORC-171, ORC-291), or when its configuration cannot be read.
+   */
+  protected async languageOf(t: { projectId: string; awaitingRepo?: readonly string[] | null }): Promise<Language> {
+    const project = this.d.projects.find((p) => p.id === t.projectId);
+    if (!project || t.awaitingRepo) return 'en';
+    try {
+      return messageLanguage((await this.repoConfigOf(project, { fetch: false })).agentLanguage);
+    } catch (err) {
+      this.log('warn', `${project.id}: language of the messages not read: ${(err as Error).message}`);
+      return 'en';
+    }
   }
 
   /**

@@ -5,7 +5,7 @@ import type { SecretRef } from '../adapters/secrets/types.js';
 import type { RunHandle, RunResult } from '../adapters/runner/types.js';
 import { DEFAULT_REQUIREMENTS, PACK_TARGET, REFUSALS_TARGET, SANDBOX_HOME, SETTINGS_TARGET, WORKSPACE_TARGET, type Sandbox, type SandboxProvider } from '../adapters/sandbox/types.js';
 import { ExecFailure } from '../adapters/exec.js';
-import { ActivityRelay, composedActivity } from '../adapters/tracker/activity-relay.js';
+import { ActivityRelay, activityIn, composedActivity } from '../adapters/tracker/activity-relay.js';
 import type { TrackerDocument, TrackerIssue } from '../adapters/tracker/types.js';
 import type { Workspace } from '../adapters/workspace/types.js';
 import type { RepoVariables } from '../config/repo-variables.js';
@@ -1312,7 +1312,9 @@ export abstract class DaemonLaunch extends DaemonEffects {
       // The relay composes from the factory's words alone, a closed table and the step (ORC-214): nothing of the agent to check, and no sandbox per activity.
       const session = run.linearSessionId && !this.silenced(run.projectId, `the activities of run ${run.id}`) ? run.linearSessionId : undefined;
       const relay = new ActivityRelay(
-        (a) => (session ? this.relayTracker.activity(session, a) : Promise.resolve()),
+        async (a) => {
+          if (session) await this.relayTracker.activity(session, activityIn(a, step, await this.languageOf(run)));
+        },
         step,
         this.d.activityIntervalMs ?? 2000,
         () => clock.now(),

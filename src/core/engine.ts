@@ -18,6 +18,7 @@ import { CUT_RELAUNCHES, CUT_WINDOW_MS } from '../store/types.js';
 import { heldByOther, isOwnMoveEcho, pendingOf, reduce, samePending } from './reduce.js';
 import { blockingTotal, isBlocking } from './review.js';
 import { holds, isNoRepo, isUnrouted, repoLabel, unroutedReason } from './routing.js';
+import { render, say, worded, type Message } from './messages.js';
 import { guardFindings } from './intake-checks.js';
 import { CHANGES, formatSpec, REJECT, SPEC_COMMANDS, specCheck, type SpecVersion } from './spec.js';
 import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type InputKind, type LogicalState, type MessageKind, type PendingJob, type RunOutcome, type Taint, type TicketState, type VerifyFailure, exitOf } from './types.js';
@@ -25,7 +26,7 @@ import { higherRisk, type Blocker, type ClarifyQuestion, type DecidedEvent, type
 type StartRun = Extract<Effect, { kind: 'start_run' }>;
 
 /** What a stop's answer says of the way back: a reply on the ticket (ORC-196). */
-const RELAUNCH = 'Reply on this ticket to relaunch.';
+const RELAUNCH = render(say('relaunch'), 'en');
 
 /**
  * The mark of a run started from untrusted content (I12, ORC-274), carried by its `start_run` and its run record. Only its
@@ -52,9 +53,9 @@ function cancelWork(out: Decision, why: string): Decision {
 }
 
 /** The ticket's work stops and it is blocked for `reason` until a human relaunches it; `body` tells the session: a stop is an answer, not an escalation. */
-function stop(out: Decision, reason = STOPPED, body = `Stopped. ${RELAUNCH}`, kind: BlockKind = 'stopped'): Decision {
+function stop(out: Decision, reason = STOPPED, message = say('stopped'), kind: BlockKind = 'stopped'): Decision {
   out.events.push({ type: 'work.cancelled' }, { type: 'ticket.blocked', reason, kind });
-  out.effects.push({ kind: 'stop_run' }, { kind: 'activity', type: 'response', body });
+  out.effects.push({ kind: 'stop_run' }, { kind: 'activity', type: 'response', ...worded(message) });
   return out;
 }
 
@@ -418,7 +419,7 @@ function specCommand(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
   const arg = commandOf(body) ?? '';
   const channel: Channel = !!ticket?.linearSessionId && linearSessionId === ticket.linearSessionId ? 'linear_session' : 'linear';
   if (!authorize(out, { ...event, roles: event.roles ?? [] }, ticket, 'validate_spec', channel, matrix)) return out;
-  const answer = (text: string) => out.effects.push({ kind: 'activity', type: 'response', body: text, linearSessionId });
+  const answer = (text: string, msg?: Message) => out.effects.push({ kind: 'activity', type: 'response', body: text, linearSessionId, ...(msg ? { msg } : {}) });
   const spec = ticket?.delegated && !ticket.blocked ? ticket.spec : undefined;
   const job = spec && workflow.jobs[spec.job];
   // Kept as any reply (I6), the factory's own: an accepted change goes to the drafting agent apart (`specChanges`).
@@ -454,7 +455,7 @@ function specCommand(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
 }
 
 /** `/changes <comment>`: the comment goes to the drafting agent through the human inbox (ORC-180), as an instruction. */
-function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: TicketState, workflow: Workflow, at: { spec: SpecVersion; job: JobSpec; answer: (text: string) => void }): Decision {
+function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: TicketState, workflow: Workflow, at: { spec: SpecVersion; job: JobSpec; answer: (text: string, msg?: Message) => void }): Decision {
   const { spec, job, answer } = at;
   const comment = event.payload.body.trim();
   if (!comment) {
@@ -476,7 +477,8 @@ function specChanges(out: Decision, event: FactoryEvent<'command'>, ticket: Tick
   }
   out.events.push({ type: 'ticket.patched', patch: { specChanges: used + 1, spec: redrafted(spec) } });
   out.trace.push(`spec_review: changes asked by ${event.actor}, round ${used + 1} of ${bound}`);
-  answer(`Noted: I am drafting version ${spec.version + 1} of the spec.`);
+  const drafting = worded(say('draftingSpec', { version: spec.version + 1 }));
+  answer(drafting.body, drafting.msg);
   // Its own session (`session: new`): the draft and the comment are in its prompt, the ticket's session is not resumed.
   startRun(out, event, ticket, job, { input: 'feedback' });
   return out;
@@ -1497,7 +1499,8 @@ function factoryCommand(out: Decision, event: FactoryEvent<'session.prompted' | 
   // A comment has no session of its own: it is answered where it was written (ORC-196).
   const linearSessionId = event.type === 'ticket.commented' ? undefined : event.payload.linearSessionId;
   if (commandOf(body) !== STOP_COMMAND) {
-    out.effects.push(linearSessionId ? { kind: 'activity', type: 'response', body: statusAnswer(ticket), linearSessionId } : { kind: 'comment', body: statusAnswer(ticket) });
+    const status = worded(statusAnswer(ticket));
+    out.effects.push(linearSessionId ? { kind: 'activity', type: 'response', ...status, linearSessionId } : { kind: 'comment', ...status });
     return out;
   }
   const session = event.type === 'session.mentioned' && ticket?.delegated ? undefined : linearSessionId;
@@ -1509,7 +1512,7 @@ function factoryCommand(out: Decision, event: FactoryEvent<'session.prompted' | 
 /** The stop of a question session: its answer, not the ticket's work. */
 function stopQuestion(out: Decision, sessionId: string): Decision {
   out.trace.push('built-in session.stopped (question session)');
-  out.effects.push({ kind: 'stop_run', linearSessionId: sessionId }, { kind: 'activity', type: 'response', body: 'Stopped.', linearSessionId: sessionId });
+  out.effects.push({ kind: 'stop_run', linearSessionId: sessionId }, { kind: 'activity', type: 'response', ...worded(say('stoppedQuestion')), linearSessionId: sessionId });
   return out;
 }
 
@@ -2163,7 +2166,7 @@ const afterDecision = (state: TicketState | undefined, event: FactoryEvent, out:
 const TRIGGERS = new Set<EventType>(['ticket.delegated', 'session.mentioned', 'command']);
 
 /** What the factory answers a trigger within 10 s (ORC-171); `acknowledge: reaction` puts a reaction in place of its comment (ORC-380). */
-export const ACK_BODY = 'Got it.';
+export const ACK_BODY = render(say('received'), 'en');
 
 /**
  * The ack of a trigger the webhook brought, first of its decision (ORC-171): a delegation gets the comment, and the
@@ -2180,10 +2183,10 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
   const delegation = event.type === 'ticket.delegated';
   const plan = delegation && out.effects.some((e) => e.kind === 'start_run');
   // A mention keeps the ack of a trigger (ORC-171), but the one that answers a block: it resumes (ORC-415).
-  const body = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : ACK_BODY;
+  const message = kind === 'instruction' || (event.type === 'session.prompted' && kind) || mentionAnswersBlock(event, state) ? messageAck(out, state) : say('received');
   out.effects.unshift({
     kind: 'ack',
-    body,
+    ...worded(message),
     linearSessionId,
     ...(delegation ? { comment: true as const } : {}),
     ...(plan ? { plan: true as const } : {}),
@@ -2198,37 +2201,46 @@ function acknowledge(out: Decision, event: FactoryEvent, state: TicketState | un
 function noticeMasked(out: Decision, event: FactoryEvent): void {
   const { masked, linearSessionId } = event.payload as { masked?: true; linearSessionId?: string };
   if (!masked) return;
-  const notice = 'Your message contained a secret: the factory masks it, but it is still visible in Linear. Revoke it and delete it from the message.';
+  const notice = say('secretMasked');
   const ack = out.effects.find((e) => e.kind === 'ack');
-  if (ack) ack.body = `${ack.body} ${notice}`;
-  else if (linearSessionId) out.effects.push({ kind: 'activity', type: 'response', body: notice, linearSessionId });
+  if (ack) {
+    ack.body = `${ack.body} ${render(notice, 'en')}`;
+    if (ack.msg) ack.msg = { parts: [ack.msg, notice], join: ' ' };
+  } else if (linearSessionId) out.effects.push({ kind: 'activity', type: 'response', ...worded(notice), linearSessionId });
   // A comment has no session: told where it was written (ORC-196).
-  else out.effects.push({ kind: 'comment', body: notice });
+  else out.effects.push({ kind: 'comment', ...worded(notice) });
 }
 
 /** The sign of life of a message (ORC-180): what will come of it, as this decision has it. */
-function messageAck(out: Decision, state: TicketState | undefined): string {
-  if (out.events.some((e) => e.type === 'ticket.unblocked')) return 'Noted, resuming.';
+function messageAck(out: Decision, state: TicketState | undefined): Message {
+  if (out.events.some((e) => e.type === 'ticket.unblocked')) return say('resuming');
   const blockers = state?.waitingOn?.blockers;
-  if (blockers && out.events.some((e) => e.type === 'ticket.patched' && e.patch.waitingOn?.lift)) return `Noted: I resume once ${blockers.join(', ')} ${blockers.length > 1 ? 'are' : 'is'} done.`;
-  if (out.effects.some((e) => e.kind === 'start_run' && e.input === 'thread')) return 'Noted, I am looking into it and will answer here.';
+  if (blockers && out.events.some((e) => e.type === 'ticket.patched' && e.patch.waitingOn?.lift)) return say('resumesAfter', { blockers });
+  if (out.effects.some((e) => e.kind === 'start_run' && e.input === 'thread')) return say('lookingIntoIt');
   const settled = state && settledTicket(state);
-  if (settled === 'delivered') return 'Noted, but this ticket is delivered: no step will pick it up again.';
+  if (settled === 'delivered') return say('notedDelivered');
   // Kept all the same: a human move out of Canceled resumes the ticket, and its next step reads the message.
-  if (settled === 'cancelled') return 'Noted, but this ticket is cancelled: no step will pick it up unless a human moves it out of Canceled.';
-  return 'Noted, taken into account at the next step.';
+  if (settled === 'cancelled') return say('notedCancelled');
+  return say('notedNextStep');
 }
 
 /** `/status` (ORC-180): the state of the ticket as the projection has it, with no model. */
-function statusAnswer(ticket: TicketState | undefined): string {
-  if (!ticket) return 'I am not following this ticket.';
-  const lines = [`State: ${ticket.logical}`];
-  if (ticket.activeJob) lines.push(`Running: ${ticket.activeJob}`);
-  else if (ticket.verifyingRunId) lines.push('Running: verification');
-  if (ticket.blocked) lines.push(`Blocked: ${ticket.blockReason ?? 'no recorded reason'}`);
-  if (ticket.waitingOn) lines.push(`Waiting for: ${ticket.waitingOn.blockers.join(', ')} to be done`);
-  lines.push(`Messages waiting for the agent: ${forAgent(ticket.humanInbox).length}`);
-  return lines.join('\n');
+function statusAnswer(ticket: TicketState | undefined): Message {
+  if (!ticket) return say('statusUntracked');
+  const lines = [say('statusState', { state: ticket.logical })];
+  if (ticket.activeJob) lines.push(say('statusRunning', { job: ticket.activeJob }));
+  else if (ticket.verifyingRunId) lines.push(say('statusVerifying'));
+  if (ticket.blocked) lines.push(say('statusBlocked', { reason: blockReasonSaid(ticket.blockReason) }));
+  if (ticket.waitingOn) lines.push(say('statusWaiting', { blockers: ticket.waitingOn.blockers }));
+  lines.push(say('statusMessages', { count: forAgent(ticket.humanInbox).length }));
+  return { parts: lines, join: '\n' };
+}
+
+/** The reasons of a stop and a pause are the factory's own words, translated; any other is told as recorded. */
+function blockReasonSaid(reason: string | undefined): string | Message {
+  if (reason === undefined) return say('noReason');
+  if (reason === STOPPED) return say('reasonStopped');
+  return reason === PAUSED ? say('reasonPaused') : reason;
 }
 
 /**
@@ -2451,11 +2463,10 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
       if (takeOver && runId) {
         // The stop first (ORC-234): the human's container opens on a worktree the agent no longer writes.
         out.events.push({ type: 'work.cancelled' }, { type: 'ticket.blocked', reason: TAKEN_OVER, kind: 'taken_over' });
-        const body = `Taken over from the dashboard: a human works on the branch in a container of their own, or hands back a bundle the factory checks before any push. ${RELAUNCH}`;
-        out.effects.push({ kind: 'stop_run' }, { kind: 'take_over', runId }, { kind: 'activity', type: 'response', body });
+        out.effects.push({ kind: 'stop_run' }, { kind: 'take_over', runId }, { kind: 'activity', type: 'response', ...worded(say('takenOver')) });
         return out;
       }
-      return pause ? stop(out, PAUSED, `Paused from the dashboard. ${RELAUNCH}`, 'paused') : stop(out);
+      return pause ? stop(out, PAUSED, say('paused'), 'paused') : stop(out);
     }
     case 'control.bundle':
       if (!authorize(out, event, ticket, 'take_over', 'dashboard', matrix)) return out;
@@ -2811,7 +2822,7 @@ function decideEvent(state: TicketState | undefined, event: FactoryEvent, workfl
         return out;
       }
       out.trace.push('built-in pr.closed: work cancelled');
-      stop(out, `PR #${n} closed without merge`, `PR #${n} was closed without merge: I am stopping work on this ticket. ${RELAUNCH}`, 'pr_closed');
+      stop(out, `PR #${n} closed without merge`, say('prClosed', { number: n }), 'pr_closed');
       break;
     }
     case 'ticket.undelegated':

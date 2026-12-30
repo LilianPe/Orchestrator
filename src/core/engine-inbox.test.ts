@@ -34,7 +34,7 @@ describe('decide — a classified message (ORC-180)', () => {
   it('an instruction during a run: kept, acked, regrouped; no run started, none stopped', () => {
     const out = decide(ticket({ activeRunId: 'r1', activeJob: 'dev' }), reply('instruction', 'corrige le tri'), workflow);
     expect(appended(out)).toEqual([expect.objectContaining({ body: 'corrige le tri', kind: 'instruction', source: 'session', taint: 'trusted' })]);
-    expect(out.effects).toEqual([{ kind: 'ack', body: 'Noted, taken into account at the next step.', linearSessionId: 's1' }]);
+    expect(out.effects).toEqual([{ kind: 'ack', body: 'Noted, taken into account at the next step.', msg: { key: 'notedNextStep' }, linearSessionId: 's1' }]);
     expect(out.timers).toEqual([{ kind: 'debounce', slot: 'dev-feedback', ms: 180_000, payload: { job: 'dev-feedback', inbox: true } }]);
   });
 
@@ -47,7 +47,7 @@ describe('decide — a classified message (ORC-180)', () => {
     const out = decide(ticket({ activeRunId: 'r1', activeJob: 'dev' }), reply('question', 'et pour mobile ?'), workflow);
     expect(appended(out)).toEqual([expect.objectContaining({ body: 'et pour mobile ?', kind: 'question', source: 'session' })]);
     expect(out.effects).toEqual([
-      { kind: 'ack', body: 'Noted, I am looking into it and will answer here.', linearSessionId: 's1' },
+      { kind: 'ack', body: 'Noted, I am looking into it and will answer here.', msg: { key: 'lookingIntoIt' }, linearSessionId: 's1' },
       expect.objectContaining({ kind: 'start_run', job: 'ask', input: 'thread', inputText: 'et pour mobile ?', linearSessionId: 's1' }),
     ]);
     expect(out.timers).toEqual([expect.objectContaining({ slot: 'dev-feedback' })]);
@@ -63,7 +63,7 @@ describe('decide — a classified message (ORC-180)', () => {
   it('an instruction in a thread of a delegated ticket never takes the question path', () => {
     const out = decide(ticket({ questionSessionIds: ['s9'] }), reply('instruction', 'change le titre', 's9'), workflow);
     expect(appended(out)).toEqual([expect.objectContaining({ kind: 'instruction', source: 'session' })]);
-    expect(out.effects).toEqual([{ kind: 'ack', body: 'Noted, taken into account at the next step.', linearSessionId: 's9' }]);
+    expect(out.effects).toEqual([{ kind: 'ack', body: 'Noted, taken into account at the next step.', msg: { key: 'notedNextStep' }, linearSessionId: 's9' }]);
     expect(out.timers).toEqual([expect.objectContaining({ slot: 'dev-feedback' })]);
   });
 
@@ -89,7 +89,7 @@ describe('decide — a classified message (ORC-180)', () => {
     const t = ticket({ logical: 'human_review', blocked: true, blockReason: 'CI rouge', humanInbox: [item()] });
     const out = decide(t, reply('command', '/status'), workflow);
     expect(appended(out)).toEqual([expect.objectContaining({ body: '/status', kind: 'command' })]);
-    expect(out.effects).toEqual([{ kind: 'activity', type: 'response', linearSessionId: 's1', body: expect.stringMatching(/human_review[\s\S]*Blocked: CI rouge[\s\S]*agent: 1/) }]);
+    expect(out.effects).toEqual([{ kind: 'activity', type: 'response', linearSessionId: 's1', body: expect.stringMatching(/human_review[\s\S]*Blocked: CI rouge[\s\S]*agent: 1/), msg: expect.anything() }]);
     expect(out.timers).toEqual([]);
     expect(out.events.map((e) => e.type)).not.toContain('ticket.unblocked');
   });

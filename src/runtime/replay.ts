@@ -89,6 +89,9 @@ export interface ReplayReport {
 const json = (v: unknown): unknown => (v === undefined ? undefined : JSON.parse(canonical(v)));
 
 
+/** The effects without their message's key, which is no decision (ORC-537): a row journaled before it replays the same. */
+const unworded = (effects: readonly object[]) => effects.map((e) => ({ ...e, msg: undefined }));
+
 /** The first path where two JSON values differ, with both canonical values there. */
 function firstDifference(a: unknown, b: unknown, path: string): { path: string; recorded?: string; replayed?: string } | undefined {
   const text = (v: unknown) => (v === undefined ? undefined : canonical(v));
@@ -163,9 +166,10 @@ export function replayJournal(journal: ExportedJournal, options: ReplayOptions =
     let diverged = false;
     // Timers recorded before ORC-161 were the debounce of a job: read as the generic timer they are now. A ticket recorded
     // before ORC-180 held its human inbox as `pendingFeedback`.
-    const recorded = { ...decision, ticket: decision.ticket && upcastTicket(decision.ticket), timers: (decision.timers as StoredTimer[]).map(upcastTimer) };
+    const recorded = { ...decision, effects: unworded(decision.effects), ticket: decision.ticket && upcastTicket(decision.ticket), timers: (decision.timers as StoredTimer[]).map(upcastTimer) };
+    const replayed = { ...plan, effects: unworded(plan.effects) };
     for (const field of COMPARED) {
-      const d = firstDifference(json(recorded[field]), json(plan[field]), field);
+      const d = firstDifference(json(recorded[field]), json(replayed[field]), field);
       if (!d) continue;
       report.divergences.push({ seq: decision.seq, eventId: decision.eventId, eventType: event.type, field, ...d } as Divergence);
       diverged = true;
