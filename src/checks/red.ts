@@ -362,7 +362,7 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
     return verdict('missing_property', `The tests step committed no test for an approved property, in the file the factory names: ${named.join('; ')}.`);
   }
   const c = deps.criteria;
-  const mapped = c ? await unmappedCriteria(c.count, c.tests, tests, deps.showAtHead) : undefined;
+  const mapped = c ? await unmappedCriteria(c.count, c.tests, tests, deps.showAtHead, c.nonRegression) : undefined;
   const kept = new Set(c?.nonRegression);
   const header = kept.size ? `${CRITERIA} ${NON_REGRESSION}` : CRITERIA;
   if (mapped?.problems.length) return verdict('criteria', `${header}\n${mapped.problems.join('\n')}`);

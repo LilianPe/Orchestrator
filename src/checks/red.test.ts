@@ -802,12 +802,12 @@ describe('checkRed on the non-regression criteria of the spec (ORC-546)', () => 
     expect(await checkRed('pytest', d)).toMatchObject({ verified: false, cause: 'criteria' });
   });
 
-  it.each(["it.fails('keeps the old columns', () => {});", "it('keeps the old columns', { fails: true }, () => {});", "test.failing('keeps the old columns', () => {});"])('a test that passes when its assertion fails checks no criterion: %s', async (declaration) => {
+  it.each(["it.fails('keeps the old columns', () => {});", "it('keeps the old columns', { fails: true }, () => {});", "test.failing('keeps the old columns', () => {});", "describe('d', { fails: true }, () => { it('keeps the old columns', () => {}); });", "it('keeps the old columns', { retry: { count: 2 }, fails: true }, () => {});", "it('keeps the old columns', () => {}, { fails: true });", "@pytest.mark.xfail\ndef test_x(): pass\nit('keeps the old columns', () => {});"])('a marked test in a file that expects a failure checks no criterion: %s', async (declaration) => {
     const inverted = { 'src/export.test.ts': `it('writes a header', () => {});\n${declaration}\n` };
     const d = { ...reporting(['src/export.test.ts'], 1, '', run({ 'writes a header': 'failed', 'keeps the old columns': 'passed' }), { head: inverted }), criteria: { count: 2, tests: mapping, nonRegression: [2] } };
     const result = await checkRed('npx vitest run', d);
     expect(result).toMatchObject({ verified: false, cause: 'criteria' });
-    expect(result.detail).toContain('pass when their assertion fails');
+    expect(result.detail).toContain('expected to fail');
   });
 });
 
