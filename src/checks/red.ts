@@ -3,7 +3,7 @@
 // when the runner wrote none; it never takes the agent's word.
 import { randomUUID } from 'node:crypto';
 import { isRecord } from '../adapters/graphql-pages.js';
-import { notRedCriteria, redOf as namedRedOf, unmappedCriteria, type CriterionTests } from './criteria-tests.js';
+import { notGreenCriteria, notRedCriteria, passedOf, redOf as namedRedOf, unmappedCriteria, type CriterionTests } from './criteria-tests.js';
 import { ANSI } from './log-excerpt.js';
 import { readTests } from './flaky.js';
 import { rerunProperties, setsTimeout, timeoutNote } from './property-runs.js';
@@ -17,14 +17,15 @@ import { exportedNames, importedFrom, isPython, parse, pyModule, tsCandidates } 
  * exists at baseSha (`module_at_base`), a package (`missing_package`: the build installs none), a compilation or
  * load error, a runtime error, no test, tests that pass, a step outside the tests (`scope`), an approved property left
  * without its test (`missing_property`, ORC-261), a criterion of the approved spec without a named test of the step, red
- * (`criteria`, ORC-502). `infra`: the check
+ * (`criteria`, ORC-502). Verified too: `non_regression`, every criterion a non-regression one and the tests passing (ORC-546).
+ * `infra`: the check
  * could not run, no verdict on the tests.
  */
 export type RedCause =
   | 'assertion' | 'missing_module' | 'missing_export'
-  | 'module_at_base' | 'missing_package' | 'compile' | 'error' | 'no_tests' | 'passing' | 'scope' | 'missing_property' | 'criteria' | 'infra' | 'repo_config';
+  | 'non_regression' | 'module_at_base' | 'missing_package' | 'compile' | 'error' | 'no_tests' | 'passing' | 'scope' | 'missing_property' | 'criteria' | 'infra' | 'repo_config';
 
-export const RED_VERIFIED: ReadonlySet<RedCause> = new Set<RedCause>(['assertion', 'missing_module', 'missing_export']);
+export const RED_VERIFIED: ReadonlySet<RedCause> = new Set<RedCause>(['assertion', 'missing_module', 'missing_export', 'non_regression']);
 
 /** What a test needs and does not find: a module, or a `symbol` of one (whose module the output may not name). */
 export interface Missing {
@@ -320,9 +321,10 @@ export interface RedDeps {
   files?: { read(path: string): Promise<string>; write(path: string, content: string): Promise<void> };
   /**
    * The approved spec's acceptance criteria (`count`) and the step's mapping of each to its tests (ORC-502): every criterion needs a
-   * named test, in a test file the step committed, red in the run.
+   * named test, in a test file the step committed, red in the run. A `nonRegression` one, by its number, says nothing changes:
+   * its tests pass instead (ORC-546).
    */
-  criteria?: { count: number; tests: readonly CriterionTests[] };
+  criteria?: { count: number; tests: readonly CriterionTests[]; nonRegression?: readonly number[] | undefined };
 }
 
 export interface RedResult {
@@ -369,11 +371,16 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   const read = exitCode === null || exitCode === 0 || report === undefined ? undefined : parseReport(report);
   const reading = read ? readReport(read) : readTestRun(exitCode, output);
   const tail = output.slice(-4000);
-  const red = await redOf(reading, tests, deps, { ran, exitCode, tail });
-  // Per test, only from a report: a run read on its text output names no test.
-  const isRed = mapped && red.verified ? namedRedOf(report, tests) : undefined;
-  const green = isRed ? notRedCriteria(mapped!.resolved, isRed) : [];
-  if (green.length) return verdict('criteria', `${CRITERIA}\n${green.join('\n')}\n${tail}`, ran, exitCode);
+  const kept = new Set(c?.nonRegression);
+  const lasting = mapped?.resolved.filter((m) => kept.has(m.criterion)) ?? [];
+  // Nothing has to fail: every criterion says nothing changes, and no property waits for its code.
+  const nothingToFail = !!c && lasting.length === c.count && !p?.count;
+  let red = await redOf(reading, tests, deps, { ran, exitCode, tail });
+  if (nothingToFail && red.cause === 'passing') red = verdict('non_regression', DETAIL.non_regression, ran, exitCode);
+  if (mapped && red.verified) {
+    const problems = await unmetCriteria(mapped.resolved, lasting, { report, tests, exitCode, line, deps });
+    if (problems.length) return verdict('criteria', `${kept.size ? `${CRITERIA} ${NON_REGRESSION}` : CRITERIA}\n${problems.join('\n')}\n${tail}`, ran, exitCode);
+  }
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
   if (red.cause !== 'assertion' || !own.length || !runner || !deps.files) return red;
@@ -383,6 +390,27 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   if (rerun.unread) return verdict('error', `${UNREAD} (exit ${rerun.unread.exitCode ?? 'none: stopped'})\n${rerun.unread.output.slice(-4000)}`, ran, exitCode);
   if (!rerun.timedOut.length) return red;
   return verdict('error', `${timeoutNote(rerun.timedOut)} verify reruns the property tests so once they are frozen: make the property faster now.\n${tail}`, ran, exitCode);
+}
+
+/**
+ * After a verified red, the criteria whose tests are not where they should be: failing, or passing for a non-regression one
+ * (`lasting`). Per test from the runner's report. A run read on its text output names no test: only the non-regression tests
+ * are checked then, their files run on their own.
+ */
+async function unmetCriteria(
+  resolved: readonly CriterionTests[],
+  lasting: readonly CriterionTests[],
+  run: { report: string | undefined; tests: readonly string[]; exitCode: number | null; line: string; deps: RedDeps },
+): Promise<string[]> {
+  const isRed = namedRedOf(run.report, run.tests);
+  const passed = passedOf(run.report, run.tests);
+  if (isRed && passed) return [...notRedCriteria(resolved.filter((m) => !lasting.includes(m)), isRed), ...notGreenCriteria(lasting, passed)];
+  if (!lasting.length || run.exitCode === 0) return [];
+  const files = [...new Set(lasting.flatMap((m) => m.tests.map((t) => t.file)))];
+  const own = await run.deps.run(`${run.line} ${files.map(quote).join(' ')}`);
+  if (own.exitCode === 0) return [];
+  const which = lasting.map((m) => `Criterion ${m.criterion} (non-regression)`).join(', ');
+  return [`${which}: the runner gave no report per test, and ${files.map((f) => `\`${f}\``).join(', ')} do not pass on their own (exit ${own.exitCode ?? 'none: stopped'}): put the non-regression tests in a file of their own, that passes.\n${own.output.slice(-4000)}`];
 }
 
 /** The verdict a reading of the run gives: a missing module or symbol is judged against the base. */
@@ -400,6 +428,8 @@ async function redOf(reading: TestRunReading, tests: readonly string[], deps: Re
 }
 
 const CRITERIA = 'Each acceptance criterion of the approved spec needs at least one test in `criteria_tests`, committed by the step, that fails before the code exists. Hand back the whole mapping, every criterion, the ones already right included.';
+
+const NON_REGRESSION = 'A criterion marked non-regression is the exception: its tests pass before the code exists.';
 
 const UNREAD = 'The property tests of the step, run as verify reruns them once they are frozen, gave no report of their tests: verify would fail on them so.';
 
@@ -492,6 +522,7 @@ async function judge(m: Missing, tests: readonly string[], deps: RedDeps): Promi
 
 const DETAIL: Record<Exclude<RedCause, 'scope' | 'missing_property' | 'criteria' | 'infra' | 'repo_config'>, string> = {
   assertion: 'The tests fail on an assertion: red verified.',
+  non_regression: 'Every criterion is a non-regression one and their tests pass: red verified.',
   missing_module: 'The tests fail on a module the ticket has to create: red verified',
   missing_export: 'The tests fail on what an existing module does not export yet: red verified',
   module_at_base: 'A module the tests cannot find exists before the ticket: the import is broken.',

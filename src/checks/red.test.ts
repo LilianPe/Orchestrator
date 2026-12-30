@@ -717,6 +717,69 @@ describe('checkRed checks the criteria → tests mapping of the step (ORC-502)',
   });
 });
 
+// ORC-546: a non-regression criterion says nothing changes: its test passes before the code, the others still fail.
+describe('checkRed on the non-regression criteria of the spec (ORC-546)', () => {
+  const head = { 'src/export.test.ts': "it('writes a header', () => {});\nit('keeps the old columns', () => {});\n", 'src/kept.test.ts': "it('keeps the old columns', () => {});\n" };
+  const test = (name: string, file = 'src/export.test.ts') => ({ file, name });
+  const run = (tests: Record<string, 'passed' | 'failed' | 'pending'>) =>
+    jsonReport([{ name: 'src/export.test.ts', tests: Object.entries(tests).map(([fullName, status]) => ({ fullName, status: status as 'passed', failureMessages: status === 'failed' ? [ASSERTION_FAILURE] : [] })) }]);
+  const mapping = [
+    { criterion: 1, tests: [test('writes a header')] },
+    { criterion: 2, tests: [test('keeps the old columns')] },
+  ];
+  const red = (report: string, exit: number, nonRegression: number[], count = 2) =>
+    checkRed('npx vitest run', { ...reporting(['src/export.test.ts'], exit, '', report, { head }), criteria: { count, tests: mapping.slice(0, count), nonRegression } });
+
+  it('a marked criterion whose test passes, the others red: the red is verified', async () => {
+    expect(await red(run({ 'writes a header': 'failed', 'keeps the old columns': 'passed' }), 1, [2])).toMatchObject({ verified: true, cause: 'assertion' });
+  });
+
+  it('a marked criterion whose test fails, or did not run, fails the step, naming it and why', async () => {
+    const failed = await red(run({ 'writes a header': 'failed', 'keeps the old columns': 'failed' }), 1, [2]);
+    expect(failed).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(failed.detail).toContain('Criterion 2 (non-regression): tests that do not pass: `keeps the old columns (src/export.test.ts)`.');
+    const skipped = await red(run({ 'writes a header': 'failed', 'keeps the old columns': 'pending' }), 1, [2]);
+    expect(skipped).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(skipped.detail).toContain('Criterion 2 (non-regression)');
+  });
+
+  it('a criterion not marked still needs a red test', async () => {
+    const green = await red(run({ 'writes a header': 'passed', 'keeps the old columns': 'failed' }), 1, [2]);
+    expect(green).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(green.detail).toContain('Criterion 1: tests that do not fail');
+  });
+
+  it('every criterion marked: the tests all pass, and the red is verified', async () => {
+    expect(await red(run({ 'writes a header': 'passed' }), 0, [1], 1)).toMatchObject({ verified: true, cause: 'non_regression' });
+    expect(await red(run({ 'writes a header': 'failed' }), 1, [1], 1)).toMatchObject({ verified: false, cause: 'criteria' });
+  });
+
+  it('a runner with no report: the files of the marked tests are run on their own, and must pass', async () => {
+    const own = [
+      { criterion: 1, tests: [test('writes a header')] },
+      { criterion: 2, tests: [test('keeps the old columns', 'src/kept.test.ts')] },
+    ];
+    const on = async (keptExit: number) => {
+      const d = reporting(['src/export.test.ts', 'src/kept.test.ts'], 1, VITEST_ASSERTION, undefined, { head });
+      const whole = d.run;
+      const commands: string[] = [];
+      const result = await checkRed('make test', {
+        ...d,
+        run: async (command: string) => (commands.push(command), command === "make test 'src/kept.test.ts'" ? { exitCode: keptExit, output: 'kept output' } : whole(command)),
+        criteria: { count: 2, tests: own, nonRegression: [2] },
+      });
+      return { result, commands };
+    };
+    const passing = await on(0);
+    expect(passing.result).toMatchObject({ verified: true, cause: 'assertion' });
+    expect(passing.commands).toContain("make test 'src/kept.test.ts'");
+    const failing = (await on(1)).result;
+    expect(failing).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(failing.detail).toContain('Criterion 2 (non-regression)');
+    expect(failing.detail).toContain('kept output');
+  });
+});
+
 describe('the criteria mapping read against the report as runners write it (ORC-502)', () => {
   const head = { 'src/export.test.ts': "describe('exportCsv', () => {\n  it('writes a header', () => {});\n});\n" };
   const criteria = (tests: { file: string; name: string }[]) => ({ count: 1, tests: [{ criterion: 1, tests }] });

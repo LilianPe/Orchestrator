@@ -91,6 +91,29 @@ describe('the tests step and the red check (ORC-123)', () => {
     ]);
   });
 
+  it('a criterion the approved spec marks non-regression takes a passing test, frozen with the others (ORC-546)', async () => {
+    const h = harness('blocking');
+    const kept = { file: 'src/kept.test.ts', name: 'keeps the old columns' };
+    h.workspaces.steps.set(WORKTREE, {
+      changed: [{ path: 'src/export.test.ts', deleted: false }, { path: kept.file, deleted: false }],
+      head: { 'src/export.test.ts': "it('exports', () => {});\n", [kept.file]: `it('${kept.name}', () => {});\n` },
+    });
+    h.checks.failNext(RED_ASSERTION);
+    const criteria_tests = [{ criterion: 1, tests: [{ file: 'src/export.test.ts', name: 'exports' }] }, { criterion: 2, tests: [kept] }];
+    h.runner.enqueue(
+      assessment(),
+      drafted({ ...SPEC, criteria: [...SPEC.criteria!, 'Given the audit list, when I open it, then its columns are the same as before.'], non_regression: [2] }),
+      { output: { ...tested().output!, criteria_tests } },
+    );
+    await delegate(h);
+    await approveSpec(h);
+    expect(skills(h)).toEqual(['/factory:tests', '/factory:build']);
+    expect(h.runner.requests[2]!.prompt).toContain('are the same as before. (non-regression: passes before and after the code)');
+    // The fake runner writes no report: the marked test's file is run on its own, and passes.
+    expect(h.checks.calls.map((c) => c.commands)).toEqual([["npm test -- 'src/export.test.ts' 'src/kept.test.ts'"], ["npm test -- 'src/kept.test.ts'"]]);
+    expect(Object.keys((await h.ticket())!.frozenTests!.files)).toContain(kept.file);
+  });
+
   it('a red check that cannot read the step blocks on the infrastructure, without resuming the agent', async () => {
     const h = harness();
     h.workspaces.steps.clear();

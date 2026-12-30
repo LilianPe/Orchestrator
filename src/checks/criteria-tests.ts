@@ -1,5 +1,5 @@
 // The criteria → tests mapping of the `tests` step (ORC-502): each acceptance criterion of the approved spec has at least one
-// named test, committed by the step, and red. The factory reads the files and the runner's report itself.
+// named test, committed by the step, and red; green for a non-regression one (ORC-546). The factory reads the files and the runner's report itself.
 import { readReportTests } from './flaky.js';
 import { escape } from './red.js';
 import { fileIn } from './test-files.js';
@@ -66,17 +66,33 @@ const isNamed = (reported: string, name: string): boolean => reported === name |
  * has a test per parameter set). Each file of the report read as the file of the diff it names. Undefined when the report is unread.
  */
 export function redOf(report: string | undefined, tests: readonly string[]): ((t: NamedTest) => boolean) | undefined {
+  const read = runsOf(report, tests);
+  return read && ((t) => {
+    if (read.unloaded.has(t.file)) return true;
+    const named = read.named(t);
+    return named.length > 0 && named.every((r) => r.status === 'failed');
+  });
+}
+
+/** Of the same report, whether a named test ran and passed, every test it names so in its file (ORC-546). */
+export function passedOf(report: string | undefined, tests: readonly string[]): ((t: NamedTest) => boolean) | undefined {
+  const read = runsOf(report, tests);
+  return read && ((t) => {
+    const named = read.named(t);
+    return named.length > 0 && named.every((r) => r.status === 'passed');
+  });
+}
+
+/** A runner's report read on the step's test files: those that did not load, and the runs of a named test. */
+function runsOf(report: string | undefined, tests: readonly string[]) {
   const read = readReportTests(report);
   if (!read) return undefined;
   // A file with a message and no failed test is unloaded in the report, a hook that threw after its tests passed included:
   // only one whose tests the report names none of did not load.
   const ran = new Set(read.tests.map((r) => fileIn(r.file, tests)));
   const unloaded = new Set(read.unloaded.map((u) => fileIn(u, tests)).filter((f) => !ran.has(f)));
-  return (t) => {
-    if (unloaded.has(t.file)) return true;
-    const named = read.tests.filter((r) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name)));
-    return named.length > 0 && named.every((r) => r.status === 'failed');
-  };
+  const named = (t: NamedTest) => read.tests.filter((r) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name)));
+  return { unloaded, named };
 }
 
 /** After a verified red: the criteria of the resolved mapping whose tests did not all fail in the run. The problems, one per criterion. */
@@ -84,5 +100,13 @@ export function notRedCriteria(resolved: readonly CriterionTests[], red: (t: Nam
   return resolved.flatMap(({ criterion, tests }) => {
     const green = tests.filter((t) => !red(t));
     return green.length ? [`Criterion ${criterion}: tests that do not fail: ${listed(green)}.`] : [];
+  });
+}
+
+/** The non-regression criteria (ORC-546) with a test that does not pass before the code. The problems, one per criterion. */
+export function notGreenCriteria(resolved: readonly CriterionTests[], passed: (t: NamedTest) => boolean): string[] {
+  return resolved.flatMap(({ criterion, tests }) => {
+    const failing = tests.filter((t) => !passed(t));
+    return failing.length ? [`Criterion ${criterion} (non-regression): tests that do not pass: ${listed(failing)}.`] : [];
   });
 }
