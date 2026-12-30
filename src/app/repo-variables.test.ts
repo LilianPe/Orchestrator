@@ -76,6 +76,16 @@ describe('makeRepoConfig (ORC-209 C)', () => {
     expect(calls).toEqual([]);
   });
 
+  it('leaves the ignored sensitive paths to the launch’s read, not to the one a message makes (ORC-537)', async () => {
+    const { exec } = git({ head: 'origin/main', config: 'sensitive_paths: ["../x"]\n' });
+    const logged: string[] = [];
+    const read = makeRepoConfig({ exec, log: (m) => logged.push(m) });
+    await read({ mirror: process.cwd() }, { fetch: false, noClone: true });
+    expect(logged).toEqual([]);
+    await read({ mirror: process.cwd() }, { fetch: false });
+    expect(logged).toEqual([expect.stringContaining('ignored')]);
+  });
+
   it('gives up on a forge that does not answer, refusing the launch rather than holding it forever', async () => {
     const calls: { args: string[]; opts?: ExecOpts }[] = [];
     // `execCmd` kills a command past `timeoutMs` and answers TIMED_OUT (exec.test.ts): here, a fetch that never ends.
