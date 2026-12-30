@@ -772,6 +772,23 @@ describe('checkRed on the non-regression criteria of the spec (ORC-546)', () => 
   it('every criterion marked: a run that fails though its tests pass is not verified', async () => {
     expect(await red(run({ 'writes a header': 'passed' }), 1, [1], 1)).toMatchObject({ verified: false, cause: 'passing' });
   });
+
+  it('a marked test with a skipped namesake was not seen passing', async () => {
+    const report = jsonReport([{ name: 'src/export.test.ts', tests: [
+      { fullName: 'writes a header', status: 'failed', failureMessages: [ASSERTION_FAILURE] },
+      { fullName: 'keeps the old columns', status: 'passed' },
+      { fullName: 'keeps the old columns', status: 'pending' },
+    ] }]);
+    const result = await red(report, 1, [2]);
+    expect(result).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(result.detail).toContain('Criterion 2 (non-regression)');
+  });
+
+  it('a marked pytest test with a skipped parameter set was not seen passing', async () => {
+    const xml = '<testsuite><testcase classname="test_export" name="test_kept[a]" file="test_export.py"/><testcase classname="test_export" name="test_kept[b]" file="test_export.py"><skipped message="no db"/></testcase></testsuite>';
+    const d = { ...reporting(['test_export.py'], 0, '', xml, { head: { 'test_export.py': 'def test_kept(x):\n    pass\n' } }), criteria: { count: 1, tests: [{ criterion: 1, tests: [test('test_kept', 'test_export.py')] }], nonRegression: [1] } };
+    expect(await checkRed('pytest', d)).toMatchObject({ verified: false, cause: 'criteria' });
+  });
 });
 
 describe('the criteria mapping read against the report as runners write it (ORC-502)', () => {

@@ -74,12 +74,12 @@ export function redOf(report: string | undefined, tests: readonly string[]): ((t
   });
 }
 
-/** Of the same report, whether a named test ran and passed, every test it names so in its file (ORC-546). */
+/** Of the same report, whether a named test ran and passed: every test it names so in its file, none of them skipped (ORC-546). */
 export function passedOf(report: string | undefined, tests: readonly string[]): ((t: NamedTest) => boolean) | undefined {
   const read = runsOf(report, tests);
   return read && ((t) => {
     const named = read.named(t);
-    return named.length > 0 && named.every((r) => r.status === 'passed');
+    return named.length > 0 && named.every((r) => r.status === 'passed') && !read.skipped(t);
   });
 }
 
@@ -91,8 +91,8 @@ function runsOf(report: string | undefined, tests: readonly string[]) {
   // only one whose tests the report names none of did not load.
   const ran = new Set(read.tests.map((r) => fileIn(r.file, tests)));
   const unloaded = new Set(read.unloaded.map((u) => fileIn(u, tests)).filter((f) => !ran.has(f)));
-  const named = (t: NamedTest) => read.tests.filter((r) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name)));
-  return { unloaded, named };
+  const is = (t: NamedTest) => (r: { file: string; name: string; title?: string }) => fileIn(r.file, tests) === t.file && [r.name, r.title].some((n) => n !== undefined && isNamed(n, t.name));
+  return { unloaded, named: (t: NamedTest) => read.tests.filter(is(t)), skipped: (t: NamedTest) => read.skipped.some(is(t)) };
 }
 
 /** After a verified red: the criteria of the resolved mapping whose tests did not all fail in the run. The problems, one per criterion. */
