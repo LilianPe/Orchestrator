@@ -1,23 +1,21 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { disabledControls, FactoryYmlError, ticketCapOf, type FactoryYml } from '../config/factory-yml.js';
+import { disabledControls, FactoryYmlError, ticketCapOf, type FactoryLimits } from '../config/factory-yml.js';
 import { parseRepoConfig, REPO_CONFIG_DIR, REPO_CONFIG_PATH, RepoConfigError, ticketTokenCap, type RepoConfig } from '../config/repo-config.js';
 import { runTools } from '../network/levels.js';
 import { checkBudgets } from '../presets/budget.js';
 import { factoryDefault } from '../presets/factory-default.js';
 import { isAgentStep } from '../presets/preset.js';
 import { perStepToolViolations, stepTools } from '../presets/tools.js';
+import { defaultWorkflow, reviewModelWarning, stepModels } from '../presets/workflow.js';
 
 const FILE = REPO_CONFIG_PATH;
 /** A spelling the factory never reads: validating around it would pass a file nobody applies. */
 const MISSPELT = '.factory/config.yaml';
 
-/** What `factory validate` reads of `factory.yml`: its budgets, the controls it disables (ORC-381) and its tools (ORC-383), never its secrets. */
-type FactoryLimits = Pick<FactoryYml, 'budgets' | 'maxDiff' | 'tools'>;
-
 /**
  * `factory validate [repo]` (ORC-209): checks the repository's `.factory/config.yml` against the socle, names the controls
- * `factory.yml` disables (ORC-381), shows the tools of each agent step (ORC-383), then checks the worst case of the preset
+ * `factory.yml` disables (ORC-381), shows the tools of each agent step (ORC-383) and its model (ORC-538), then checks the worst case of the preset
  * against the ticket's budget (ORC-216), with `factory.yml`'s budgets and tools (`factoryYml`, read when asked). Exit code 1
  * when the file takes from the socle, is malformed or unreadable, when factory.yml gives a step a tool it may not have, or
  * when a budget is unset or exceeded, one line per violation; 0 otherwise.
@@ -73,7 +71,7 @@ export function runValidateCommand(opts: { checkout: string; out: (line: string)
   }
   const disabled = disabledControls(yml);
   if (disabled.length) opts.out(`Disabled in factory.yml: ${disabled.join(', ')}.`);
-  return validateTools(config, yml, opts.out) || validateBudgets(config, yml, opts.out);
+  return validateTools(config, yml, opts.out) || validateModels(yml, opts.out) || validateBudgets(config, yml, opts.out);
 }
 
 /**
@@ -92,6 +90,22 @@ function validateTools(config: RepoConfig, yml: FactoryLimits | undefined, out: 
   if (ignored.length) list(out, 'Warning, tools the repository names that factory.yml does not give the step (ignored):', ignored);
   out(`Tools of each agent step of ${factoryDefault.name}:`);
   for (const [s, tools] of given) out(`- ${s.id}: ${runTools(tools, config, s.id, s.network).join(', ') || 'none'}`);
+  return 0;
+}
+
+/** The model of each step, as the daemon launches it; the `claude` steps refused as it refuses them at load (ORC-538). */
+function validateModels(yml: FactoryLimits | undefined, out: (line: string) => void): number {
+  const models = yml?.models;
+  let lines: [string, string][];
+  try {
+    lines = stepModels(defaultWorkflow({ models, effort: yml?.effort }));
+  } catch (err) {
+    return list(out, 'factory.yml refused:', [(err as Error).message.replace(/^factory\.yml: /, '')]);
+  }
+  const warning = reviewModelWarning(models);
+  if (warning) out(warning);
+  out(`Models of each step of ${factoryDefault.name}:`);
+  for (const [step, model] of lines) out(`- ${step}: ${model}`);
   return 0;
 }
 

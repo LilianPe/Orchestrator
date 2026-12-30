@@ -259,7 +259,8 @@ describe('factory.yml (ORC-209, part B)', () => {
     expect(stepSettings(undefined)).toEqual({});
     expect(stepSettings({ budgets: { maxTurns: { build: 10 } } })).toEqual({ budgets: { maxTurns: { build: 10 } } });
     const claude = { runtime: 'claude-code' as const, accounts: [], active: 'a', defaultModel: 'm', effort: { default: 'low' as const, perStep: { build: 'high' as const } } };
-    expect(stepSettings({ claude })).toEqual({ effort: { default: 'low', perStep: { build: 'high' } } });
+    expect(stepSettings({ claude })).toEqual({ effort: { default: 'low', perStep: { build: 'high' } }, models: { default: 'm' } });
+    expect(stepSettings({ claude: { ...claude, perStep: { review: 'r' } } }).models).toEqual({ default: 'm', perStep: { review: 'r' } });
   });
 
   describe('the values of a repository (ORC-211)', () => {

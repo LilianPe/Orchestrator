@@ -4,7 +4,7 @@ import { hashCanonical } from '../runtime/workflow-version.js';
 import { blockingFix, delegatedJob, nextOf, stepStatus } from '../core/chain.js';
 import { factoryDefault } from './factory-default.js';
 import { compilePreset, mergeGate } from './preset.js';
-import { agentStep, DEFAULT_STATES, defaultWorkflow, workflowViolations, type StepSettings } from './workflow.js';
+import { agentStep, DEFAULT_STATES, defaultWorkflow, reviewModelWarning, stepModels, workflowViolations, type StepSettings } from './workflow.js';
 
 /**
  * The hashes of the workflow of `factory/default`: the canonical one, which each ticket's frozen version and the replay
@@ -36,6 +36,38 @@ describe('defaultWorkflow (ORC-388, ORC-389, ORC-391)', () => {
     expect(wf.jobs.rebase).toEqual(base.jobs.rebase);
     expect(wf.jobs.ask).toEqual(base.jobs.ask);
     expect(wf.limits).toEqual(base.limits);
+  });
+
+  it("applies factory.yml's models: per_step, then default_model (`ask` too), then the preset's (ORC-538)", () => {
+    const wf = defaultWorkflow({ models: { default: 'm-default', perStep: { review: 'm-review', fix: 'm-fix' } } });
+    for (const job of ['review', 'review-security']) expect(wf.jobs[job]!.model, job).toBe('m-review');
+    for (const job of ['dev-feedback', 'fix-ci', 'fix-review', 'fix-human', 'answer-relayed']) expect(wf.jobs[job]!.model, job).toBe('m-fix');
+    for (const job of ['intake', 'spec', 'tests', 'dev', 'rebase', 'ask']) expect(wf.jobs[job]!.model, job).toBe('m-default');
+    const only = defaultWorkflow({ models: { perStep: { build: 'm-build' } } });
+    expect(only.jobs.dev!.model).toBe('m-build');
+    expect(only.jobs.review!.model).toBe('opus');
+    expect(only.jobs.ask!.model).toBe('sonnet');
+  });
+
+  it('refuses a model for a step the preset does not have (ORC-538)', () => {
+    for (const name of ['reviw', 'ask', 'verify']) {
+      expect(() => defaultWorkflow({ models: { perStep: { [name]: 'm' } } }), name).toThrow(`factory.yml: claude.per_step.${name}: not an agent step of factory/default`);
+    }
+  });
+
+  it('names the model of each step that runs, and `ask` (ORC-538)', () => {
+    expect(stepModels(defaultWorkflow({ models: { perStep: { review: 'm' } } }))).toEqual([
+      ['intake', 'sonnet'], ['spec_draft', 'sonnet'], ['tests', 'sonnet'], ['build', 'sonnet'], ['review', 'm'], ['fix', 'sonnet'], ['rebase', 'sonnet'], ['ask', 'sonnet'],
+    ]);
+  });
+
+  it('warns when default_model alone takes the review off its preset model (ORC-538)', () => {
+    expect(reviewModelWarning({ default: 'claude-sonnet-5-5' })).toBe(
+      "Warning: factory.yml: claude.default_model (claude-sonnet-5-5) replaces the preset's model of the review (claude-opus-5-5): set claude.per_step.review to keep it.",
+    );
+    for (const models of [undefined, {}, { default: 'claude-opus-5-5' }, { default: 'opus' }, { default: 'claude-sonnet-5-5', perStep: { review: 'claude-sonnet-5-5' } }]) {
+      expect(reviewModelWarning(models), JSON.stringify(models)).toBeUndefined();
+    }
   });
 
   // What the loader refused in a YAML file, held by the TypeScript table on its own.

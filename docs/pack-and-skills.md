@@ -15,7 +15,7 @@ packs/standard/
 
 Each run starts Claude Code with `--plugin-dir packs/standard` (skills become `/factory:<name>`), `--settings packs/standard/settings.json` (both mounted read-only in the run's sandbox, at `/factory/pack` and `/factory/settings.json`), `--setting-sources ""` and `--strict-mcp-config` (ORC-284, options measured by ORC-128). No Claude Code setting comes from anywhere but the factory: neither the user's (`~/.claude/settings.json`), nor the repository's (`.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`, skills, agents and commands in `.claude/`). The worktree's `.claude/` is removed before each session ([`interface-and-security.md`](interface-and-security.md)).
 
-Behavior (which skill, when, with which model) is the `factory/default` preset, coded in the factory (ORC-388): a repository no longer overrides it, and `factory.yml` only tunes its agent steps (effort, budgets, tools). See [`preset.md`](preset.md#the-workflow-the-engine-runs-orc-389).
+Behavior (which skill, when, with which model) is the `factory/default` preset, coded in the factory (ORC-388): a repository no longer overrides it, and `factory.yml` only tunes its agent steps (models, effort, budgets, tools). See [`preset.md`](preset.md#the-workflow-the-engine-runs-orc-389).
 
 ## The pack's skills
 
