@@ -160,7 +160,7 @@ function leftOut(m: DiffMeasure): string {
 }
 
 /** The bounds set, `15 files, 400 lines`: one `max_diff: off` left unbounded is not named. */
-function bounds(limits: MaxDiff): string {
+export function bounds(limits: MaxDiff): string {
   return (['files', 'lines'] as const).filter((k) => Number.isFinite(limits[k])).map((k) => `${limits[k]} ${k}`).join(', ');
 }
 

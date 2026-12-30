@@ -24,6 +24,8 @@ export const specSchema = z
     assumed: list.optional(),
     /** The `clarify` answers the spec applies (ORC-210), each question as it was asked. */
     decisions: z.array(z.object({ question: item, answer: item }).strict()).max(OUTPUT_LIMITS.items).optional(),
+    /** The criteria no command of the repository can check (ORC-547), by their number, and why: said before the approval. */
+    unverifiable: z.array(z.object({ criterion: z.number().int().positive(), reason: item }).strict()).max(OUTPUT_LIMITS.items).optional(),
   })
   .strict();
 
@@ -75,6 +77,10 @@ export function specCheck(spec: Spec | undefined, decisions: readonly SpecDecisi
     const gaps = (['statement', 'domain', 'target'] as const).filter((k) => !p[k]?.trim());
     if (gaps.length) problems.push(`Property ${i + 1} has no ${gaps.join(', ')}.`);
   });
+  for (const u of spec.unverifiable ?? []) {
+    if (u.criterion > (spec.criteria?.length ?? 0)) problems.push(`\`unverifiable\` names criterion ${u.criterion}, which the spec does not have.`);
+    else if (!u.reason.trim()) problems.push(`\`unverifiable\` gives no reason for criterion ${u.criterion}.`);
+  }
   for (const d of decisions) {
     const carried = spec.decisions?.find((c) => c.question === d.question);
     if (!carried) problems.push(`The decision « ${d.question} » is not in \`decisions\`.`);
@@ -90,6 +96,7 @@ export function formatSpec(spec: Spec): string {
     `**Goal**\n${spec.goal ?? ''}`,
     `**Out of scope**\n${bullets(spec.out_of_scope)}`,
     `**Acceptance criteria**\n${(spec.criteria ?? []).map((c, i) => `${i + 1}. ${c}`).join('\n')}`,
+    ...(spec.unverifiable?.length ? [`**Cannot be verified by any command**\n${bullets(spec.unverifiable.map((u) => `Criterion ${u.criterion}: ${u.reason}`))}`] : []),
     ...(spec.properties?.length ? [`**Properties (for any input)**\n${bullets(spec.properties.map((p) => `${p.statement} (inputs: ${p.domain}; target: ${p.target})`))}`] : []),
     ...(spec.decisions?.length ? [`**Decisions**\n${bullets(spec.decisions.map((d) => `${d.question} → ${d.answer}`))}`] : []),
     `**Files**\n${bullets(spec.files)}`,
@@ -103,6 +110,13 @@ const criteria = (count: number) => `${count} acceptance ${count === 1 ? 'criter
 const head = (risk: string, count: number, version: number) => `Spec published (risk: ${risk}). ${criteria(count)} → tests. Version ${version}, waiting for review.`;
 const COMMANDS = `Reply \`${APPROVE}\` to approve this version, \`${CHANGES} <comment>\` to ask for a new one, or \`${REJECT}\`. Approval is reserved for the validators designated by the project, never the run's initiator.`;
 const NOT_ASSESSED = 'not assessed';
+
+/** The line of the messages that do not show the whole spec (ORC-547): which criteria are flagged, their reasons in the spec. */
+function flagged(spec: Spec): string[] {
+  const numbers = [...new Set(spec.unverifiable?.map((u) => u.criterion))];
+  if (!numbers.length) return [];
+  return [`Cannot be verified by any command: ${numbers.length === 1 ? 'criterion' : 'criteria'} ${numbers.join(', ')}. The reasons are in the spec.`];
+}
 
 /** A version of the spec as it is published (ORC-382), with the risk of its ticket. */
 export interface PublishedVersion {
@@ -125,7 +139,7 @@ export function specComment(spec: Spec, at: PublishedVersion): string {
 /** The comment of a version of the spec published in a document (ORC-382): its goal, its criteria count, and the document's link. */
 export function specSummary(spec: Spec, at: PublishedVersion, doc: { title: string; url: string }): string {
   const link = `${criteria(spec.criteria?.length ?? 0)}. The whole spec: [${doc.title}](${doc.url})`;
-  return [commentHead(at.version), ...(spec.goal ? [spec.goal] : []), link, REPLY_IN_SESSION].join('\n\n');
+  return [commentHead(at.version), ...(spec.goal ? [spec.goal] : []), link, ...flagged(spec), REPLY_IN_SESSION].join('\n\n');
 }
 
 /**
@@ -134,7 +148,7 @@ export function specSummary(spec: Spec, at: PublishedVersion, doc: { title: stri
  */
 export function publishedSpec(spec: Spec, at: PublishedVersion, documentUrl?: string): string {
   const where = documentUrl ? `Read it in its document: ${documentUrl}` : `Read it in this ticket's comment « ${commentHead(at.version)} ».`;
-  return [head(at.risk ?? NOT_ASSESSED, spec.criteria?.length ?? 0, at.version), where, COMMANDS].join('\n\n');
+  return [head(at.risk ?? NOT_ASSESSED, spec.criteria?.length ?? 0, at.version), ...flagged(spec), where, COMMANDS].join('\n\n');
 }
 
 /** What the comment adds around the spec at its longest (ORC-382), kept out of the spec's own cap: the spec fits one comment. */

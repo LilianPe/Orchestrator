@@ -92,5 +92,5 @@ export function guardFindings(a: NonNullable<AgentOutput['intake']>): string[] {
   const duplicates = (a.duplicates ?? []).map((d) => `Probable duplicate: ${d.url} (${d.why})`);
   if (!a.scope) return duplicates;
   const split = a.scope.split?.length ? ` Proposed split, not created: ${a.scope.split.map((s, i) => `${i + 1}. ${s.title}: ${s.summary}`).join(' ')}` : '';
-  return [...duplicates, `Out of scope: ${a.scope.refuse}${split}`];
+  return [...duplicates, `Too big for one PR: ${a.scope.refuse}${split}`];
 }
