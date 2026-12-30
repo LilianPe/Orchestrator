@@ -377,12 +377,16 @@ export async function checkRed(repoCommand: string, deps: RedDeps): Promise<RedR
   // Nothing has to fail: every criterion says nothing changes, and no property waits for its code.
   const nothingToFail = !!c && lasting.length === c.count && !p?.count;
   let red = await redOf(reading, tests, deps, { ran, exitCode, tail });
+  // A run stopped before its end stays the error it is.
+  const judged = nothingToFail && exitCode !== null;
   if (nothingToFail && red.cause === 'passing' && exitCode === 0) red = verdict('non_regression', DETAIL.non_regression, ran, exitCode);
   // Nothing to fail: a test that errors is its criterion's, not a red to judge.
-  if (mapped && (red.verified || nothingToFail)) {
+  if (mapped && (red.verified || judged)) {
     const problems = unmetCriteria(mapped.resolved, lasting, report, tests);
     if (problems.length) return verdict('criteria', `${header}\n${problems.join('\n')}\n${tail}`, ran, exitCode);
   }
+  // Every named test passed and the command still failed: a test outside the mapping, or the command's own gate (coverage).
+  if (judged && exitCode !== 0) return verdict('passing', `Every named test passed, but the command exited ${exitCode}: with every criterion non-regression, the whole run must pass.\n${tail}`, ran, exitCode);
   const own = p ? propertyTests(p.ticketId, p.count, tests) : [];
   // Only a test that ran can run out of time: one that does not load (a missing module or export) cannot.
   if (red.cause !== 'assertion' || !own.length || !runner || !deps.files) return red;

@@ -769,8 +769,20 @@ describe('checkRed on the non-regression criteria of the spec (ORC-546)', () => 
     expect(result.detail).toContain('Criterion 1 (non-regression)');
   });
 
-  it('every criterion marked: a run that fails though its tests pass is not verified', async () => {
-    expect(await red(run({ 'writes a header': 'passed' }), 1, [1], 1)).toMatchObject({ verified: false, cause: 'passing' });
+  it('every criterion marked: a run that fails though its tests pass is not verified, and says so', async () => {
+    const result = await red(run({ 'writes a header': 'passed' }), 1, [1], 1);
+    expect(result).toMatchObject({ verified: false, cause: 'passing' });
+    expect(result.detail).toContain('Every named test passed, but the command exited 1');
+  });
+
+  it('every criterion marked: a test outside the mapping that fails refuses the red', async () => {
+    const result = await red(run({ 'writes a header': 'passed', 'writes a footer': 'failed' }), 1, [1], 1);
+    expect(result).toMatchObject({ verified: false, cause: 'passing' });
+  });
+
+  it('every criterion marked: a run the runner was stopped on is an error, not the runner lacking a report', async () => {
+    const d = { ...reporting(['src/export.test.ts'], null, 'timed out', undefined, { head }), criteria: { count: 1, tests: mapping.slice(0, 1), nonRegression: [1] } };
+    expect(await checkRed('npx vitest run', d)).toMatchObject({ verified: false, cause: 'error' });
   });
 
   it('a marked test with a skipped namesake was not seen passing', async () => {
