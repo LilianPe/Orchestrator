@@ -23,7 +23,7 @@ import { isTable, parseToml, type TomlTable, type TomlValue } from '../checks/to
 export function makeRepoConfig(o: { exec?: Exec; fetchDeadlineMs?: number; log?: (message: string) => void; fetch?: FetchOrigin } = {}): (project: { mirror: string }, read?: RepoConfigRead) => Promise<RepoConfig> {
   const exec = o.exec ?? execCmd;
   const fetchMirror: FetchOrigin = o.fetch ?? ((repo, f) => fetchOrigin(exec, repo, f));
-  return async ({ mirror }, { fetch = true } = {}) => {
+  return async ({ mirror }, { fetch = true, noClone = false } = {}) => {
     // A failure's message reaches the ticket (Linear): never the server's path nor the command, which go to the daemon's log.
     const git = async (args: string[], failure: () => string): Promise<string> => {
       const r = await exec('git', ['-C', mirror, ...args]);
@@ -31,6 +31,7 @@ export function makeRepoConfig(o: { exec?: Exec; fetchDeadlineMs?: number; log?:
       o.log?.(`${REPO_CONFIG_PATH}: ${execFailure('git', ['-C', mirror, ...args], r).message}`);
       throw new Error(failure());
     };
+    if (noClone && !existsSync(mirror)) throw new Error('the mirror is not made yet');
     // A worktree that already exists is prepared without a fetch: what was merged since applies all the same.
     // A forge that does not answer refuses the launch, which never waits for it forever.
     // A daemon's mirror the start has not made yet (made in the background, or the forge down then) is made now, whatever `fetch` says.
@@ -51,7 +52,8 @@ export function makeRepoConfig(o: { exec?: Exec; fetchDeadlineMs?: number; log?:
     const blob = /^100(?:644|755) blob ([0-9a-f]+)\t/.exec(entry)?.[1];
     if (!blob) throw new RepoConfigError([`${REPO_CONFIG_PATH} is not a file on ${name} (symbolic link, folder or submodule)`]);
     const config = parseRepoConfig(await git(['cat-file', 'blob', blob], () => `${REPO_CONFIG_PATH} unreadable on ${name} (git object missing or damaged)`), { defaultBranch });
-    for (const w of config.sensitivePathWarnings ?? []) o.log?.(`${REPO_CONFIG_PATH} on ${name}: ignored ${w}; a branch that took untrusted content is refused until it is fixed`);
+    // Not on the read a message makes for its language (ORC-537), one per write: the launch's reads say it.
+    for (const w of noClone ? [] : (config.sensitivePathWarnings ?? [])) o.log?.(`${REPO_CONFIG_PATH} on ${name}: ignored ${w}; a branch that took untrusted content is refused until it is fixed`);
     return config;
   };
 }

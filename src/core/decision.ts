@@ -1,3 +1,4 @@
+import type { Message } from './messages.js';
 import type { ReviewLens } from './workflow.js';
 import type { AgentOutput, Finding } from './agent-output.js';
 import type { BlockFacts } from './block-comment.js';
@@ -35,7 +36,7 @@ export type Effect =
   /** `keepReviewSha`: a move back to Human Review that concludes no work of the factory keeps the reviewed commit (ORC-148). `ifDone`: made only while Linear still shows the ticket in Done (ORC-515). */
   | { kind: 'move'; to: LogicalState; keepReviewSha?: true; ifDone?: true }
   | { kind: 'labels'; add: string[]; remove: string[] }
-  | { kind: 'comment'; body: string }
+  | { kind: 'comment'; body: string; msg?: Message }
   /** The standard comment of a block (ORC-196): its fields decided here, its text composed when it is written. */
   | { kind: 'block_comment'; block: BlockFacts }
   /**
@@ -43,9 +44,9 @@ export type Effect =
    * recorded on the inbox row. `comment`: on the ticket too (ORC-140), first. `plan`: then opens the session's plan.
    * `commentId`: the comment the message was written in, which `acknowledge: reaction` reacts on (ORC-380).
    */
-  | { kind: 'ack'; body: string; linearSessionId: string; comment?: true; plan?: true; commentId?: string }
+  | { kind: 'ack'; body: string; linearSessionId: string; comment?: true; plan?: true; commentId?: string; msg?: Message }
   /** `options`: an elicitation answered by picking one (`select`, ORC-210). */
-  | { kind: 'activity'; type: ActivityType; body: string; linearSessionId?: string; runId?: string; options?: readonly string[] }
+  | { kind: 'activity'; type: ActivityType; body: string; linearSessionId?: string; runId?: string; options?: readonly string[]; msg?: Message }
   /**
    * A version of the spec (ORC-382), out to the ticket: in a comment, or in a document linked to it past the threshold of
    * `factory.yml`'s `spec`, then the session told where to read it. Composed when it is written, as `block_comment`.

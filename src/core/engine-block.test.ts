@@ -6,6 +6,7 @@ import { DEFAULT_MATRIX, type Role } from './authz.js';
 import type { Decision } from './decision.js';
 import { ACK_BODY, BLOCKED_LABEL, decide, mayCheck, SENSITIVE_PATHS } from './engine.js';
 import { reduce } from './reduce.js';
+import { render, type Message } from './messages.js';
 import { newTicketState, SCHEMA_VERSION, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type MessageKind, type TicketState } from './types.js';
 
 const workflow = defaultWorkflow();
@@ -131,7 +132,7 @@ describe('a block posts the standard comment (ORC-196)', () => {
 
   it('a stop stays an answer in the session, without the label that is gone', () => {
     const out = decide(ticket(), ev('control.stop', {}), workflow);
-    expect(out.effects).toContainEqual({ kind: 'activity', type: 'response', body: 'Stopped. Reply on this ticket to relaunch.' });
+    expect(out.effects).toContainEqual({ kind: 'activity', type: 'response', body: 'Stopped. Reply on this ticket to relaunch.', msg: { key: 'stopped' } });
   });
 
   it('the pack no longer knows `agent:reprendre`', () => {
@@ -189,23 +190,30 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
   });
 
   it('a classified reply says it resumes, in the ack that is its sign of life', () => {
-    expect(decide(blockedOn('dev'), classified('question', 'et le séparateur ?'), workflow).effects[0]).toEqual({ kind: 'ack', body: 'Noted, resuming.', linearSessionId: 's-dev' });
+    expect(decide(blockedOn('dev'), classified('question', 'et le séparateur ?'), workflow).effects[0]).toEqual({ kind: 'ack', body: 'Noted, resuming.', msg: { key: 'resuming' }, linearSessionId: 's-dev' });
   });
 
   it.each([
-    ['in the session', classified('command', '/status'), { kind: 'activity', type: 'response', linearSessionId: 's-dev', body: expect.stringContaining('Blocked: The run failed.') }],
-    ['as a comment', comment(signed, 'command', { body: '/status' }), { kind: 'comment', body: expect.stringContaining('Blocked: The run failed.') }],
+    ['in the session', classified('command', '/status'), { kind: 'activity', type: 'response', linearSessionId: 's-dev', body: expect.stringContaining('Blocked: The run failed.'), msg: expect.anything() }],
+    ['as a comment', comment(signed, 'command', { body: '/status' }), { kind: 'comment', body: expect.stringContaining('Blocked: The run failed.'), msg: expect.anything() }],
     [
       'in a mention',
       // A mention triggers: its author needs write access to the repository as well.
       ev('session.mentioned', { linearSessionId: 's-m', body: '/status', author: 'Lilian', ack: true, kind: 'command' }, { ...signed, roles: [...MEMBER, 'repo_writer'] }),
-      { kind: 'activity', type: 'response', linearSessionId: 's-m', body: expect.stringContaining('Blocked: The run failed.') },
+      { kind: 'activity', type: 'response', linearSessionId: 's-m', body: expect.stringContaining('Blocked: The run failed.'), msg: expect.anything() },
     ],
   ])('`/status` %s answers, resumes nothing, the step kept', (_where, event, answer) => {
     const out = decide(blockedOn('dev'), event, workflow);
     expect(out.effects).toEqual([answer]);
     expect(out.events.map((e) => e.type)).toEqual(['feedback.appended']);
     expect(out.events[0]).toMatchObject({ item: { kind: 'command' } });
+  });
+
+  it('`/status` names the closed PR in French even once another one is opened (ORC-537)', () => {
+    const t = ticket({ blocked: true, blockKind: 'pr_closed', blockReason: 'PR #12 closed without merge', prNumber: 13 });
+    const out = decide(t, classified('command', '/status'), workflow);
+    const answer = out.effects.find((e) => e.kind === 'activity') as { body: string; msg?: Message };
+    expect(render(answer.msg!, 'fr')).toContain('Bloqué : PR #12 fermée sans merge');
   });
 
   it.each([
@@ -244,7 +252,7 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
 
     it('a secret masked out of a comment is told on the ticket, which has no session to carry it', () => {
       const out = decide(blockedOn('dev'), comment(signed, 'instruction', { masked: true }), workflow);
-      expect(out.effects).toContainEqual({ kind: 'comment', body: expect.stringContaining('contained a secret') });
+      expect(out.effects).toContainEqual({ kind: 'comment', body: expect.stringContaining('contained a secret'), msg: expect.anything() });
     });
 
     it('a masked comment that is not read gets no notice: not awaited, or refused', () => {
@@ -312,7 +320,7 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
       expect(out.events.map((e) => e.type)).toContain('ticket.unblocked');
       expect(appended(out)).toEqual([expect.objectContaining({ body: 'Pourquoi le tri ?', source: 'session' })]);
       expect(out.effects).toContainEqual({ kind: 'labels', add: [], remove: [BLOCKED_LABEL] });
-      expect(out.effects[0]).toEqual({ kind: 'ack', body: 'Noted, resuming.', linearSessionId: 's-m' });
+      expect(out.effects[0]).toEqual({ kind: 'ack', body: 'Noted, resuming.', msg: { key: 'resuming' }, linearSessionId: 's-m' });
     });
 
     it('a question is answered in the ping\'s session: nothing is lifted, nothing resumes (ORC-540)', () => {
@@ -320,7 +328,7 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
       expect(starts(out)).toEqual([expect.objectContaining({ job: 'ask', input: 'thread', linearSessionId: 's-m' })]);
       expect(starts(out)[0]).not.toHaveProperty('askedBy');
       expect(out.events.map((e) => e.type)).not.toContain('ticket.unblocked');
-      expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-m' });
+      expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId: 's-m' });
     });
 
     it('gives the bounds back, and resumes a stranded pending job, as a reply does', () => {

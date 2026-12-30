@@ -167,12 +167,13 @@ agent_language: fr
 ```
 
 - **What follows it**: what the agent writes itself: the spec, its questions and their options, the summary of a run, the answers to a question asked in Linear, `why`, the assumptions, risks and points to review, the findings of the AI review. The session-start rules of every run name the language.
-- **What stays in English**: every message the factory composes itself (its comments, activities and plan, the fixed sentences and section titles around the agent's texts). The names of the checks and of the commands do not change with it. There is no translation catalogue.
+- **The factory's own messages**: with `fr`, part of what the factory composes itself in Linear is in French too (ORC-537): the acknowledgements (« Got it. », « Noted… » and the masked-secret notice), the answer to `/status`, the stop, pause, take-over and closed-PR messages, the session's plan and the live feed. No decision depends on a translated text: the factory decides in English and translates as it writes, so changing the language changes no decision. These messages are translated in French alone; with any other language they stay in English, as they do for a ticket whose repository is not chosen yet, or whose configuration cannot be read.
+- **What stays in English**: the factory's other messages, not translated yet (blocks and their reasons, questions, the spec's comment, refusals, merge, the recap and the section titles around the agent's texts), what they quote (check outputs, errors of GitHub or of a launch), job names, commands, the dashboard, the CLI, the logs and the PR.
 - **The PR is concerned**: its description and the review's comments are built from the same fields of the agent's result, so they carry the agent's sentences in that language, under the factory's English titles.
 - **What never changes**: what the agent writes in the repository (code, comments, documentation, interface texts), commit messages, branch and file names, test names, the JSON keys and enum values of `submit_result`, and what the agent copies word for word, such as the answered questions a spec lists (`spec_check` compares them character for character).
 - **Supported**: `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, the languages in the Latin script (the [output policy](linear.md#what-the-factory-publishes-orc-214)'s blob check was calibrated on it). Any other value refuses the launch (`agent_language: one of … expected`), as any invalid configuration.
 
-Read at each launch on the default branch, as the rest of the file: a run started after the merge writes in the new language.
+Read at each launch on the default branch, as the rest of the file: a run started after the merge writes in the new language. The factory's own messages read it at each write, except a run's live feed, which keeps the language read at its launch.
 
 ## What a configuration cannot do
 

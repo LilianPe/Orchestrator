@@ -7424,7 +7424,10 @@
           {
             "kind": "activity",
             "type": "response",
-            "body": "Stopped. Reply on this ticket to relaunch."
+            "body": "Stopped. Reply on this ticket to relaunch.",
+            "msg": {
+              "key": "stopped"
+            }
           }
         ],
         "timers": [],

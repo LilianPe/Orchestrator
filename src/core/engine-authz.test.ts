@@ -180,7 +180,7 @@ describe('decide — pausing and stopping a run from the dashboard (ORC-301)', (
     expect(refused(out.trace)).toBe(false);
     expect(out.events).toEqual([{ type: 'work.cancelled' }, { type: 'ticket.blocked', reason: PAUSED, kind: 'paused' }]);
     // Then the label of a blocked ticket, as for any stop.
-    expect(out.effects.slice(0, 2)).toEqual([{ kind: 'stop_run' }, { kind: 'activity', type: 'response', body: expect.stringMatching(/^Paused from the dashboard\. Reply/) }]);
+    expect(out.effects.slice(0, 2)).toEqual([{ kind: 'stop_run' }, { kind: 'activity', type: 'response', body: expect.stringMatching(/^Paused from the dashboard\. Reply/), msg: expect.anything() }]);
   });
 
   it('checks a pause of whoever signed in with GitHub (github:<login>, ORC-399) on the same row: the operator role, never the login', () => {

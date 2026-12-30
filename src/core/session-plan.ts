@@ -1,3 +1,4 @@
+import { render, say, type Language, type MessageKey } from './messages.js';
 import { nextOf } from './chain.js';
 import type { JobSpec, Workflow } from './workflow.js';
 
@@ -5,9 +6,12 @@ import type { JobSpec, Workflow } from './workflow.js';
 const STEPS = ['Understand', 'Questions', 'Spec', 'Tests', 'Build', 'Verify', 'PR'] as const;
 export type PlanStepName = (typeof STEPS)[number];
 
+const STEP_MESSAGES: Record<PlanStepName, Extract<MessageKey, `plan${string}`>> = { Understand: 'planUnderstand', Questions: 'planQuestions', Spec: 'planSpec', Tests: 'planTests', Build: 'planBuild', Verify: 'planVerify', PR: 'planPr' };
+
 /** A step as Linear's `agentSession.plan` holds it: Linear replaces the whole plan at each update. */
 export interface PlanStep {
-  content: PlanStepName;
+  /** A `PlanStepName`, or its translation as written to Linear. */
+  content: string;
   status: 'pending' | 'inProgress' | 'completed' | 'canceled';
 }
 
@@ -21,6 +25,15 @@ export function advancePlan(plan: readonly PlanStep[], step: PlanStepName, statu
     if (i === at) return { ...s, status };
     if (i > at) return { ...s, status: 'pending' };
     return { ...s, status: s.status === 'pending' || s.status === 'canceled' ? 'canceled' : 'completed' };
+  });
+}
+
+/** The plan as written to Linear (ORC-537); the store keeps it in English. */
+export function planIn(plan: readonly PlanStep[], language: Language): readonly PlanStep[] {
+  if (language === 'en') return plan;
+  return plan.map((s) => {
+    const key = STEP_MESSAGES[s.content as PlanStepName];
+    return key ? { ...s, content: render(say(key), language) } : s;
   });
 }
 

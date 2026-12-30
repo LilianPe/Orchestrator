@@ -14,7 +14,8 @@ import { blockFacts, composeBlockComment, type BlockFacts, type BlockStatus } fr
 import { mayPublish, RECONCILE_MS, reconcileTicket } from '../core/engine.js';
 import { codeRunTokens, mergeTime, runMeasure } from '../core/measures.js';
 import { DAY_MS } from '../core/baseline.js';
-import { advancePlan, closePlan, planStepOfJob, startPlan, type PlanStep } from '../core/session-plan.js';
+import { advancePlan, closePlan, planStepOfJob, planIn, startPlan, type PlanStep } from '../core/session-plan.js';
+import { inLanguage, type Message } from '../core/messages.js';
 import { carriesOne, quoted } from '../core/pickup.js';
 import { MERGE_PUSHED, upcast, upcastMergeRefusal, type MergeRefusal } from '../core/upcast.js';
 import { type LogicalState, type TicketState, SCHEMA_VERSION, TRUSTED } from '../core/types.js';
@@ -364,7 +365,7 @@ export abstract class DaemonEffects extends DaemonChecks {
       case 'labels':
         return this.setLabels(project.id, ticketId, c.add, c.remove);
       case 'comment':
-        return this.commentOnce(ticketId, c.body, key);
+        return this.commentOnce(ticketId, () => this.bodyOf(t, c), key);
       case 'block_comment':
         return this.commentOnce(ticketId, async () => composeBlockComment(c.block, await this.blockStatus(t)), key);
       case 'ack':
@@ -372,7 +373,8 @@ export abstract class DaemonEffects extends DaemonChecks {
       case 'activity': {
         const fromRun = c.runId ? (await store.getRun(c.runId))?.linearSessionId : undefined;
         const session = c.linearSessionId ?? fromRun ?? (await this.sessionFor(t));
-        return this.activityOnce(session, c.type === 'elicitation' && c.options ? { type: c.type, body: c.body, options: c.options } : { type: c.type, body: c.body }, key);
+        const body = await this.bodyOf(t, c);
+        return this.activityOnce(session, c.type === 'elicitation' && c.options ? { type: c.type, body, options: c.options } : { type: c.type, body }, key);
       }
       case 'publish_spec':
         return this.publishSpec(t, c, key);
@@ -407,6 +409,11 @@ export abstract class DaemonEffects extends DaemonChecks {
     }
   }
 
+  /** The text of an effect as written to Linear: translated when it has a message (ORC-537). */
+  private async bodyOf(t: TicketState, c: { body: string; msg?: Message }): Promise<string> {
+    return c.msg ? inLanguage(c, await this.languageOf(t)) : c.body;
+  }
+
   /**
    * The ack of a trigger (ORC-171), best effort: a courtesy must not hold back or kill the run behind it, so a write
    * Linear refuses is logged, neither retried nor blocking. The one key on every write: a replay finds what its first
@@ -426,10 +433,11 @@ export abstract class DaemonEffects extends DaemonChecks {
         return false;
       }
     };
-    const comment = () => attempt('comment', () => this.commentOnce(t.ticketId, c.body, key));
+    const body = await this.bodyOf(t, c);
+    const comment = () => attempt('comment', () => this.commentOnce(t.ticketId, body, key));
     // A delegation has no message of its own: it keeps its comment, first, in either mode.
     if (c.comment) await comment();
-    await attempt('activity', () => this.activityOnce(c.linearSessionId, { type: 'thought', body: c.body }, key));
+    await attempt('activity', () => this.activityOnce(c.linearSessionId, { type: 'thought', body }, key));
     // The reaction comes after the thought, which Linear waits for within 10 s.
     if (this.d.acknowledge === 'reaction' && !c.comment) {
       const { commentId } = c;
@@ -529,7 +537,7 @@ export abstract class DaemonEffects extends DaemonChecks {
       const kept = await next(key);
       if (!kept) return;
       await this.d.store.setMeta(key, JSON.stringify(kept));
-      await this.d.tracker.setSessionPlan(kept.sessionId, kept.plan);
+      await this.d.tracker.setSessionPlan(kept.sessionId, planIn(kept.plan, await this.languageOf(t)));
     } catch (err) {
       this.log('warn', `plan of ${t.ticketId} not written: ${(err as Error).message}`);
     }

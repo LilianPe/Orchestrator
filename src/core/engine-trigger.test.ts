@@ -20,26 +20,26 @@ describe('decide — the acknowledgement of a trigger (ORC-171)', () => {
   it('acknowledges a delegation first, with the comment and the plan, before the run it starts', () => {
     const out = decide(ticket(), delegation(), workflow);
     expect(kinds(out.effects)).toEqual(['ack', 'start_run']);
-    expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-dev', comment: true, plan: true });
+    expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId: 's-dev', comment: true, plan: true });
     expect(ACK_BODY).toBe('Got it.');
   });
 
   it('acknowledges a mention in its own session, without a comment or a plan: the ask run still starts', () => {
     const out = decide(ticket(), ev('session.mentioned', { linearSessionId: 's-q', body: 'pourquoi ?', author: 'L', ack: true }), workflow);
-    expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-q' });
+    expect(out.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId: 's-q' });
     expect(kinds(out.effects)).toEqual(['ack', 'start_run']);
   });
 
   it('names the comment the message was written in, for an ack by reaction to react on it (ORC-380)', () => {
     const mention = decide(ticket(), ev('session.mentioned', { linearSessionId: 's-q', body: 'pourquoi ?', author: 'L', ack: true, commentId: 'c-1' }), workflow);
-    expect(mention.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, linearSessionId: 's-q', commentId: 'c-1' });
+    expect(mention.effects[0]).toEqual({ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId: 's-q', commentId: 'c-1' });
     const reply = decide(ticket({ delegated: true, logical: 'dev' }), ev('session.prompted', { linearSessionId: 's-dev', body: 'trie par date', author: 'L', ack: true, kind: 'instruction', commentId: 'c-2' }), workflow);
     expect(reply.effects.find((e) => e.kind === 'ack')).toMatchObject({ commentId: 'c-2' });
   });
 
   it('gives no plan to a delegation that starts no run: a blocked ticket waits for a human', () => {
     const out = decide(ticket({ blocked: true, blockReason: 'x', delegated: true }), delegation(), workflow);
-    expect(out.effects).toEqual([{ kind: 'ack', body: ACK_BODY, linearSessionId: 's-dev', comment: true }]);
+    expect(out.effects).toEqual([{ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId: 's-dev', comment: true }]);
   });
 
   it('answers a refused delegation with the refusal alone: nothing says it was taken', () => {
@@ -164,9 +164,9 @@ describe('decide — the ack of a ticket waiting for its repo (ORC-171, ORC-291)
   const repos = ['p', 'api'];
   const asked = { kind: 'block_comment', block: expect.objectContaining({ waits: true, reason: expect.stringContaining('Repository to specify') }) };
   /** The session the delegation opened needs a sign of life: the question is a comment on the ticket (ORC-196). No plan: no run. */
-  const held = (linearSessionId: string) => ({ kind: 'ack', body: ACK_BODY, linearSessionId, comment: true });
+  const held = (linearSessionId: string) => ({ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId, comment: true });
   const waiting = ticket({ delegated: true, blocked: true, blockReason: 'Repository to specify: ...', awaitingRepo: repos, linearSessionId: 's-1' });
-  const ack = (linearSessionId: string) => ({ kind: 'ack', body: ACK_BODY, linearSessionId, comment: true, plan: true });
+  const ack = (linearSessionId: string) => ({ kind: 'ack', body: ACK_BODY, msg: { key: 'received' }, linearSessionId, comment: true, plan: true });
 
   it('a delegation that must choose gets the question, and the ack its session is owed: no plan, no run', () => {
     const out = decide(undefined, ev('ticket.delegated', { linearSessionId: 's-1', ack: true, repos, issue: { title: 'T', logical: 'todo', priority: 0 } }), workflow);

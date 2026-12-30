@@ -3632,6 +3632,9 @@
           {
             "kind": "ack",
             "body": "Noted, taken into account at the next step.",
+            "msg": {
+              "key": "notedNextStep"
+            },
             "linearSessionId": "ls-1"
           }
         ],
@@ -4062,6 +4065,9 @@
           {
             "kind": "ack",
             "body": "Noted, I am looking into it and will answer here.",
+            "msg": {
+              "key": "lookingIntoIt"
+            },
             "linearSessionId": "ls-1"
           },
           {

@@ -766,6 +766,9 @@
           {
             "kind": "ack",
             "body": "Got it.",
+            "msg": {
+              "key": "received"
+            },
             "linearSessionId": "as-1",
             "comment": true,
             "plan": true
