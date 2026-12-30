@@ -526,7 +526,7 @@ The jobs of `factory/default`:
 | `review` | dev | opus | First lens of the AI review (correctness and spec), read-only, on a fresh clone of the published commit; then starts `review-security` ([preset.md](#review-step-orc-183)). |
 | `review-security` | dev | opus | Extends `review`: the security and tests lens; publishes both lenses' findings (GitHub review, `factory/review` check), then moves the ticket to `human_review`; a blocking finding starts `fix-review` instead (the review's failure edge, ORC-184). |
 | `answer-relayed` | dev | sonnet | Extends `dev-feedback`, the workflow's `relayJob` (ORC-375): resumes the session to answer the questions relayed to it, with no human feedback waiting; `fix` of cause `relay`: no checks (no `repoChecks`), no counter, and its end walks nothing: the ticket stays where it is, nothing is posted beside the answers, no review. A commit it leaves goes the reply's job's way. |
-| `ask` | questions | sonnet | The answer agent (ORC-182): answers a question read-only (`Read`, `Grep`, `Glob`), at network `claude-api`, low effort, 30 turns, 200,000 tokens, 5 min; relays what it cannot answer to the agent that implements. |
+| `ask` | questions | sonnet | The answer agent (ORC-182): answers a question read-only (`Read`, `Grep`, `Glob`), from [what it reads of the run and the ticket](linear.md#what-the-answer-agent-reads-of-the-ticket-orc-541), at network `claude-api`, low effort, 30 turns, 200,000 tokens, 5 min; relays what it cannot answer to the agent that implements. |
 
 ### Linear statuses
 

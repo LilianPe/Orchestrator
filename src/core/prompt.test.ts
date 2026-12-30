@@ -69,7 +69,7 @@ describe('buildPrompt', () => {
     expect(out).toContain('## Linked tickets (data)\n- REL-2\n');
     expect(out.indexOf('## Run state')).toBeLessThan(out.indexOf('## Message\npourquoi ?'));
     const bare = buildPrompt({ skill: 'factory:ask', issue, run: { state: 'State: todo' } });
-    expect(bare).toContain('## Last diff\n(no worktree for this ticket: no work on its branch yet)');
+    expect(bare).toContain('## Last diff\n(the factory has not worked on this ticket');
     expect(bare).not.toContain('## Linked tickets');
     expect(buildPrompt({ skill: 'factory:build', issue })).not.toContain('## Run state');
   });

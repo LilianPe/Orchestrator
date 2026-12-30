@@ -1,5 +1,5 @@
 import type { PlanStep } from '../core/session-plan.js';
-import type { ActivityInput, IssueHistory, LabelsWritten, SearchHit, Tracker, TrackerDocument, TrackerIssue } from '../adapters/tracker/types.js';
+import type { ActivityInput, IssueHistory, LabelsWritten, SearchHit, Tracker, TrackerComment, TrackerDocument, TrackerIssue } from '../adapters/tracker/types.js';
 
 export class TrackerSwitch implements Tracker {
   current: Tracker | undefined;
@@ -17,6 +17,8 @@ export class TrackerSwitch implements Tracker {
 
   getIssue(id: string): Promise<TrackerIssue> { return Promise.resolve().then(() => this.t().getIssue(id)); }
   attachedDocuments(id: string): Promise<TrackerDocument[]> { return Promise.resolve().then(() => this.t().attachedDocuments(id)); }
+  thread(id: string): Promise<TrackerComment[]> { return Promise.resolve().then(() => this.t().thread(id)); }
+  links(id: string): Promise<string[]> { return Promise.resolve().then(() => this.t().links(id)); }
   history(id: string): Promise<IssueHistory> { return Promise.resolve().then(() => this.t().history(id)); }
   listDelegated(k: string): Promise<TrackerIssue[]> { return Promise.resolve().then(() => this.t().listDelegated(k)); }
   search(q: string, k: string): Promise<SearchHit[]> { return Promise.resolve().then(() => this.t().search(q, k)); }

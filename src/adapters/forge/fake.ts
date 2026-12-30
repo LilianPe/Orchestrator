@@ -2,7 +2,7 @@ import { branchOf } from './active-work.js';
 import type { CiFailureReport } from '../../core/ci-failures.js';
 import type { FeedbackItem } from '../../core/types.js';
 import type { RepoPermission, RepoPermissions } from '../roles/types.js';
-import { ArtifactsRefused, ReviewLinesRefused, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type ReviewRequest } from './types.js';
+import { ArtifactsRefused, ReviewLinesRefused, type ArtifactHost, type CheckRunRequest, type Forge, type ForgeBranch, type ForgeWriter, type GitAccess, type HostedFile, type LinkedPr, type MergeResult, type OpenPr, type PrInfo, type PrRequest, type ReviewRequest } from './types.js';
 
 export type FakeCheckRun = CheckRunRequest & { id: number };
 
@@ -60,6 +60,22 @@ export class FakeForge implements Forge, ForgeWriter, ArtifactHost, RepoPermissi
     if (!pr) throw new Error(`no pull request #${prNumber}`);
     const failed = pr.failedChecks.map((name) => ({ name, conclusion: 'failure', noLog: 'the fake forge keeps no log' }));
     return { head: pr.headSha ?? '', failed, base: { branch: this.defaultBranch, sha: '', checks: 'pass', failedChecks: [] } };
+  }
+
+  private linkedPrs = new Map<number, LinkedPr>();
+  /** The PRs `linkedPr` read, as `owner/name#number`. */
+  linkedReads: string[] = [];
+
+  setLinkedPr(number: number, pr: LinkedPr): void {
+    this.linkedPrs.set(number, pr);
+  }
+
+  async linkedPr(github: string, number: number): Promise<LinkedPr> {
+    this.answer();
+    this.linkedReads.push(`${github}#${number}`);
+    const pr = this.linkedPrs.get(number);
+    if (!pr) throw new Error(`no pull request #${number}`);
+    return structuredClone(pr);
   }
 
   async unresolvedReviewComments(_github: string, prNumber: number): Promise<FeedbackItem[]> {

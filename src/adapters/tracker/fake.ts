@@ -1,6 +1,6 @@
 import type { PlanStep } from '../../core/session-plan.js';
 import type { TeamDirectory } from '../roles/types.js';
-import { IssueNotFoundError, labelsWritten, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerDocument, type TrackerIssue } from './types.js';
+import { IssueNotFoundError, labelsWritten, type ActivityInput, type DatedIssue, type IssueHistory, type LabelsWritten, type SearchHit, type Tracker, type TrackerComment, type TrackerDocument, type TrackerIssue } from './types.js';
 
 /** The states of `defaultWorkflow()`, the catalogue every team has unless a test declares another. */
 export const STANDARD_STATES = ['Todo', 'Spec', 'In Progress', 'Human Review', 'AI Review', 'Done'] as const;
@@ -16,7 +16,7 @@ export class FakeTracker implements Tracker, TeamDirectory {
   /** The blockers of each issue, by identifier: « blocked by » relations (ORC-363). */
   private blockers = new Map<string, string[]>();
   /** The comments of each issue, dated, as a test writes them on Linear (ORC-376): `history` reads them. */
-  private threads = new Map<string, { body: string; createdAt: number }[]>();
+  private threads = new Map<string, { body: string; createdAt: number; author?: string }[]>();
   /** The issues related to each one, both ways (ORC-376). */
   private related = new Map<string, Set<string>>();
   /** The documents a human linked to each issue (ORC-508). */
@@ -41,9 +41,31 @@ export class FakeTracker implements Tracker, TeamDirectory {
   }
 
   /** A comment written on `identifier` at `createdAt`, by a human on Linear (ORC-376): `history` reads it, dated. */
-  addComment(identifier: string, body: string, createdAt: number): void {
+  addComment(identifier: string, body: string, createdAt: number, author?: string): void {
     this.must(identifier);
-    this.threads.set(identifier, [...(this.threads.get(identifier) ?? []), { body, createdAt }]);
+    this.threads.set(identifier, [...(this.threads.get(identifier) ?? []), { body, createdAt, ...(author ? { author } : {}) }]);
+  }
+
+  private linked = new Map<string, string[]>();
+  /** A Linear that answers no comment and no link (ORC-541). */
+  unreadable = false;
+
+  /** A URL linked to `identifier` on Linear (ORC-541), a pull request by Linear's GitHub integration among them. */
+  link(identifier: string, url: string): void {
+    this.must(identifier);
+    this.linked.set(identifier, [url, ...(this.linked.get(identifier) ?? [])]);
+  }
+
+  async thread(identifier: string): Promise<TrackerComment[]> {
+    this.must(identifier);
+    if (this.unreadable) throw new Error('Linear unreadable');
+    return [...(this.threads.get(identifier) ?? [])].sort((a, b) => a.createdAt - b.createdAt).map((c) => ({ author: c.author ?? 'Someone', body: c.body, createdAt: c.createdAt }));
+  }
+
+  async links(identifier: string): Promise<string[]> {
+    this.must(identifier);
+    if (this.unreadable) throw new Error('Linear unreadable');
+    return [...(this.linked.get(identifier) ?? [])];
   }
 
   /** A document a human links to `identifier` on Linear (ORC-508): `attachedDocuments` reads it; `documents` is the factory's own. */
@@ -169,7 +191,7 @@ export class FakeTracker implements Tracker, TeamDirectory {
   /** As Linear's: every relation, both ways, « blocked by » included. */
   async history(identifier: string): Promise<IssueHistory> {
     const dated = (i: TrackerIssue): DatedIssue => ({
-      identifier: i.identifier, title: i.title, description: i.description, createdAt: i.createdAt, comments: (this.threads.get(i.identifier) ?? []).map((c) => ({ ...c })),
+      identifier: i.identifier, title: i.title, description: i.description, createdAt: i.createdAt, comments: (this.threads.get(i.identifier) ?? []).map(({ body, createdAt }) => ({ body, createdAt })),
     });
     const blocked = [...this.blockers].filter(([, by]) => by.includes(identifier)).map(([id]) => id);
     const linked = new Set([...(this.related.get(identifier) ?? []), ...(this.blockers.get(identifier) ?? []), ...blocked]);
