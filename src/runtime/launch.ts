@@ -9,6 +9,7 @@ import { ActivityRelay, composedActivity } from '../adapters/tracker/activity-re
 import type { TrackerDocument, TrackerIssue } from '../adapters/tracker/types.js';
 import type { Workspace } from '../adapters/workspace/types.js';
 import type { RepoVariables } from '../config/repo-variables.js';
+import { resolveMaxDiff } from '../checks/diff-size.js';
 import { isRepoConfigFault, RepoConfigRefusal, setupOf, ticketTokenCap } from '../config/repo-config.js';
 import type { JobSpec } from '../core/workflow.js';
 import { attemptsFor, backoff, isTransient, TRANSIENT_WINDOW_MS, type RetryPolicy } from './transient.js';
@@ -18,6 +19,7 @@ import { blockFacts } from '../core/block-comment.js';
 import { isAnswerer, refusesDevWork, SENSITIVE_PATHS, sensitivePathsAtLaunch, staleRelaunch, stepOf, strandedPending, waitingBody, waitingOn } from '../core/engine.js';
 import { codeRunTokens } from '../core/measures.js';
 import { attemptLabels, packFingerprints } from '../core/attempt-labels.js';
+import { sizeSection, verificationSection } from '../core/feasibility.js';
 import { formatReuse, ownWork, ticketBranches } from '../core/intake-checks.js';
 import { branchName, namesTicket } from '../core/naming.js';
 import { missingLabel, openBlockers, pickupFailures, searchDuplicates } from '../core/pickup.js';
@@ -1058,6 +1060,11 @@ export abstract class DaemonLaunch extends DaemonEffects {
       const counted = !!recipe && searchCounted(this.searchContext(project, job, config, undefined), recipe.note);
       const startFingerprint = counted ? await this.d.startFingerprint?.(project) : undefined;
       const previewSearch = !!recipe && searchAsked(this.searchContext(project, job, config, startFingerprint), recipe.note);
+      // Said to the steps that read the ticket (ORC-547), from the config read on the default branch.
+      const feasibility =
+        job.step === 'intake' ? sizeSection(resolveMaxDiff(config.maxDiff, this.d.maxDiff === 'off'))
+        : job.step === 'spec_draft' ? verificationSection(config, setup, wf.jobs['dev']?.verify ?? [])
+        : undefined;
       const promptInput = {
         skill: job.skill,
         issue: { identifier: issue.identifier, title: issue.title, description: issue.description, url: issue.url },
@@ -1071,6 +1078,7 @@ export abstract class DaemonLaunch extends DaemonEffects {
         conventions,
         input,
         activeWork,
+        ...(feasibility ? { feasibility } : {}),
         // intake's leads to existing code (ORC-207), for the dev work that follows it.
         reuse: job.queue === 'dev' && job.step !== 'intake' && t.reuse?.length ? formatReuse(t.reuse) : undefined,
         ...(job.lens ? { lens: job.lens } : {}),

@@ -38,6 +38,8 @@ export interface PromptInput {
   input?: { kind: InputKind; text: string };
   /** What the factory read of the work in progress elsewhere (`formatActiveWork`, ORC-207): `intake`'s duplicate candidates, as data. */
   activeWork?: string;
+  /** What the step can verify or what one PR holds (`feasibility.ts`, ORC-547), with its own heading. */
+  feasibility?: string;
   /** The existing code `intake` found close to the request (`formatReuse`, ORC-207): `build`'s leads to reuse. */
   reuse?: string;
   /** An AI review's lens, and the published commit it reads (ORC-183). */
@@ -132,6 +134,7 @@ export function buildPrompt(p: PromptInput): string {
     );
   }
   if (p.reuse) lines.push('## Existing code to reuse', 'Leads intake found in the repository, close to what the ticket asks: read them before writing anything new, and reuse what fits.', p.reuse, '');
+  if (p.feasibility) lines.push(p.feasibility, '');
   if (p.run) {
     if (p.run.ticket) lines.push('## Ticket state (data)', p.run.ticket, '');
     if (p.run.comments) {

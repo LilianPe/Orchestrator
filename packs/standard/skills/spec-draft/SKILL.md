@@ -16,10 +16,11 @@ If the prompt carries a "Spec under review" block and a "Feedback to address" bl
 ## Do
 
 1. Read the whole ticket, then what it cites: the architecture docs and decisions of the repository (`docs/`, ADRs, `CLAUDE.md`), and the code it touches (`Grep` for its symbols, `Glob` for its files). You have the read and search tools only. The linked tickets are out of your reach: judge from what the ticket says of them, and write in `assumed` what you take from them.
-2. Write the spec, in the factory rules' language, short and precise:
+2. Read the "What the factory can verify" block: the commands that will check the ticket's code, and what their sandbox lacks. A criterion the ticket asks for that none of them can check (it needs a browser, a service or a database the sandbox has not, the network, a person's eye…) stays in `criteria` as the ticket asks it, never dropped nor weakened, and goes in `unverifiable` with its number and why. The validator then decides before approving. A criterion a test of these commands can check, with a fake or a fixture in place of what is missing, is not one.
+3. Write the spec, in the factory rules' language, short and precise:
    - `goal`: what the ticket delivers, in two or three sentences.
    - `out_of_scope`: what it does not do, even if close (an empty list when nothing is worth saying).
-   - `criteria`: the acceptance criteria, **each a testable example**: « Given <state>, when <action>, then <observable result> », with concrete values. At least one. Each becomes at least one test: no criterion a test cannot check. **Every decision of behavior the spec takes is a criterion**, including the ones the ticket leaves implicit and you settle yourself (a default, a fallback, a bound, an error case): only the criteria are tested, and the factory checks that each has its red test.
+   - `criteria`: the acceptance criteria, **each a testable example**: « Given <state>, when <action>, then <observable result> », with concrete values. At least one. Each becomes at least one test: write none a test cannot check, except one the ticket asks for, then listed in `unverifiable`. **Every decision of behavior the spec takes is a criterion**, including the ones the ticket leaves implicit and you settle yourself (a default, a fallback, a bound, an error case): only the criteria are tested, and the factory checks that each has its red test.
    - `properties` (optional): « for any input » properties, each `{ statement, domain, target }`: what always holds, over which inputs, of which function or module.
    - `files`: the files the change touches or creates.
    - `architecture`: its impact on the architecture (a new module, a changed contract, a migration), or « None ».
@@ -28,7 +29,8 @@ If the prompt carries a "Spec under review" block and a "Feedback to address" bl
 
      Example (ORC-145): `assumed` said « This module clamps any configured value to the base default and replaces a non-positive-integer value with the default. » The tests checked the clamp only, the code never replaced the value, and `lines: 0` blocked every diff. Both halves are decisions of the change, so two criteria: « Given a configured value above the base default, when the check runs, then it uses the base default », and « Given `lines: 0`, `-1` or a value that is not a number, when the check runs, then it uses the default ». `assumed` keeps the context alone: where the configured value comes from, which module reads it.
    - `decisions`: the answers of the "Decisions" block, each `{ question, answer }`.
-3. Keep to the ticket: no feature it does not ask for, no criterion it does not imply.
+   - `unverifiable` (optional): the criteria no command can verify (step 2), each `{ criterion, reason }`, `criterion` its number in `criteria`, from 1. Leave it out when every criterion can be checked.
+4. Keep to the ticket: no feature it does not ask for, no criterion it does not imply.
 
 ## Forbidden
 

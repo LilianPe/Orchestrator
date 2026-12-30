@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAgentOutput, parseSubmittedResult } from './agent-output.js';
-import { formatSpec, specCheck, type Spec } from './spec.js';
+import { formatSpec, publishedSpec, specCheck, specSummary, type Spec } from './spec.js';
 
 const SPEC: Spec = {
   goal: 'Export the audits as CSV.',
@@ -82,5 +82,30 @@ describe('the spec as published (ORC-212)', () => {
     expect(parseAgentOutput(result({ ...SPEC, extra: 1 })).ok).toBe(false);
     const long = parseSubmittedResult(result({ ...SPEC, criteria: Array.from({ length: 20 }, () => 'x'.repeat(500)) }));
     expect(long).toMatchObject({ ok: false, error: expect.stringContaining('spec: the spec makes a message of') });
+  });
+});
+
+describe('a criterion no command can verify (ORC-547)', () => {
+  const flagged: Spec = { ...SPEC, criteria: [...SPEC.criteria!, 'Given Safari, when I click CSV, then the file downloads.'], unverifiable: [{ criterion: 2, reason: 'no browser in the sandbox' }] };
+
+  it('is listed with its reason under the criteria, and changes nothing of a spec without one', () => {
+    expect(formatSpec(flagged)).toContain('**Cannot be verified by any command**\n- Criterion 2: no browser in the sandbox');
+    expect(formatSpec({ ...SPEC, unverifiable: [] })).toBe(formatSpec(SPEC));
+    expect(formatSpec(SPEC)).not.toContain('Cannot be verified');
+  });
+
+  it('is said in the messages that do not show the whole spec', () => {
+    const at = { version: 1, risk: 'low' };
+    const doc = { title: 'REL-1: spec, version 1', url: 'https://example.test/doc' };
+    for (const text of [publishedSpec(flagged, at), specSummary(flagged, at, doc)]) expect(text).toContain('Cannot be verified by any command: criterion 2.');
+    for (const text of [publishedSpec(SPEC, at), specSummary(SPEC, at, doc)]) expect(text).not.toContain('Cannot be verified');
+  });
+
+  it('spec_check refuses a flag on a criterion the spec has not, or without a reason', () => {
+    expect(specCheck(flagged)).toEqual([]);
+    expect(specCheck({ ...SPEC, unverifiable: [{ criterion: 3, reason: 'x' }, { criterion: 1, reason: ' ' }] })).toEqual([
+      '`unverifiable` names criterion 3, which the spec does not have.',
+      '`unverifiable` gives no reason for criterion 1.',
+    ]);
   });
 });
