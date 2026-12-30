@@ -257,13 +257,14 @@ export const runCleanVerify: CleanVerifier = async (req) => {
     // Each command's report of its first run, and what the freeze maps each criterion to (ORC-550).
     const reports: (string | undefined)[] = [];
     const mapped = req.frozen?.criteriaTests;
+    const repoFiles = mapped?.length ? (await git.raw('ls-tree', '-r', '-z', '--name-only', sha)).split('\0').filter(Boolean) : [];
     let preview: PreviewOutcome | undefined;
     let quality: DiffQuality | undefined;
     let properties: { rerun?: PropertyRerun; failures: VerifyFailure[] } | undefined;
     // Every verdict goes out through here: the proof, decided, with it.
     const verdict = (files: Judged['files'] = []): CleanVerifyResult => ({
       ok: !failures.length, failures, sha, tree, commands, ...(diffClass ? { diffClass } : {}),
-      ...(mapped?.length ? { criteria: criteriaRun(mapped, reports) } : {}),
+      ...(mapped?.length ? { criteria: criteriaRun(mapped, reports, repoFiles) } : {}),
       ...(flaky.length ? { flaky } : {}), ...(preview ? { preview } : {}), ...(quality ? { quality } : {}), ...(properties?.rerun ? { properties: properties.rerun } : {}),
       ...(proof ? { visual: { proof: files.length ? { ...proof, captures: files.map((f) => f.capture) } : proof, files } } : {}),
     });

@@ -22,7 +22,7 @@ function harness(hold: (head: string | undefined) => Promise<void> | undefined =
     cleanVerify: async (req: CleanVerifyRequest) => {
       await hold(req.head);
       const json = JSON.stringify({ testResults: [{ name: `/work/${FILE}`, assertionResults: Object.entries(report).map(([title, status]) => ({ title, status })) }] });
-      return { ok: true, failures: [], sha: req.head ?? (await h.workspaces.head(req.worktree)) ?? 'head', tree: 'tree', commands: ['npm test'], criteria: criteriaRun(req.frozen?.criteriaTests ?? [], [json]) };
+      return { ok: true, failures: [], sha: req.head ?? (await h.workspaces.head(req.worktree)) ?? 'head', tree: 'tree', commands: ['npm test'], criteria: criteriaRun(req.frozen?.criteriaTests ?? [], [json], [FILE]) };
     },
   });
   h.workspaces.steps.set(WORKTREE, { changed: [{ path: FILE, deleted: false }], head: { [FILE]: "it('exports', () => {});\nit('exports none', () => {});\n" } });
@@ -56,6 +56,13 @@ describe('the state of each acceptance criterion on the PR (ORC-550)', () => {
     expect(body(h)).toContain('All 2 acceptance criteria are verified: their tests passed on `def456`.');
     const outside = (s: string) => s.replace(/<!-- factory:criteria -->[\s\S]*<!-- \/factory:criteria -->/, '');
     expect(outside(body(h))).toBe(outside(before));
+  });
+
+  it('criterion 2: a test declared to fail verifies nothing, though its report reads passed', async () => {
+    const { h } = harness();
+    h.workspaces.steps.set(WORKTREE, { changed: [{ path: FILE, deleted: false }], head: { [FILE]: "it.fails('exports', () => {});\nit('exports none', () => {});\n" } });
+    await opened(h);
+    expect(body(h)).toContain(`1. **Not verified**, no test is recorded for it: ${CRITERIA[0]}`);
   });
 
   it("criterion 4: the verify of a human's push rewrites the list too", async () => {

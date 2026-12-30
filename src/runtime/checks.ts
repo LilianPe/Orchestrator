@@ -18,7 +18,7 @@ import { MAIN_CARD } from '../core/maturity.js';
 import { logExcerpt } from '../checks/log-excerpt.js';
 import { cappedCommand, cappedExit, EnvironmentFailure, type VerifyResult } from '../core/verify.js';
 import { needsRefreeze, type ClassifiedDiff } from '../core/diff-class.js';
-import { criteriaStatuses, mappedCriteria, type CriterionRun, type CriterionStatus } from '../checks/criteria-tests.js';
+import { criteriaStatuses, mappedCriteria, withoutInverted, type CriterionRun, type CriterionStatus } from '../checks/criteria-tests.js';
 import { CRITERIA_MARKS, criteriaSection } from '../publish/describe.js';
 import { checkRed, type RedDeps, type RedResult } from '../checks/red.js';
 import { checkFrozen, FREEZE_CHECK, freezeTests, frozenChanges, newTestsOnly, REFREEZE, type FrozenTests } from '../checks/freeze.js';
@@ -146,7 +146,8 @@ export abstract class DaemonChecks extends DaemonBase {
       // takes in, read with the rest so that each one still there has its print.
       const old = t.frozenTests;
       // The step's mapping (ORC-550), kept with the freeze for `verify` to read each criterion's tests from. Its files: the step's, and those frozen before.
-      const criteriaTests = mappedCriteria(criteria, output?.criteria_tests ?? [], [...tests, ...Object.keys(old?.files ?? {})]);
+      const named = mappedCriteria(criteria, output?.criteria_tests ?? [], [...tests, ...Object.keys(old?.files ?? {})]);
+      const criteriaTests = await withoutInverted(named, diff.showAtHead);
       const mapping = criteriaTests.length ? { criteriaTests } : {};
       if (old && t.frozenConflict?.report !== undefined) {
         const frozenTouched = (await frozenChanges(old, view)).map((c) => c.path);

@@ -1452,7 +1452,7 @@ process.exit(results.some((r) => r.status === 'failed') ? 1 : 0);
 describe('flaky tests in verify (ORC-164)', () => {
   const withVitest = (plan: Parameters<typeof fakeVitest>[1], over: Partial<CleanVerifyRequest> = {}) => {
     const state = mkdtempSync(join(tmpdir(), 'factory-flaky-'));
-    return setup({ commands: ['node bin/vitest run'], ...over }, undefined, { 'bin/vitest': fakeVitest(state, plan) });
+    return setup({ commands: ['node bin/vitest run'], ...over }, undefined, { 'bin/vitest': fakeVitest(state, plan), 'src/a.test.ts': '' });
   };
 
   it('says of each frozen criterion whether its tests ran and passed, from the report of a green run (ORC-550)', async () => {

@@ -57,6 +57,20 @@ export async function unmappedCriteria(count: number, mapping: readonly Criterio
   return { problems, resolved };
 }
 
+/**
+ * `mapped` without a criterion one of whose tests is declared to fail (`it.fails`, jest's `test.failing`): the report reads it
+ * passed when its assertion fails, so nothing says the criterion holds.
+ */
+export async function withoutInverted(mapped: readonly FrozenCriterionTests[], showAtHead: (path: string) => Promise<string | undefined>): Promise<FrozenCriterionTests[]> {
+  const inverted = async (t: NamedTest) => {
+    const source = (await showAtHead(t.file)) ?? '';
+    return ["'", '"', '`'].some((q) => new RegExp(`\\b(?:it|test)(?:\\.\\w+)*\\.(?:fails|failing)(?:\\.\\w+)*\\s*\\(\\s*${q}${escape(t.name)}${q}`).test(source));
+  };
+  const kept: FrozenCriterionTests[] = [];
+  for (const m of mapped) if (!(await Promise.all(m.tests.map(inverted))).includes(true)) kept.push(m);
+  return kept;
+}
+
 /** Whether a report's test name is the step's named test: exactly, or a pytest parameter set of it. */
 const isNamed = (reported: string, name: string): boolean => reported === name || reported.startsWith(`${name}[`);
 
@@ -119,14 +133,17 @@ export function mappedCriteria(criteria: readonly string[], mapping: readonly Cr
   });
 }
 
-/** Each mapped criterion against the reports of one `verify`: passed only when each of its tests is reported, and every report of it passed. */
-export function criteriaRun(mapped: readonly FrozenCriterionTests[], reports: readonly (string | undefined)[]): CriterionRun[] {
+/**
+ * Each mapped criterion against the reports of one `verify`: passed only when each of its tests is reported, and every report
+ * of it passed. `files`: the repository's, on the commit verified.
+ */
+export function criteriaRun(mapped: readonly FrozenCriterionTests[], reports: readonly (string | undefined)[], files: readonly string[]): CriterionRun[] {
   const read = reports.flatMap((r) => readReportTests(r) ?? []);
   return mapped.map(({ criterion, tests }) => {
     if (!read.length) return { criterion, outcome: 'no_report' };
     const of = tests.map((test) => {
-      // Its own file, or a path a sub-root's runner gives: never a longer one, another package's namesake.
-      const own = (r: { file: string; name: string; title?: string }) => (r.file === test.file || test.file.endsWith(`/${r.file}`)) && hasName(r, test.name);
+      // Its own file, or a sub-root runner's path that can name no other file of the repository: never a namesake's.
+      const own = (r: { file: string; name: string; title?: string }) => hasName(r, test.name) && fileIn(r.file, files) === test.file;
       const per = read.map((report) => ({ runs: report.tests.filter(own), skipped: !!report.skipped?.some(own) }));
       // A report with a namesake it skipped beside one it ran does not say which is the named test: its run does not count.
       return { test, runs: per.flatMap((p) => p.runs), unsure: per.some((p) => p.runs.length && p.skipped) };
