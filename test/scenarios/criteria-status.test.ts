@@ -94,7 +94,10 @@ describe('the state of each acceptance criterion on the PR (ORC-550)', () => {
       await githubIngest(h.store, (e) => h.orch.accept(e), h.forge, () => h.clock.now())(raw, headers);
     };
     await push(first);
+    // With Postgres a delivery is handled after its request: the second check must be done before the first ends.
+    await vi.waitFor(async () => expect((await h.ticket()).verifyingRunId).toContain(first), { timeout: 30_000 });
     await push(second);
+    await vi.waitFor(() => expect(written).toHaveBeenCalled(), { timeout: 30_000 });
     release();
     await h.orch.drained();
     expect(written.mock.calls.map((c) => c[3])).toEqual([expect.stringContaining(second.slice(0, 12))]);
