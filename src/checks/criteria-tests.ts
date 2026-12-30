@@ -32,7 +32,7 @@ const declares = (source: string, name: string): boolean =>
  * and `{ fails: true }`, jest's `.failing`, pytest's `xfail`. Looked for in the whole file, not on the test's own line: a
  * describe, a class or a module hands it down (ORC-546).
  */
-const INVERTED = /\b(?:it|test|describe)(?:\.\w+)*\.(?:fails|failing)\b|\bfails\s*:\s*true\b|\bmark\.xfail\b/;
+const INVERTED = /\.(?:fails|failing)\b|\bfails\s*:\s*true\b|\bxfail\b/;
 
 /**
  * Before the run: the criteria of the spec's `count` with no test in the mapping, and the tests it names that are not in the step's
