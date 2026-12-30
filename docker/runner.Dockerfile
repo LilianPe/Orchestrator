@@ -1,6 +1,8 @@
 # The agent's image (ORC-204), not the daemon's: node (pnpm), python (uv), git, gitleaks, semgrep, crapper and dryer, and claude, no gh and no daemon code.
 # Build: docker build -f docker/runner.Dockerfile -t factory-runner:<version> docker (BuildKit, or Podman: RUN --mount)
-FROM node:24.22.1-bookworm-slim
+# Another Node for the repositories of this instance (ORC-532): `--build-arg NODE_VERSION=22.x.y` (docs/repository-configuration.md).
+ARG NODE_VERSION=24.22.1
+FROM node:${NODE_VERSION}-bookworm-slim
 # python3 from the distribution: a runner has no route to download one (`uv python install` would need GitHub's CDN).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates python3 python3-pip \

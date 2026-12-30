@@ -111,6 +111,28 @@ describe('runDryRun (ORC-408)', () => {
     expect(sandboxes.active()).toEqual([]);
   });
 
+  it('warns of a Node version other than the runner\'s, on a green run and on a red setup (ORC-532)', async () => {
+    const { req, sandboxes, logs } = forge({}, { '.nvmrc': '22\n' });
+    const run = await runDryRun(req);
+    expect(sandboxes.execs.map((e) => e.argv)).toContainEqual(['node', '--version']);
+    expect(run.ok).toBe(true);
+    expect(run.warnings).toEqual([expect.stringContaining(`.nvmrc asks for Node 22, and the runner image ghcr.io/factory/runner@sha256:aaa has Node ${process.version.slice(1)}`)]);
+    expect(logs).toContain(run.warnings![0]);
+
+    const red = forge({}, { 'package.json': '{"engines":{"node":"22.x"}}' });
+    red.sandboxes.answer = (command) => (command === 'npm ci' ? { stdout: '', stderr: 'npm error code EBADENGINE\n', code: 1 } : undefined);
+    const broke = await runDryRun(red.req);
+    expect(broke.ok).toBe(false);
+    expect(broke.warnings).toHaveLength(1);
+  });
+
+  it('asks the image for its Node version only of a repository that declares one (ORC-532)', async () => {
+    const { req, sandboxes } = forge();
+    const run = await runDryRun(req);
+    expect(run).not.toHaveProperty('warnings');
+    expect(sandboxes.execs.map((e) => e.argv[0])).not.toContain('node');
+  });
+
   it('criterion 2: a setup that fails on a missing dependency is recorded red, and the report names it', async () => {
     const { req, sandboxes } = forge();
     sandboxes.answer = (command) =>

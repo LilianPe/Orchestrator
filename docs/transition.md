@@ -261,6 +261,7 @@ Deterministic `verify` checks, pure: they read the `baseSha..SHA` diff (or the m
 | `src/checks/deps.ts` | Check `factory/dependances`: added dependencies (npm, PyPI) read from the manifests' content before and after, existence in the registry and allowlist, blocking; list of additions for the security log | keep | ORC-165, ORC-371 (done: called by `verify`, allowlist `dependencies.allow` of the base's `.factory/config.yml`), ORC-223 (security log), ORC-410 (done: `pyprojectDependencies` and `packageJsonDependencies`, the names declared, for the maturity report) |
 | `src/checks/registry.ts` | `PackageRegistry`, `HttpPackageRegistry`: npm registry and PyPI JSON API, injectable `fetch` and base URL | keep | ORC-165, ORC-371 (done: requests through the egress proxy, `egressFetch`) |
 | `src/checks/fake-registry.ts` | `FakePackageRegistry` for the tests | keep | ORC-165 |
+| `src/checks/node-version.ts` | `declaredNode`, the Node version a repository asks for (`.nvmrc`, `.node-version`, `engines.node`), and `nodeVersionWarnings`, against the runner image's, for `factory doctor` and the dry run | keep | ORC-532 |
 | `src/checks/toml.ts` | Minimal TOML reader, for `pyproject.toml` | keep | ORC-165, ORC-172 (Python) |
 
 ### `src/publish/`

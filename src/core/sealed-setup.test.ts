@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeSandboxProvider } from '../adapters/sandbox/fake.js';
-import { POSTGRES_DUMP, RELEASE_AGE_DAYS, runSealedSetup, sealSecrets, SetupFailure, setupEnv, YARN1_NO_SCRIPTS } from './sealed-setup.js';
+import { POSTGRES_DUMP, RELEASE_AGE_DAYS, runSealedSetup, sealSecrets, SetupFailure, setupEnv, SETUP_RC } from './sealed-setup.js';
 import { VERIFY_TIMEOUT_MS } from './verify.js';
 
 const SECRET = 's3cr3t-value/with+chars';
@@ -100,11 +101,23 @@ describe('setupEnv', () => {
 
   it('refuses the versions younger than the release age, for each package manager in its own unit', () => {
     const cutoff = new Date(NOW.getTime() - RELEASE_AGE_DAYS * 86_400_000).toISOString();
-    expect(setupEnv(NOW)).toMatchObject({
+    expect(setupEnv(NOW, { pnpm: true })).toMatchObject({
       npm_config_minimum_release_age: String(RELEASE_AGE_DAYS * 24 * 60),
       npm_config_before: cutoff,
       UV_EXCLUDE_NEWER: cutoff,
     });
+  });
+
+  it('keeps the setting npm does not know out of the environment unless the repository calls for it (ORC-532)', () => {
+    expect(setupEnv(NOW)).not.toHaveProperty('npm_config_minimum_release_age');
+    expect(setupEnv(NOW)).toHaveProperty('npm_config_before');
+  });
+
+  it('writes pnpm its release age in its own global config, which npm does not read (ORC-532)', () => {
+    const home = tree({});
+    execFileSync(SETUP_RC[0]!, SETUP_RC.slice(1), { env: { PATH: process.env['PATH'], HOME: home } });
+    expect(readFileSync(join(home, '.config/pnpm/rc'), 'utf8')).toBe(`minimum-release-age=${RELEASE_AGE_DAYS * 24 * 60}\n`);
+    expect(readFileSync(join(home, '.yarnrc'), 'utf8')).toBe('ignore-scripts true\n');
   });
 });
 
@@ -137,16 +150,54 @@ describe('runSealedSetup', () => {
     const sandboxes = new FakeSandboxProvider();
     await runSealedSetup(sandboxes, request(tree({})));
     expect(sandboxes.execs).toEqual([
-      { id: 'sbx-1', argv: YARN1_NO_SCRIPTS, opts: { env: { HOME: setupEnv(NOW)['HOME']! } } },
+      { id: 'sbx-1', argv: SETUP_RC, opts: { env: { HOME: setupEnv(NOW)['HOME']! } } },
       { id: 'sbx-1', argv: ['timeout', '900', 'bash', '--norc', '-c', 'npm ci'], opts: { env: { NODE_ENV: 'test', NPM_TOKEN: SECRET, ...setupEnv(NOW) } } },
     ]);
   });
 
   it('fails when the rc file of Yarn 1 cannot be written: its install scripts would run with the secrets', async () => {
     const sandboxes = new FakeSandboxProvider();
-    sandboxes.execResult = (argv) => ({ stdout: '', stderr: 'read-only', code: argv === YARN1_NO_SCRIPTS ? 1 : 0 });
-    await expect(runSealedSetup(sandboxes, request(tree({})))).rejects.toThrow('Yarn 1');
+    sandboxes.execResult = (argv) => ({ stdout: '', stderr: 'read-only', code: argv === SETUP_RC ? 1 : 0 });
+    await expect(runSealedSetup(sandboxes, request(tree({})))).rejects.toThrow('package managers');
     expect(sandboxes.active()).toEqual([]);
+  });
+
+  const envOf = async (root: string) => {
+    const sandboxes = new FakeSandboxProvider();
+    await runSealedSetup(sandboxes, request(root));
+    return sandboxes.execs.at(-1)!.opts!.env!;
+  };
+
+  it.each([
+    ['.npmrc', 'minimum-release-age=0\n'],
+    ['web/app/.npmrc', 'registry=https://registry.npmjs.org/\nminimumReleaseAge = 60\n'],
+  ])('a %s that sets the release age gets it in the environment too, which wins over it (ORC-532)', async (path, content) => {
+    expect(await envOf(tree({ [path]: content }))).toHaveProperty('npm_config_minimum_release_age');
+  });
+
+  it('a .npmrc that is a link is not read, and taken as one that sets it (ORC-532)', async () => {
+    const root = tree({});
+    symlinkSync('/dev/zero', join(root, '.npmrc'));
+    expect(await envOf(root)).toHaveProperty('npm_config_minimum_release_age');
+  });
+
+  it.each([
+    ['pnpm-lock.yaml', ''],
+    ['web/pnpm-workspace.yaml', ''],
+    ['package.json', '{"packageManager": "pnpm@10.20.0"}'],
+  ])('a pnpm repository (%s) gets it in the environment: its setup can write a .npmrc no one reads before (ORC-532)', async (path, content) => {
+    expect(await envOf(tree({ [path]: content }))).toHaveProperty('npm_config_minimum_release_age');
+  });
+
+  it('other .npmrc, and those of the installed packages, leave it out of the environment (ORC-532)', async () => {
+    const root = tree({ '.npmrc': 'engine-strict=true\n', 'node_modules/x/.npmrc': 'minimum-release-age=0\n', 'node_modules/x/pnpm-lock.yaml': '', 'package.json': '{"packageManager":"npm@11.0.0"}' });
+    expect(await envOf(root)).not.toHaveProperty('npm_config_minimum_release_age');
+  });
+
+  it('a variable of the repository does not move the global config pnpm reads (ORC-532)', async () => {
+    const sandboxes = new FakeSandboxProvider();
+    await runSealedSetup(sandboxes, request(tree({}), { env: { XDG_CONFIG_HOME: '/work/config' } }));
+    expect(sandboxes.execs.at(-1)!.opts!.env!['XDG_CONFIG_HOME']).toBe(`${setupEnv(NOW)['HOME']}/.config`);
   });
 
   it('the hardening wins over a variable of the same name', async () => {

@@ -152,7 +152,7 @@ The engine reads a mount's paths **on the host**, not in the `factoryd` containe
 ## The images
 
 - **`Dockerfile`** (`factoryd` and `proxy`): Node 24, `git` and the `docker` CLI; not the GitHub CLI, since the daemon reads and publishes by its GitHub App alone (ORC-181). Claude Code is no longer in it: the agent runs in the runner. User `node` (uid 1000).
-- **`docker/runner.Dockerfile`** (the runners): Node 24 with pnpm, Python 3 with uv and pip, `git`, Claude Code. Pinned versions. No `gh`, no engine CLI, no daemon code.
+- **`docker/runner.Dockerfile`** (the runners): Node 24 (`--build-arg NODE_VERSION` for another, [the Node version](repository-configuration.md#the-node-version)) with pnpm, Python 3 with uv and pip, `git`, Claude Code. Pinned versions. No `gh`, no engine CLI, no daemon code.
 - **`docker/browser.Dockerfile`** (the visual proof's captures, ORC-404, optional): the runner image plus Playwright (pinned) and its headless Chromium, built `FROM` the runner image so that the application starts with the same tools as its commands. Only the sandboxes that shoot run it, at network `none`, with nothing mounted but the checkout; every other sandbox stays on the runner image, which carries no browser. It weighs about 630 MB more than the runner image, uncompressed (measured on Docker Desktop: the Playwright layer is 626 MB, of which 278 MB of headless Chromium, the rest its system libraries and fonts); a capture at three widths takes about 3 s, the container's start included, for a page served by `node`. Without it, `FACTORY_BROWSER_IMAGE` unset, a required visual proof is unavailable and its check neutral: the daemon says so at its start, and `factory doctor` on every run.
 
 No image receives a secret at build time. Isolation test no. 7 looks for tokens in the history, the configuration and the files of every layer of the runner image.
@@ -326,6 +326,8 @@ On the next start, the factory resumes on its own whatever was cut off (by a shu
 Under compose, this state is in Postgres, not in a file.
 
 ## Updating
+
+A runner image built on another Node ([the Node version](repository-configuration.md#the-node-version)) takes its `--build-arg NODE_VERSION=…` again in the first build below.
 
 ```bash
 git pull

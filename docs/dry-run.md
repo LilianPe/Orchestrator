@@ -28,6 +28,11 @@ result in the store:
 5. **The commands**, in a new sandbox at network `none`, with the repository's services and its declared variables. A failing
    test that the runner's report names (vitest, jest, pytest) is run again once, as in `verify`.
 
+A repository that asks for a Node version the runner image does not have (`.nvmrc`, `.node-version`, `engines.node`) gets a
+warning under the verdict, in the record (`warnings`) and in the daemon's log, green or red; the image is asked with
+`node --version` in the sandbox, only then ([the Node version](repository-configuration.md#the-node-version), ORC-532). A dry
+run refused before its sandbox (its config, a service, `setup_secrets`) says none.
+
 What the factory cannot tell anything about rejects, and nothing is recorded: the forge or the container engine not answering,
 a `setup` that fails or runs over its cap with a registry or the egress proxy not answering in its output (a connection refused
 or timed out, curl's and git's plain `Connection timed out` among them, a 502, 503 or 504 in any of the tools' words (`502 Bad
