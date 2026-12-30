@@ -6,6 +6,7 @@ import { DEFAULT_MATRIX, type Role } from './authz.js';
 import type { Decision } from './decision.js';
 import { ACK_BODY, BLOCKED_LABEL, decide, mayCheck, SENSITIVE_PATHS } from './engine.js';
 import { reduce } from './reduce.js';
+import { render, type Message } from './messages.js';
 import { newTicketState, SCHEMA_VERSION, type EventPayloads, type EventType, type FactoryEvent, type FeedbackItem, type MessageKind, type TicketState } from './types.js';
 
 const workflow = defaultWorkflow();
@@ -206,6 +207,13 @@ describe('a reply resumes the blocked step (ORC-196)', () => {
     expect(out.effects).toEqual([answer]);
     expect(out.events.map((e) => e.type)).toEqual(['feedback.appended']);
     expect(out.events[0]).toMatchObject({ item: { kind: 'command' } });
+  });
+
+  it('`/status` names the closed PR in French even once another one is opened (ORC-537)', () => {
+    const t = ticket({ blocked: true, blockKind: 'pr_closed', blockReason: 'PR #12 closed without merge', prNumber: 13 });
+    const out = decide(t, classified('command', '/status'), workflow);
+    const answer = out.effects.find((e) => e.kind === 'activity') as { body: string; msg?: Message };
+    expect(render(answer.msg!, 'fr')).toContain('Bloqué : PR #12 fermée sans merge');
   });
 
   it.each([

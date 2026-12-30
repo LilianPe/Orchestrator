@@ -2235,13 +2235,14 @@ function statusAnswer(ticket: TicketState | undefined): Message {
 }
 
 /** The reasons of a stop, a pause, a take-over and a closed PR are the factory's own words, translated; any other is told as recorded. */
-function blockReasonSaid({ blockReason: reason, prNumber }: TicketState): string | Message {
+function blockReasonSaid({ blockReason: reason }: TicketState): string | Message {
   if (reason === undefined) return say('noReason');
   if (reason === STOPPED) return say('reasonStopped');
   if (reason === PAUSED) return say('reasonPaused');
   if (reason === TAKEN_OVER) return say('reasonTakenOver');
-  const closed = prNumber === undefined ? undefined : say('reasonPrClosed', { number: prNumber });
-  return closed && render(closed, 'en') === reason ? closed : reason;
+  // The number the block recorded, not the ticket's PR: another one may have been opened since, the block still held.
+  const closed = /^PR #(\d+) closed without merge$/.exec(reason);
+  return closed ? say('reasonPrClosed', { number: Number(closed[1]) }) : reason;
 }
 
 /**
