@@ -56,19 +56,24 @@ const egressLine = z.object({
 });
 
 /** What the lockfiles of a run's repository declared when it started (`DeclaredReads`, written by the daemon). */
-const declaredFile = z.object({ judged: z.array(z.enum(READ_KINDS)), reads: z.array(z.string()) });
+const declaredFile = z.object({ judged: z.array(z.enum(READ_KINDS)), reads: z.array(z.string()), repeats: z.record(z.string(), z.number().int().positive()).optional() });
 const DECLARED_MAX_BYTES = 16 * 1024 * 1024;
 
-/** The run's declaration, undefined when there is none or it cannot be read: no read is then judged unusual. */
-function declared(path: string | undefined): ((read: CountedRead) => boolean) | undefined {
+/** The run's declaration as written, undefined when there is none or it cannot be read. */
+export function readDeclared(path: string | undefined) {
   const read = path === undefined ? undefined : readCapped(path, DECLARED_MAX_BYTES);
   if (read === undefined || read === 'not a file' || read.cut) return undefined;
   try {
-    const d = declaredFile.safeParse(JSON.parse(read.text));
-    return d.success ? unusualReads(d.data) : undefined;
+    return declaredFile.safeParse(JSON.parse(read.text)).data;
   } catch {
     return undefined;
   }
+}
+
+/** Which reads the run's declaration does not hold; without one, no read is judged unusual. */
+function declared(path: string | undefined): ((read: CountedRead) => boolean) | undefined {
+  const d = readDeclared(path);
+  return d && unusualReads(d);
 }
 
 /** The command a line names, or the path of a refused read, is not read: it can hold a secret. */

@@ -1,3 +1,4 @@
+import { declaredReads } from '../network/reads.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -261,8 +262,10 @@ export const runCleanVerify: CleanVerifier = async (req) => {
       ...(flaky.length ? { flaky } : {}), ...(preview ? { preview } : {}), ...(quality ? { quality } : {}), ...(properties?.rerun ? { properties: properties.rerun } : {}),
       ...(proof ? { visual: { proof: files.length ? { ...proof, captures: files.map((f) => f.capture) } : proof, files } } : {}),
     });
+    // Read before any code of the agent has run, at the fork point: the branch's own lockfile cannot raise its caps.
+    const repeats = setup.length ? (await declaredReads((file) => show(git, from, file))).repeats : undefined;
     const setUp = async (suffix: string, workspacePath: string, services: readonly string[] = []) => {
-      if (setup.length) await runSealedSetup(sandboxes, { runId: `${req.runId}-${suffix}`, ticketId: req.ticketId, workspacePath, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services, now: new Date() });
+      if (setup.length) await runSealedSetup(sandboxes, { ...(repeats ? { repeats } : {}), runId: `${req.runId}-${suffix}`, ticketId: req.ticketId, workspacePath, mounts: [], commands: setup, argv: verifyCommand, env, secrets: {}, services, now: new Date() });
     };
     // Something runs on the commit: its commands, or the application for its captures or its probe.
     const runs = commands.length > 0 || !!shooting || !!probe;

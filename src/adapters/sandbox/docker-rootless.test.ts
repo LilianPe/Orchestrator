@@ -207,6 +207,13 @@ describe('ContainerSandboxProvider.create', () => {
     }
   });
 
+  it("opens the egress with the repeats of the run's lockfile (ORC-528)", async () => {
+    const egress = fakeEgress();
+    const p = new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: empty().exec, egress });
+    await p.create(req({ network: 'limited', repeats: { 'npm:picomatch': 10 } }));
+    expect(egress.opened[0]!.policy).toEqual({ level: 'limited', allow: [], repeats: { 'npm:picomatch': 10 } });
+  });
+
   it('with an egress proxy: --network none, the run’s socket and the CA mounted, the relay in front, tools pointed at both', async () => {
     const e = empty();
     const egress = fakeEgress();
@@ -336,6 +343,12 @@ describe('ContainerSandboxProvider.create', () => {
     const egress = fakeEgress();
     await new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: labelled(labelsOf(a)).exec, egress }).reattach('r1');
     expect(egress.opened).toEqual([{ runId: 'r1', policy: { level: 'limited', allow: HOSTS } }]);
+  });
+
+  it("opens a reattached container's egress with the repeats given again (ORC-528)", async () => {
+    const egress = fakeEgress();
+    await new ContainerSandboxProvider({ ...opts, cli: 'docker', exec: labelled(LIMITED_R1).exec, egress }).reattach('r1', { 'npm:picomatch': 10 });
+    expect(egress.opened).toEqual([{ runId: 'r1', policy: { level: 'limited', allow: [], repeats: { 'npm:picomatch': 10 } } }]);
   });
 
   it('takes a reattached container back on the next create, without opening its egress again', async () => {

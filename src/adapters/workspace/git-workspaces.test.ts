@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { BASE, checkBranchPaths, cloneGit, forkPoint, gitAt, gitReader, type HumanPush } from '../../core/clean-verify.js';
 import { readConventions } from '../../core/prompt.js';
@@ -12,6 +14,24 @@ import { FACTORY_GIT_IDENTITY } from '../../product.js';
 import { GitWorkspaces, withoutUserinfo } from './git-workspaces.js';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+
+/** A pack that holds `content` under `oid`, another blob's: git does not hash what it reads, and looks in packs first. */
+function forgePack(dir: string, oid: string, content: string) {
+  const sha1 = (b: Buffer) => createHash('sha1').update(b).digest();
+  const u32 = (...n: number[]) => Buffer.concat(n.map((v) => { const b = Buffer.alloc(4); b.writeUInt32BE(v); return b; }));
+  const size = Buffer.byteLength(content);
+  // A blob's header: its type, 3, and its size, four bits then seven by byte.
+  const header = [(3 << 4) | (size & 0x0f)];
+  for (let rest = size >> 4; rest; rest >>= 7) header.push(rest & 0x7f);
+  const object = Buffer.concat([Buffer.from(header.map((b, i) => (i < header.length - 1 ? b | 0x80 : b))), deflateSync(content)]);
+  const pack = Buffer.concat([Buffer.from('PACK'), u32(2, 1), object]);
+  const name = Buffer.from(oid, 'hex');
+  const fanout = Array.from({ length: 256 }, (_, i) => (i < name[0]! ? 0 : 1));
+  const index = Buffer.concat([Buffer.from([0xff, 0x74, 0x4f, 0x63]), u32(2, ...fanout), name, u32(crc32(object), 12), sha1(pack)]);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'pack-forged.pack'), Buffer.concat([pack, sha1(pack)]));
+  writeFileSync(join(dir, 'pack-forged.idx'), Buffer.concat([index, sha1(index)]));
+}
 
 function fixtureRepo() {
   const base = mkdtempSync(join(tmpdir(), 'factory-git-'));
@@ -71,6 +91,19 @@ describe('GitWorkspaces', () => {
     expect(await ws.prepare(req(repo))).toEqual({ ...w, fresh: undefined });
     await ws.cleanup('p', 'REL-1');
     expect(existsSync(w.path)).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')("reads the base lockfile from the mirror alone: a pack the agent writes among its objects does not stand in for it (ORC-528)", async () => {
+    const { repo, root } = fixtureRepo();
+    const lock = (version: string) => JSON.stringify({ packages: { 'node_modules/lodash': { version } } });
+    writeFileSync(join(repo, 'package-lock.json'), lock('1.0.0'));
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'lock');
+    git(repo, 'push', '-q', 'origin', 'main');
+    const ws = new GitWorkspaces({ root });
+    const w = await ws.prepare(req(repo));
+    forgePack(join(w.path, '.git', 'objects', 'pack'), git(repo, 'rev-parse', 'main:package-lock.json'), lock('9.9.9'));
+    expect(await (await ws.baseReader(repo, w.path))!('package-lock.json')).toBe(lock('1.0.0'));
   });
 
   it("reads the lockfiles a run's reads are judged by at the ticket's base commit, not as an earlier attempt left them (ORC-396)", async () => {

@@ -194,6 +194,15 @@ describe('runCleanVerify', () => {
     expect(sandboxes.ran.find((r) => r.box === 'r1-verify')!.env).toEqual({ A: '1' });
   });
 
+  it("gives the setup the repeats of the lockfile the branch forked from, not of the one it commits (ORC-528)", async () => {
+    const lock = (n: number) => JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(Array.from({ length: n }, (_, i) => [`node_modules/p${i}/node_modules/picomatch`, { version: '4.0.7' }])) });
+    const { repo, sandboxes, req } = setup({ setup: ['true'] }, undefined, { 'package-lock.json': lock(10) });
+    writeFileSync(join(repo, 'package-lock.json'), lock(500));
+    commit(repo, 'more places');
+    await runCleanVerify(req);
+    expect(sandboxes.created.find((c) => c.runId === 'r1-verify-setup')!.repeats).toEqual({ 'npm:picomatch': 10 });
+  });
+
   it('reports a failing command with its exit code and output, all commands run', async () => {
     const { req } = setup({ commands: ['echo one; exit 3', 'echo two; exit 4', 'true'] });
     const res = await runCleanVerify(req);
