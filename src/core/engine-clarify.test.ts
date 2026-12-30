@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { defaultWorkflow } from '../presets/workflow.js';
 import type { AgentOutput } from './agent-output.js';
 import { parseAgentOutput } from './agent-output.js';
+import { composeBlockComment } from './block-comment.js';
 import { causeOf } from './block-cause.js';
 import { CLARIFY_EXPIRE_MS, CLARIFY_REMIND_MS, decide } from './engine.js';
 import { reduce } from './reduce.js';
+import { OUTPUT_LIMITS } from '../publish/output-limits.js';
 import { newTicketState, type EventPayloads, type EventType, type FactoryEvent, type TicketState } from './types.js';
 
 const workflow = defaultWorkflow();
@@ -54,21 +56,26 @@ describe('clarify (ORC-210)', () => {
     ]);
   });
 
-  it('criterion 2: at most 3 questions, each with its options; a question without options is a free one', () => {
-    const many = { ...output(undefined), intake: { size: 'm', risk: 'low', complete: false, missing: [RATE, FORMAT, RATE, FORMAT], screen: false } };
-    expect(parseAgentOutput(many).ok).toBe(false);
-    expect(parseAgentOutput({ ...many, intake: { ...many.intake, missing: [RATE, 'Which page?'] } }).ok).toBe(true);
+  it('a question without options is a free one', () => {
     const out = decide(ticket(), finished(assessed({ complete: false, missing: ['Which page?'] })), workflow);
     const [asked] = out.effects.filter((x) => x.kind === 'activity');
     expect(asked).toMatchObject({ type: 'elicitation', body: expect.stringContaining('Which page?') });
     expect(asked).not.toHaveProperty('options');
   });
 
-  it('the deterministic checks that failed are asked too, as a free question, within the 3', () => {
-    const e = finished(assessed({ complete: false, missing: [RATE, FORMAT, RATE] }), { pickup: ['The description has no acceptance criteria.'] });
-    const t = after(ticket(), e);
-    expect(t.clarify?.questions).toHaveLength(3);
-    expect(t.clarify?.questions[0]).toEqual({ question: expect.stringContaining('The description has no acceptance criteria.'), options: [] });
+  it('every question of intake is asked, one at a time with its rank, none cut (ORC-530)', () => {
+    const missing = Array.from({ length: 8 }, (_, i) => `Question about point ${i + 1}?`);
+    expect(parseAgentOutput(assessed({ complete: false, missing })).ok).toBe(true);
+    let t = ticket();
+    const bodies: string[] = [];
+    for (let i = 0; i <= missing.length; i++) {
+      const e = i ? reply(`Answer ${i}`) : finished(assessed({ complete: false, missing }));
+      for (const x of decide(t, e, workflow).effects) if (x.kind === 'activity' && x.type === 'elicitation') bodies.push(x.body.split('\n')[0]!);
+      t = after(t, e);
+    }
+    expect(bodies).toEqual(missing.map((q, i) => `Question ${i + 1}/8: ${q}`));
+    expect(t.clarify).toBeNull();
+    expect(t.decisions?.map((d) => [d.question, d.answer])).toEqual(missing.map((q, i) => [q, `Answer ${i + 1}`]));
   });
 
   it('arms the reminder at 24 h and the block at 72 h, on the simulated clock of the decision', () => {
@@ -94,6 +101,29 @@ describe('clarify (ORC-210)', () => {
     expect(t).toMatchObject({ blocked: true, blockedJob: 'intake', clarify: null });
     expect(t.blockKind).toBe('question');
     expect(causeOf(t.blockKind)).toBe('question');
+  });
+
+  /** The blocking comment of `n` long questions left unanswered for 72 h. */
+  const expired = (n: number) => {
+    const questions = Array.from({ length: n }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(6).trim()}`, options: ['A', 'B'] }));
+    const [block] = decide(asking(questions), timer('clarify.expire'), workflow).effects.flatMap((x) => (x.kind === 'block_comment' ? [x.block] : []));
+    return { questions, reason: block!.reason, comment: composeBlockComment(block!, {}) };
+  };
+
+  it('a long list of open questions is written once in the blocking comment, which stays publishable (ORC-530)', () => {
+    const { questions, reason, comment } = expired(30);
+    // The reason is shown alone (dashboard, CLI, status): it points to no question it does not carry.
+    expect(reason).toMatch(/: 30 still open\.$/);
+    expect(comment.length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
+    for (const q of questions) expect(comment.split(q.question)).toHaveLength(2);
+  });
+
+  it('past the room of the blocking comment, whole questions are listed and the rest counted, never a withheld comment (ORC-530)', () => {
+    const { questions, comment } = expired(80);
+    expect(comment.length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
+    const listed = questions.filter((q) => comment.includes(q.question)).length;
+    expect(listed).toBeGreaterThan(30);
+    expect(comment).toContain(`(and ${80 - listed} more not listed here)`);
   });
 
   it('a reply to the 72 h block relaunches intake, which reads the answer', () => {

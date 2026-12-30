@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { describePr, FACTS_ROOM, formatRecap } from '../publish/describe.js';
 import { OUTPUT_LIMITS } from '../publish/output-limits.js';
 import type { Store } from '../store/types.js';
-import { formatSpec, item, list, SPEC_FRAME, specSchema } from './spec.js';
+import { formatSpec, item, list, SPEC_ROOM, specSchema } from './spec.js';
 import { RISKS, TICKET_SIZES, type RunOutcome } from './types.js';
 
 /** A text of intake's three checks (ORC-207): one entry of what the factory publishes. */
@@ -23,7 +23,7 @@ export const intakeAssessmentSchema = z
     size: z.enum(TICKET_SIZES),
     risk: z.enum(RISKS),
     complete: z.boolean(),
-    missing: z.array(z.union([z.string().min(1), clarifyQuestionSchema])).max(3),
+    missing: z.array(z.union([z.string().min(1), clarifyQuestionSchema])),
     screen: z.boolean(),
     duplicates: z.array(z.object({ url: finding, why: finding }).strict()).max(3).optional(),
     reuse: z.array(z.object({ path: finding, symbol: finding.optional(), why: finding }).strict()).max(10).optional(),
@@ -193,7 +193,7 @@ export function parseAgentOutput(raw: unknown): { ok: true; output: AgentOutput 
 /**
  * Fields each under their cap can still add up past what the factory publishes of them (ORC-214, ORC-195): the recap past a
  * comment's cap, the PR description past a body's less `FACTS_ROOM`, the room the factory's own facts take, the spec past its
- * message's less `SPEC_FRAME` (ORC-212). Checked when the agent
+ * message's `SPEC_ROOM` (ORC-212). Checked when the agent
  * submits, so it shortens them within its run; never on a stored result, which was valid when it was written.
  */
 function publishedSizeIssues(o: AgentOutput): string[] {
@@ -204,7 +204,7 @@ function publishedSizeIssues(o: AgentOutput): string[] {
   const room = OUTPUT_LIMITS.text - FACTS_ROOM;
   if (pr > room) issues.push(`summary: the fields together make a PR description of ${pr} characters, more than ${room}: shorten them`);
   const spec = o.spec && formatSpec(o.spec).length;
-  if (spec && spec > OUTPUT_LIMITS.text - SPEC_FRAME) issues.push(`spec: the spec makes a message of ${spec} characters, more than ${OUTPUT_LIMITS.text - SPEC_FRAME}: shorten it`);
+  if (spec && spec > SPEC_ROOM) issues.push(`spec: the spec makes a message of ${spec} characters, more than ${SPEC_ROOM}: shorten it`);
   return issues;
 }
 

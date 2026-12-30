@@ -22,8 +22,8 @@ export const specSchema = z
     risks: list.optional(),
     /** « Assumed without verification »: libraries, external services, behaviors taken as correct. Present even empty. */
     assumed: list.optional(),
-    /** The `clarify` answers the spec applies (ORC-210), each question as it was asked. */
-    decisions: z.array(z.object({ question: item, answer: item }).strict()).max(OUTPUT_LIMITS.items).optional(),
+    /** The `clarify` answers the spec applies (ORC-210), each question as it was asked. No count cap: `spec_check` wants them all. */
+    decisions: z.array(z.object({ question: item, answer: item }).strict()).optional(),
   })
   .strict();
 
@@ -83,15 +83,28 @@ export function specCheck(spec: Spec | undefined, decisions: readonly SpecDecisi
   return problems;
 }
 
-/** The spec as the session shows it and as later steps read it: the sections in a fixed order, empty ones said so. */
+/**
+ * The spec as the session shows it and as later steps read it: the sections in a fixed order, empty ones said so. Where a
+ * long list of decisions would push it past one message, they are counted, not listed: the agent cannot shorten them
+ * (ORC-530), the session holds them, and the later steps get them in their own block of the prompt. A short list stays:
+ * the agent shortens the rest.
+ */
 export function formatSpec(spec: Spec): string {
+  const decisions = spec.decisions ?? [];
+  const listed = decisions.map((d) => `${d.question} → ${d.answer}`);
+  const full = sections(spec, listed);
+  if (full.length <= SPEC_ROOM || listed.join('\n').length <= OUTPUT_LIMITS.field) return full;
+  return sections(spec, [`${decisions.length} answers to the questions about this ticket apply as given (too long to list here).`]);
+}
+
+function sections(spec: Spec, decisions: readonly string[]): string {
   const bullets = (items: readonly string[] | undefined) => (items?.length ? items.map((i) => `- ${i}`).join('\n') : '- (none)');
   return [
     `**Goal**\n${spec.goal ?? ''}`,
     `**Out of scope**\n${bullets(spec.out_of_scope)}`,
     `**Acceptance criteria**\n${(spec.criteria ?? []).map((c, i) => `${i + 1}. ${c}`).join('\n')}`,
     ...(spec.properties?.length ? [`**Properties (for any input)**\n${bullets(spec.properties.map((p) => `${p.statement} (inputs: ${p.domain}; target: ${p.target})`))}`] : []),
-    ...(spec.decisions?.length ? [`**Decisions**\n${bullets(spec.decisions.map((d) => `${d.question} → ${d.answer}`))}`] : []),
+    ...(decisions.length ? [`**Decisions**\n${bullets(decisions)}`] : []),
     `**Files**\n${bullets(spec.files)}`,
     `**Architecture impact**\n${spec.architecture ?? ''}`,
     `**Risks**\n${bullets(spec.risks)}`,
@@ -138,4 +151,6 @@ export function publishedSpec(spec: Spec, at: PublishedVersion, documentUrl?: st
 }
 
 /** What the comment adds around the spec at its longest (ORC-382), kept out of the spec's own cap: the spec fits one comment. */
-export const SPEC_FRAME = commentHead(99_999).length + REPLY_IN_SESSION.length + 4;
+const SPEC_FRAME = commentHead(99_999).length + REPLY_IN_SESSION.length + 4;
+/** The room a formatted spec has in its message. */
+export const SPEC_ROOM = OUTPUT_LIMITS.text - SPEC_FRAME;

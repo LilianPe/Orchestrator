@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAgentOutput, parseSubmittedResult } from './agent-output.js';
-import { formatSpec, specCheck, type Spec } from './spec.js';
+import { formatSpec, specCheck, specComment, type Spec } from './spec.js';
+import { OUTPUT_LIMITS } from '../publish/output-limits.js';
 
 const SPEC: Spec = {
   goal: 'Export the audits as CSV.',
@@ -25,6 +26,28 @@ describe('spec_check (ORC-212)', () => {
       'No acceptance criterion: at least one is required.',
       'Property 1 has no target.',
     ]);
+  });
+
+  it('takes more decisions than its other lists hold: a ticket may answer many questions (ORC-530)', () => {
+    const decisions = Array.from({ length: 25 }, (_, i) => ({ question: `Point ${i + 1}?`, answer: 'Yes' }));
+    expect(parseSubmittedResult(result({ ...SPEC, decisions })).ok).toBe(true);
+    expect(specCheck({ ...SPEC, decisions }, decisions)).toEqual([]);
+  });
+
+  it('a spec its decisions would push past one message counts them instead of listing them, and is still taken (ORC-530)', () => {
+    const decisions = Array.from({ length: 40 }, (_, i) => ({ question: `Point ${i + 1}: ${'which behavior is expected here? '.repeat(8)}`, answer: 'The second one' }));
+    expect(parseSubmittedResult(result({ ...SPEC, decisions })).ok).toBe(true);
+    const text = formatSpec({ ...SPEC, decisions });
+    expect(text).toContain('**Decisions**\n- 40 answers');
+    expect(text).not.toContain('Point 1:');
+    expect(specComment({ ...SPEC, decisions }, { version: 1 }).length).toBeLessThanOrEqual(OUTPUT_LIMITS.text);
+  });
+
+  it('a short list of decisions stays listed: the agent shortens the rest of a spec that is too long (ORC-530)', () => {
+    const decisions = [{ question: 'CSV or XLSX?', answer: 'CSV' }];
+    const long = { ...SPEC, decisions, files: Array.from({ length: OUTPUT_LIMITS.items }, () => 'x'.repeat(OUTPUT_LIMITS.item)) };
+    expect(formatSpec(long)).toContain('CSV or XLSX? → CSV');
+    expect(parseSubmittedResult(result(long))).toEqual({ ok: false, error: expect.stringContaining('spec: the spec makes a message') });
   });
 
   it('requires each decision of the ticket in the spec, with the answer the human gave', () => {
