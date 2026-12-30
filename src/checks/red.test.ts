@@ -789,6 +789,14 @@ describe('checkRed on the non-regression criteria of the spec (ORC-546)', () => 
     const d = { ...reporting(['test_export.py'], 0, '', xml, { head: { 'test_export.py': 'def test_kept(x):\n    pass\n' } }), criteria: { count: 1, tests: [{ criterion: 1, tests: [test('test_kept', 'test_export.py')] }], nonRegression: [1] } };
     expect(await checkRed('pytest', d)).toMatchObject({ verified: false, cause: 'criteria' });
   });
+
+  it.each(["it.fails('keeps the old columns', () => {});", "it('keeps the old columns', { fails: true }, () => {});", "test.failing('keeps the old columns', () => {});"])('a test that passes when its assertion fails checks no criterion: %s', async (declaration) => {
+    const inverted = { 'src/export.test.ts': `it('writes a header', () => {});\n${declaration}\n` };
+    const d = { ...reporting(['src/export.test.ts'], 1, '', run({ 'writes a header': 'failed', 'keeps the old columns': 'passed' }), { head: inverted }), criteria: { count: 2, tests: mapping, nonRegression: [2] } };
+    const result = await checkRed('npx vitest run', d);
+    expect(result).toMatchObject({ verified: false, cause: 'criteria' });
+    expect(result.detail).toContain('pass when their assertion fails');
+  });
 });
 
 describe('the criteria mapping read against the report as runners write it (ORC-502)', () => {

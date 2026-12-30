@@ -28,6 +28,17 @@ const declares = (source: string, name: string): boolean =>
   (name.startsWith('test') && new RegExp(`\\bdef\\s+${escape(name)}\\s*\\(`).test(source));
 
 /**
+ * Whether `source` declares `name` as a test reported passed when its assertion fails (vitest's `.fails` or `{ fails: true }`,
+ * jest's `.failing`): the report cannot tell it from one that holds (ORC-546).
+ */
+const inverted = (source: string, name: string): boolean =>
+  ["'", '"', '`'].some((q) => {
+    const title = `${q}${escape(name)}${q}`;
+    return new RegExp(`\\b(?:it|test)(?:\\.\\w+)*\\.(?:fails|failing)(?:\\.\\w+)*\\s*\\(\\s*${title}`).test(source) ||
+      new RegExp(`\\b(?:it|test)(?:\\.\\w+)*\\s*\\(\\s*${title}\\s*,\\s*\\{[^}]*\\bfails\\s*:\\s*true`).test(source);
+  });
+
+/**
  * Before the run: the criteria of the spec's `count` with no test in the mapping, and the tests it names that are not in the step's
  * diff (`tests`, its test files) or not declared in their file at its head. The problems, one per criterion, none when it holds; and
  * the mapping on the diff's paths, one entry per criterion, which the report is read against.
@@ -45,13 +56,16 @@ export async function unmappedCriteria(count: number, mapping: readonly Criterio
     }
     const absent: NamedTest[] = [];
     const found: NamedTest[] = [];
+    const reversed: NamedTest[] = [];
     for (const t of named) {
       const file = fileIn(t.file, tests);
       const source = file === undefined ? undefined : await read(file);
       if (file === undefined || source === undefined || !declares(source, t.name)) absent.push(t);
+      else if (inverted(source, t.name)) reversed.push(t);
       else found.push({ file, name: t.name });
     }
     if (absent.length) problems.push(`Criterion ${n}: tests not in the test files the step committed: ${listed(absent)}.`);
+    if (reversed.length) problems.push(`Criterion ${n}: tests declared to pass when their assertion fails (\`.fails\`, \`.failing\`): ${listed(reversed)}.`);
     resolved.push({ criterion: n, tests: found });
   }
   return { problems, resolved };
